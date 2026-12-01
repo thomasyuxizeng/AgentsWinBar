@@ -92,7 +92,9 @@ public class AntigravityNativeClientTests
         handler.Requests.Should().AllSatisfy(r =>
         {
             r.Method.Should().Be(HttpMethod.Post);
-            r.Headers.UserAgent.ToString().Should().Be("antigravity/hub/2.9.1 linux/amd64");
+            r.Headers.UserAgent.ToString().Should().MatchRegex(@"^antigravity/hub/\d+\.\d+\.\d+ linux/amd64$");
+            var version = Version.Parse(r.Headers.UserAgent.ToString().Split('/')[2].Split(' ')[0]);
+            version.Should().BeGreaterThanOrEqualTo(AntigravityNativeClient.MinimumHubVersion);
             r.Headers.Authorization!.Parameter.Should().Be(SyntheticAccess);
         });
         handler.Bodies[0].Should().Be("""{"metadata":{"ideType":"ANTIGRAVITY","platform":"PLATFORM_UNSPECIFIED","pluginType":"GEMINI"}}""");
@@ -443,8 +445,10 @@ public class AntigravityNativeClientTests
         result.Status.Should().Be(NativeUsageStatus.Ok);
         result.NetworkCalls.Should().Be(3);
         result.Primary!.UsedPercent.Should().BeApproximately(60, 1e-9);
-        result.Secondary!.UsedPercent.Should().BeApproximately(20, 1e-9);
+        result.Primary.WindowMinutes.Should().Be(300);
+        result.Secondary.Should().BeNull("Claude/GPT models never stand in for Gemini's weekly window");
         handler.Requests.Should().HaveCount(3);
+        handler.Requests[2].RequestUri!.Host.Should().Be("daily-cloudcode-pa.googleapis.com");
     }
 
     [TestMethod]
@@ -481,7 +485,7 @@ public class AntigravityNativeClientTests
     }
 
     [TestMethod]
-    public void MapQuotaSummary_WhenGeminiWindowsMissing_UsesUpstreamRepresentatives()
+    public void MapQuotaSummary_WhenGeminiWindowsMissing_UsesGeminiRepresentativesOnly()
     {
         var summary = System.Text.Json.JsonSerializer.Deserialize("""
             {"response": {"groups": [
@@ -495,13 +499,13 @@ public class AntigravityNativeClientTests
 
         result.Primary!.UsedPercent.Should().BeApproximately(10, 1e-9, "the versioned Gemini group is Gemini family by title");
         result.Primary.WindowMinutes.Should().Be(0);
-        result.Secondary!.UsedPercent.Should().BeApproximately(50, 1e-9);
-        result.ExtraWindows.Select(e => e.Title).Should().Equal("Gemini 4 Argon Daily");
+        result.Secondary.Should().BeNull("the Claude/GPT group never fills Gemini's weekly window");
+        result.ExtraWindows.Select(e => e.Title).Should().Equal("Claude and GPT 5-hour", "Gemini 4 Argon Daily");
         result.LoginMethod.Should().Be("Paid");
     }
 
     [TestMethod]
-    public void MapQuotaSummary_WhenGeminiWeeklyIsAbsent_PrefersOrdinaryThirdPartyBucketWithoutDuplicatingIt()
+    public void MapQuotaSummary_WhenGeminiWeeklyIsAbsent_KeepsEveryThirdPartyBucketAsExtra()
     {
         var summary = System.Text.Json.JsonSerializer.Deserialize("""
             {"groups":[
@@ -516,9 +520,10 @@ public class AntigravityNativeClientTests
 
         var result = AntigravityNativeClient.MapQuotaSummary(summary, null, Now)!;
 
-        result.Secondary!.UsedPercent.Should().BeApproximately(30, 1e-9);
+        result.Primary!.UsedPercent.Should().BeApproximately(20, 1e-9);
+        result.Secondary.Should().BeNull();
         result.ExtraWindows.Select(e => e.Id).Should().BeEquivalentTo(
-            "antigravity-quota-summary-3p-daily", "antigravity-quota-summary-3p-5h");
+            "antigravity-quota-summary-3p-daily", "antigravity-quota-summary-3p-weekly", "antigravity-quota-summary-3p-5h");
     }
 
     [TestMethod]
@@ -529,6 +534,117 @@ public class AntigravityNativeClientTests
         summary.CodeIsError.Should().BeTrue();
         AntigravityNativeClient.MapQuotaSummary(summary, null, Now).Should().BeNull();
     }
+
+    // Live shapes from December 2026: the old User-Agent got only the Claude/GPT group, a current hub version gets both.
+    private const string ClaudeOnlySummaryJson = """
+        {"groups":[{"displayName":"Claude and GPT models","description":"Models within this group: Claude Opus 5.5, Claude Sonnet 5.5","buckets":[
+          {"bucketId":"3p-weekly","displayName":"Weekly Limit Remaining","window":"weekly","resetTime":"2026-12-03T00:50:15Z","remainingFraction":0},
+          {"bucketId":"3p-5h","displayName":"Five Hour Limit Remaining","window":"5h","disabled":true,"remainingFraction":1}]}]}
+        """;
+
+    private const string BothGroupsSummaryJson = """
+        {"groups":[
+          {"displayName":"Gemini Models","buckets":[
+            {"bucketId":"gemini-weekly","window":"weekly","remainingFraction":0.17384867,"resetTime":"2026-12-03T08:23:12Z"},
+            {"bucketId":"gemini-5h","window":"5h","remainingFraction":0.9888631,"resetTime":"2026-12-01T06:08:52Z"}]},
+          {"displayName":"Claude and GPT models","buckets":[
+            {"bucketId":"3p-weekly","displayName":"Weekly Limit Remaining","window":"weekly","resetTime":"2026-12-03T00:50:15Z","remainingFraction":0},
+            {"bucketId":"3p-5h","displayName":"Five Hour Limit Remaining","window":"5h","disabled":true,"remainingFraction":1}]}
+        ]}
+        """;
+
+    [TestMethod]
+    public void MapQuotaSummary_WhenOnlyClaudeGroupReturned_IsUnusable()
+    {
+        var summary = System.Text.Json.JsonSerializer.Deserialize(ClaudeOnlySummaryJson, NativeJsonContext.Default.QuotaSummaryResponse)!;
+
+        AntigravityNativeClient.MapQuotaSummary(summary, null, Now).Should().BeNull("a Claude/GPT weekly must never be shown as Gemini's");
+    }
+
+    [TestMethod]
+    public void MapQuotaSummary_WhenBothGroupsReturned_MapsGeminiAndKeepsClaudeAsExtra()
+    {
+        var summary = System.Text.Json.JsonSerializer.Deserialize(BothGroupsSummaryJson, NativeJsonContext.Default.QuotaSummaryResponse)!;
+
+        var result = AntigravityNativeClient.MapQuotaSummary(summary, null, Now)!;
+
+        result.Primary!.UsedPercent.Should().BeApproximately(1.1, 0.05);
+        result.Primary.WindowMinutes.Should().Be(300);
+        result.Secondary!.UsedPercent.Should().BeApproximately(82.6, 0.05);
+        result.Secondary.WindowMinutes.Should().Be(10080);
+        result.Secondary.ResetsAt.Should().Be(new DateTimeOffset(2026, 12, 3, 8, 23, 12, TimeSpan.Zero));
+        result.ExtraWindows.Select(e => (e.Id, e.Title)).Should().Equal(
+            ("antigravity-quota-summary-3p-weekly", "Claude and GPT weekly"));
+        result.ExtraWindows[0].Window.UsedPercent.Should().Be(100);
+    }
+
+    [TestMethod]
+    public async Task FetchAsync_WhenSummaryHasOnlyClaudeGroup_FallsBackToAvailableModels()
+    {
+        var (client, handler) = Create(Blob(Now.AddMinutes(30)), request => request.RequestUri!.AbsolutePath switch
+        {
+            "/v1internal:loadCodeAssist" => Json(LoadCodeAssistJson),
+            "/v1internal:retrieveUserQuotaSummary" => Json(ClaudeOnlySummaryJson),
+            "/v1internal:fetchAvailableModels" => Json("""
+                {"models": {
+                  "gemini-3-pro-high": {"quotaInfo": {"remainingFraction": 0.1738, "resetTime": "2026-12-03T08:23:12Z"}},
+                  "claude-sonnet-5-5": {"quotaInfo": {"remainingFraction": 1, "resetTime": "2026-12-03T00:50:15Z"}}
+                }}
+                """),
+            _ => new HttpResponseMessage(HttpStatusCode.NotFound)
+        });
+
+        var result = await client.FetchAsync();
+
+        result.Status.Should().Be(NativeUsageStatus.Ok);
+        result.NetworkCalls.Should().Be(3);
+        handler.Requests.Should().HaveCount(3);
+        result.Primary.Should().BeNull();
+        result.Secondary!.UsedPercent.Should().BeApproximately(82.6, 0.05);
+        result.ExtraWindows.Should().BeEmpty();
+    }
+
+    [TestMethod]
+    public void MapAvailableModels_WhenGeminiResetsMoreThanFiveHoursAway_UsesWeeklyAndIgnoresClaude()
+    {
+        var models = System.Text.Json.JsonSerializer.Deserialize("""
+            {"models": {
+              "gemini-3-pro-high": {"quotaInfo": {"remainingFraction": 0.1738, "resetTime": "2026-12-03T08:23:12Z"}},
+              "gemini-3-flash": {"quotaInfo": {"remainingFraction": 0.5, "resetTime": "2026-12-03T08:23:12Z"}},
+              "claude-sonnet-5-5": {"quotaInfo": {"remainingFraction": 1}}
+            }}
+            """, NativeJsonContext.Default.AvailableModelsResponse)!;
+
+        var result = AntigravityNativeClient.MapAvailableModels(models, null, Now, onboarded: true)!;
+
+        result.Primary.Should().BeNull();
+        result.Secondary!.UsedPercent.Should().BeApproximately(82.6, 0.05);
+        result.Secondary.WindowMinutes.Should().Be(10080);
+    }
+
+    [TestMethod]
+    public void MapAvailableModels_WhenOnlyClaudeModelsReturned_IsUnusable()
+    {
+        var models = System.Text.Json.JsonSerializer.Deserialize("""
+            {"models": {"claude-sonnet-5-5": {"quotaInfo": {"remainingFraction": 0.2}}}}
+            """, NativeJsonContext.Default.AvailableModelsResponse)!;
+
+        AntigravityNativeClient.MapAvailableModels(models, null, Now, onboarded: true).Should().BeNull();
+    }
+
+    [TestMethod]
+    [DataRow(null, "antigravity/hub/2.36.0 linux/amd64")]
+    [DataRow("2.9.1", "antigravity/hub/2.36.0 linux/amd64")]
+    [DataRow("2.35.9", "antigravity/hub/2.36.0 linux/amd64")]
+    [DataRow("2.36.0", "antigravity/hub/2.36.0 linux/amd64")]
+    [DataRow("2.40.3", "antigravity/hub/2.40.3 linux/amd64")]
+    [DataRow("3.1.0", "antigravity/hub/3.1.0 linux/amd64")]
+    public void BuildUserAgent_WhenInstalledVersionGiven_UsesItOnlyAtOrAboveTheFloor(string? installed, string expected) =>
+        AntigravityNativeClient.BuildUserAgent(installed == null ? null : Version.Parse(installed)).Should().Be(expected);
+
+    [TestMethod]
+    public void BuildUserAgent_WhenInstalledVersionHasFourParts_DropsTheRevision() =>
+        AntigravityNativeClient.BuildUserAgent(new Version(2, 40, 3, 7)).Should().Be("antigravity/hub/2.40.3 linux/amd64");
 
     [TestMethod]
     [DataRow("""{"paidTier": {"id": "g1-pro-tier", "name": "Google AI Pro"}}""", "someone@gmail.com", "Google AI Pro")]

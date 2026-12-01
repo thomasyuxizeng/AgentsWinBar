@@ -15,10 +15,11 @@ public sealed record AntigravityNativeOptions
     /// <summary>Try renewing a token this close to expiry (upstream's refresh safety window).</summary>
     public TimeSpan ExpirySafetyWindow { get; init; } = TimeSpan.FromSeconds(60);
     /// <summary>
-    /// Cloud Code serves quota only to the Antigravity "hub" client family. Upstream pins this identity; the
-    /// Linux variant is what the working WSL route sends today.
+    /// Cloud Code serves quota only to the Antigravity "hub" client family, and since December 2026 returns the Gemini
+    /// groups only to a recent hub version. Defaults to the installed Antigravity version (never below the floor in
+    /// <see cref="AntigravityNativeClient.MinimumHubVersion"/>); the Linux variant is what the working WSL route sends.
     /// </summary>
-    public string UserAgent { get; init; } = "antigravity/hub/2.9.1 linux/amd64";
+    public string UserAgent { get; init; } = AntigravityNativeClient.DefaultUserAgent;
     /// <summary>The endpoints (a Debug build's test hooks point them at the fake provider server).</summary>
     public Uri LoadCodeAssistUri { get; init; } = AntigravityNativeClient.LoadCodeAssistUri;
     public Uri QuotaSummaryUri { get; init; } = AntigravityNativeClient.QuotaSummaryUri;
@@ -49,14 +50,54 @@ public sealed class AntigravityNativeClient : INativeUsageClient, IRateLimitedUs
 {
     public static readonly Uri LoadCodeAssistUri = new("https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist");
     public static readonly Uri QuotaSummaryUri = new("https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary");
-    public static readonly Uri AvailableModelsUri = new("https://cloudcode-pa.googleapis.com/v1internal:fetchAvailableModels");
+    public static readonly Uri AvailableModelsUri = new("https://daily-cloudcode-pa.googleapis.com/v1internal:fetchAvailableModels");
     public const string WindowIdPrefix = "antigravity-quota-summary-";
     public const string GeminiFiveHourId = WindowIdPrefix + "gemini-5h";
     public const string GeminiWeeklyId = WindowIdPrefix + "gemini-weekly";
 
+    /// <summary>The oldest hub version known to get the Gemini quota groups (the version of the current desktop app).</summary>
+    public static readonly Version MinimumHubVersion = new(2, 36, 0);
+    private static readonly Lazy<string> DefaultUserAgentLazy = new(() => BuildUserAgent(ReadInstalledVersion()));
+
+    /// <summary>The User-Agent sent by default, resolved once from the installed Antigravity app.</summary>
+    public static string DefaultUserAgent => DefaultUserAgentLazy.Value;
+
     private static readonly byte[] LoadCodeAssistBody =
         """{"metadata":{"ideType":"ANTIGRAVITY","platform":"PLATFORM_UNSPECIFIED","pluginType":"GEMINI"}}"""u8.ToArray();
     private static readonly string[] SessionAliases = ["session", "5h", "5-hour", "five hour", "five-hour"];
+
+    /// <summary>
+    /// The hub User-Agent for an installed Antigravity version: that version (as major.minor.build) when it is at least
+    /// <see cref="MinimumHubVersion"/>, otherwise the floor. A missing or unreadable version also gives the floor.
+    /// </summary>
+    public static string BuildUserAgent(Version? installed)
+    {
+        var version = MinimumHubVersion;
+        if (installed != null)
+        {
+            var candidate = new Version(Math.Max(installed.Major, 0), Math.Max(installed.Minor, 0), Math.Max(installed.Build, 0));
+            if (candidate >= MinimumHubVersion) version = candidate;
+        }
+        return $"antigravity/hub/{version} linux/amd64";
+    }
+
+    /// <summary>The installed Antigravity desktop app's file version, or null when it is absent or cannot be read.</summary>
+    private static Version? ReadInstalledVersion()
+    {
+        try
+        {
+            var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Programs", "antigravity", "Antigravity.exe");
+            if (!File.Exists(path)) return null;
+            var info = System.Diagnostics.FileVersionInfo.GetVersionInfo(path);
+            return new Version(info.FileMajorPart, info.FileMinorPart, info.FileBuildPart);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // A failure to read the version must never break a fetch: the floor is used instead.
+            return null;
+        }
+    }
 
     private readonly HttpClient _http;
     private readonly ILogger<AntigravityNativeClient> _logger;
@@ -299,8 +340,11 @@ public sealed class AntigravityNativeClient : INativeUsageClient, IRateLimitedUs
     private sealed record NamedWindow(string Id, string Title, NativeUsageWindow? Window);
 
     /// <summary>
-    /// Builds upstream's quota-summary windows, then applies the WSL shim's Gemini reshaping. Returns null when no
-    /// bucket has a known reading. Disabled buckets and buckets without a remaining fraction carry no reading.
+    /// Builds upstream's quota-summary windows, then applies the WSL shim's Gemini reshaping: primary and secondary come
+    /// only from the Gemini family (its 5-hour and weekly buckets), and the Claude/GPT buckets are always extra windows.
+    /// Returns null when the summary has no Gemini reading (for example a client the service shows only the Claude/GPT
+    /// group), so the caller falls back to per-model quotas. Disabled buckets and buckets without a remaining fraction
+    /// carry no reading.
     /// </summary>
     public static NativeUsageResult? MapQuotaSummary(QuotaSummaryResponse response, string? plan, DateTimeOffset now)
     {
@@ -329,10 +373,14 @@ public sealed class AntigravityNativeClient : INativeUsageClient, IRateLimitedUs
         var byId = new Dictionary<string, NamedWindow>(StringComparer.Ordinal);
         foreach (var n in named) byId[n.Id] = n;
 
-        // Upstream's representatives, then the shim's override with Gemini's own 5-hour and weekly windows.
-        var primary = byId.GetValueOrDefault(GeminiFiveHourId)?.Window ?? Representative(known, "gemini")?.Window;
+        // Gemini's own 5-hour and weekly windows, else a Gemini representative of that kind. Never Claude/GPT: that
+        // weekly is a separate quota and would otherwise show as Gemini's.
+        var primary = byId.GetValueOrDefault(GeminiFiveHourId)?.Window ??
+                      Representative(known, "gemini", n => n.Window!.WindowMinutes == 300)?.Window ??
+                      Representative(known, "gemini", n => n.Window!.WindowMinutes != 10080)?.Window;
         var secondary = byId.GetValueOrDefault(GeminiWeeklyId);
-        if (secondary?.Window == null) secondary = Representative(known, "claude-gpt");
+        if (secondary?.Window == null) secondary = Representative(known, "gemini", n => n.Window!.WindowMinutes == 10080);
+        if (primary == null && secondary?.Window == null) return null;
 
         var extraIds = new HashSet<string>(StringComparer.Ordinal);
         var extras = known
@@ -362,8 +410,10 @@ public sealed class AntigravityNativeClient : INativeUsageClient, IRateLimitedUs
     }
 
     /// <summary>
-    /// Simplified fallback when the quota summary is unavailable: the most used Gemini model as primary and the most
-    /// used Claude/GPT model as secondary. Upstream's model normalization is richer; see the spike report.
+    /// Simplified fallback when the quota summary is unavailable or has no Gemini reading: the most used Gemini model,
+    /// as the weekly window (secondary) when its reset is more than 5 hours away and otherwise as the 5-hour window
+    /// (primary). Claude/GPT models are ignored: this service reports them at full quota even when they are used up.
+    /// Upstream's model normalization is richer; see the spike report.
     /// </summary>
     public static NativeUsageResult? MapAvailableModels(AvailableModelsResponse response, string? plan, DateTimeOffset now,
         bool onboarded = false)
@@ -372,29 +422,27 @@ public sealed class AntigravityNativeClient : INativeUsageClient, IRateLimitedUs
             .Where(m => m.Value?.QuotaInfo?.RemainingFraction is { } f && double.IsFinite(f))
             .Where(m => !m.Key.Contains("image", StringComparison.OrdinalIgnoreCase) && !m.Key.Contains("lite", StringComparison.OrdinalIgnoreCase) &&
                         !m.Key.Contains("autocomplete", StringComparison.OrdinalIgnoreCase) && !m.Key.Contains("tab_", StringComparison.OrdinalIgnoreCase))
+            .Where(m => m.Key.Contains("gemini", StringComparison.OrdinalIgnoreCase))
             .Select(m => (Id: m.Key, Fraction: m.Value!.QuotaInfo!.RemainingFraction!.Value, Reset: ParseResetTime(m.Value.QuotaInfo.ResetTime)))
             .ToList();
         // An unonboarded client can receive placeholder quotas at 100% remaining.
         if (quotas.Count == 0 || (!onboarded && quotas.All(q => q.Fraction >= 0.999))) return null;
-        NativeUsageWindow? Pick(Func<string, bool> family) => quotas.Where(q => family(q.Id.ToLowerInvariant()))
-            .OrderBy(q => q.Fraction).Select(q => new NativeUsageWindow(100 - Math.Clamp(q.Fraction * 100, 0, 100), 0, q.Reset, null))
-            .FirstOrDefault();
-        var primary = WithResetsIn(Pick(id => id.Contains("gemini")), now);
-        var secondary = WithResetsIn(Pick(id => id.Contains("claude") || id.Contains("gpt")), now);
-        if (primary == null && secondary == null) return null;
+        var top = quotas.OrderBy(q => q.Fraction).First();
+        var weekly = top.Reset is { } reset && reset - now > TimeSpan.FromHours(5);
+        var window = WithResetsIn(new NativeUsageWindow(100 - Math.Clamp(top.Fraction * 100, 0, 100), weekly ? 10080 : 300, top.Reset, null), now);
         return new NativeUsageResult
         {
             Provider = "gemini", Source = "remote", Status = NativeUsageStatus.Ok, LoginMethod = plan,
-            Primary = primary, Secondary = secondary, UpdatedAt = now
+            Primary = weekly ? null : window, Secondary = weekly ? window : null, UpdatedAt = now
         };
     }
 
     private static NativeUsageWindow? WithResetsIn(NativeUsageWindow? window, DateTimeOffset now) =>
         window?.ResetsAt is { } reset ? window with { ResetDescription = NativeParse.ResetsInDescription(reset, now) } : window;
 
-    private static NamedWindow? Representative(List<NamedWindow> known, string family)
+    private static NamedWindow? Representative(List<NamedWindow> known, string family, Func<NamedWindow, bool>? filter = null)
     {
-        var members = known.Where(n => Family(n) == family).ToList();
+        var members = known.Where(n => Family(n) == family && (filter?.Invoke(n) ?? true)).ToList();
         // Prefer the family's standard session and weekly buckets over specialized quotas.
         string[] prefixes = family == "gemini" ? ["gemini-"] : ["3p-", "third-party-"];
         var ordinaryIds = prefixes.SelectMany(prefix => SessionAliases.Append("weekly")

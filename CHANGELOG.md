@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Gemini showed the Claude and GPT weekly limit (often 100%) as its own weekly, with no 5-hour window. Since 1 December 2026, Google sends the Gemini quota only to recent Antigravity versions, and AgentsWinBar identified itself as an old one. It now identifies itself as the installed Antigravity version (at least 2.36.0). Gemini's windows never take Claude and GPT readings any more: when Google's summary leaves Gemini out, the Gemini row falls back to Google's per-model Gemini quota, read from the server that reports real numbers.
+
 ## [1.7.0] - 2026-11-27
 
 ### Added
