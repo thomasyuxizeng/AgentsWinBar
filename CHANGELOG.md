@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-12-01
+
 ### Fixed
 - Gemini showed the Claude and GPT weekly limit (often 100%) as its own weekly, with no 5-hour window. Since 1 December 2026, Google sends the Gemini quota only to recent Antigravity versions, and AgentsWinBar identified itself as an old one. It now identifies itself as the installed Antigravity version (at least 2.36.0). Gemini's windows never take Claude and GPT readings any more: when Google's summary leaves Gemini out, the Gemini row falls back to Google's per-model Gemini quota, read from the server that reports real numbers.
 
@@ -386,7 +388,8 @@ Early-reset detection cannot tell an account switch from a reset; if saving earl
 - Window slide-in animation from system tray
 - Setup wizard for first-time configuration
 
-[Unreleased]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.7.0...HEAD
+[Unreleased]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.7.1...HEAD
+[1.7.1]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.6.1...v1.7.0
 [1.6.1]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.5.4...v1.6.0
