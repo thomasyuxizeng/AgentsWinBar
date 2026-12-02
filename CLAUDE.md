@@ -37,11 +37,13 @@ Helpers/        - Utility classes
 
 Required for Services/, Models/, Helpers/ changes. See [.claude/rules/testing.md](.claude/rules/testing.md) for details.
 
-## Pull Requests
+## Shipping
 
-**Before creating PR**: Read [.claude/rules/pr-workflow.md](.claude/rules/pr-workflow.md) for validation checklist and process.
+Push finished work straight to `main`; open a pull request only when the owner asks for one. Before pushing, run the validation checklist in [.claude/rules/pr-workflow.md](.claude/rules/pr-workflow.md).
 
-PR titles must follow format: `Add:`, `Fix:`, `Update:`, `Refactor:`, `Test:`, `Docs:`, `Remove:`
+Commit and PR titles start with `Add:`, `Fix:`, `Update:`, `Refactor:`, `Test:`, `Docs:` or `Remove:`.
+
+**Release:** move the `[Unreleased]` changelog entries under `## [x.y.z] - <date>`, add the compare links at the bottom of CHANGELOG.md, commit `Docs: Release x.y.z changelog`, then push an annotated tag `vx.y.z` with the message `AgentsWinBar x.y.z`. The release workflow builds and publishes it; it only takes `vX.Y.Z` tags.
 
 ## Security
 
@@ -63,7 +65,7 @@ Critical rules:
 
 Workflows: build, test, licenses, pr-title, stale
 
-All PRs must pass CI. Uses Squash & Merge strategy.
+Build, test and licenses run on every push to `main` (and on PRs). Check the run after pushing and fix a failure straight away. PRs, when used, are squash-merged.
 
 ## References
 
