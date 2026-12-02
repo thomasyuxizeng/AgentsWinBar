@@ -41,7 +41,7 @@ public sealed record CodexNativeOptions
 /// Never refreshes or writes the token: an expired token yields <see cref="NativeUsageStatus.SignInExpired"/>. An
 /// expired sign-in and transient failures (network, timeout, 5xx, 429) serve the last good reading as cached.
 /// </summary>
-public sealed class CodexNativeClient : INativeUsageClient, IRateLimitedUsageClient
+public sealed class CodexNativeClient : INativeUsageClient, IRateLimitedUsageClient, INativeUsageFailureSource
 {
     public static readonly Uri UsageUri = new("https://chatgpt.com/backend-api/wham/usage");
 
@@ -51,6 +51,7 @@ public sealed class CodexNativeClient : INativeUsageClient, IRateLimitedUsageCli
     private readonly TimeProvider _clock;
     private readonly NativeLastGoodStore _lastGood = new();
     private readonly NativeRateLimitHold _rateLimit = new();
+    private readonly NativeUsageFailureLog _failureLog;
 
     public CodexNativeClient(HttpClient http, ILogger<CodexNativeClient> logger, CodexNativeOptions? options = null, TimeProvider? clock = null)
     {
@@ -59,14 +60,20 @@ public sealed class CodexNativeClient : INativeUsageClient, IRateLimitedUsageCli
         _options = options ?? new CodexNativeOptions();
         _clock = clock ?? TimeProvider.System;
         ProviderId = ProviderConstants.ValidateAndNormalize("codex");
+        _failureLog = new(ProviderId, _clock);
     }
 
     public string ProviderId { get; }
+    NativeUsageFailureLog INativeUsageFailureSource.FailureLog => _failureLog;
 
     public DateTimeOffset? RateLimitedUntil => _rateLimit.Until(_clock.GetUtcNow());
 
-    public async Task<NativeUsageResult> FetchAsync(CancellationToken ct = default) =>
-        _lastGood.Apply(await FetchCoreAsync(ct).ConfigureAwait(false), _clock.GetUtcNow());
+    public async Task<NativeUsageResult> FetchAsync(CancellationToken ct = default)
+    {
+        var result = await FetchCoreAsync(ct).ConfigureAwait(false);
+        _failureLog.Observe(result, _logger);
+        return _lastGood.Apply(result, _clock.GetUtcNow());
+    }
 
     private async Task<NativeUsageResult> FetchCoreAsync(CancellationToken ct)
     {
@@ -91,7 +98,6 @@ public sealed class CodexNativeClient : INativeUsageClient, IRateLimitedUsageCli
         if (credentials.ExpiresAt is { } expiresAt && expiresAt <= now)
         {
             var ago = now - expiresAt;
-            _logger.LogInformation("Codex access token expired {Ago} ago; not refreshing (read-only)", NativeParse.Ago(ago));
             return Fail(NativeUsageStatus.SignInExpired, null,
                 $"Codex sign-in expired {NativeParse.Ago(ago)} ago. Run Codex on Windows to renew it.") with { ExpiredFor = ago };
         }
@@ -133,7 +139,7 @@ public sealed class CodexNativeClient : INativeUsageClient, IRateLimitedUsageCli
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            _logger.LogWarning("Codex usage request timed out");
+            _failureLog.TimedOut(_logger);
             return Fail(NativeUsageStatus.Failed, null, "Codex usage request timed out.") with { NetworkCalls = 1 };
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException or IOException

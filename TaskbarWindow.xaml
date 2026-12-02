@@ -74,7 +74,7 @@
                         <!-- The number column has a fixed width (sized for "100%" in TaskbarWindow.Rebuild), so the strip
                              keeps its width whatever the digits are. 6 DIP between a bar and its number (the same as
                              OverlayWindow.NumberGapDip). -->
-                        <Grid Grid.Column="1" RowSpacing="0" ColumnSpacing="6">
+                        <Grid Grid.Column="1" RowSpacing="0" ColumnSpacing="6" Opacity="{x:Bind NumbersOpacity}">
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="13"/>
                                 <RowDefinition Height="13"/>

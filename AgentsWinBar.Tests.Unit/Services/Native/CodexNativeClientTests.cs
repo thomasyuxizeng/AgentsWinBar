@@ -70,6 +70,30 @@ public class CodexNativeClientTests
         """;
 
     [TestMethod]
+    public async Task FetchAsync_WhenSignInIsMissingThenExpires_WarnsOncePerStateAndRecovers()
+    {
+        var logger = new ListLogger<CodexNativeClient>();
+        var clock = new TestClock(Now);
+        using var http = new RecordingHandler(_ => Json(UsageJson)).Client();
+        var client = new CodexNativeClient(http, logger, new CodexNativeOptions { AuthPath = _path }, clock);
+        File.Delete(_path);
+        await client.FetchAsync();
+        await client.FetchAsync();
+
+        clock.Now = Now.AddMinutes(5);
+        File.WriteAllText(_path, Auth(Now));
+        await client.FetchAsync();
+        await client.FetchAsync();
+
+        clock.Now = Now.AddMinutes(10);
+        File.WriteAllText(_path, Auth(Now.AddHours(1)));
+        await client.FetchAsync();
+
+        logger.Warnings.Should().Equal("codex native sign-in is missing",
+            "codex native sign-in expired 00:05:00 ago", "codex native usage recovered after 00:10:00");
+    }
+
+    [TestMethod]
     public void ToString_WhenCredentialsHaveTokens_OmitsEveryTokenValue()
     {
         var credentials = new CodexCredentials("synthetic-codex-access-token", "synthetic-account-id", Now, Now.AddDays(-1));

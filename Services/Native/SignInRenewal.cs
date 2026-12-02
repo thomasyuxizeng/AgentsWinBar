@@ -1,7 +1,12 @@
+using Microsoft.Extensions.Logging;
+
 namespace AgentsWinBar.Services.Native;
 
+internal readonly record struct SignInRenewalRun(int? ExitCode, TimeSpan Duration, bool TimedOut);
+
 /// <summary>Shares one in-flight renewal and backs off repeated failures for the same stored expiry.</summary>
-internal sealed class SignInRenewal<T>(TimeProvider clock, TimeSpan firstDelay, Func<T, DateTimeOffset?> getExpiry)
+internal sealed class SignInRenewal<T>(TimeProvider clock, TimeSpan firstDelay, Func<T, DateTimeOffset?> getExpiry,
+    ILogger logger, string provider)
     where T : class
 {
     private readonly Lock _gate = new();
@@ -9,6 +14,7 @@ internal sealed class SignInRenewal<T>(TimeProvider clock, TimeSpan firstDelay, 
     private DateTimeOffset? _expiry;
     private DateTimeOffset _lastFailureStart;
     private int _failures;
+    private bool _executableMissing;
 
     public void ObserveExpiry(DateTimeOffset? expiry)
     {
@@ -20,7 +26,16 @@ internal sealed class SignInRenewal<T>(TimeProvider clock, TimeSpan firstDelay, 
         }
     }
 
-    public Task<T?> TryRenewAsync(DateTimeOffset expiry, Func<Task<T?>> renew, CancellationToken callerToken)
+    // Only the in-flight attempt checks for the executable.
+    public bool ObserveExecutable(bool found)
+    {
+        var newlyMissing = !found && !_executableMissing;
+        _executableMissing = !found;
+        return newlyMissing;
+    }
+
+    public Task<T?> TryRenewAsync(DateTimeOffset expiry, Func<Task<(T? Credential, SignInRenewalRun? Run)>> renew,
+        CancellationToken callerToken)
     {
         Task<T?> attempt;
         lock (_gate)
@@ -49,11 +64,21 @@ internal sealed class SignInRenewal<T>(TimeProvider clock, TimeSpan firstDelay, 
         return attempt.WaitAsync(callerToken);
     }
 
-    private async Task<T?> RunAsync(DateTimeOffset expiry, DateTimeOffset started, Func<Task<T?>> renew)
+    private async Task<T?> RunAsync(DateTimeOffset expiry, DateTimeOffset started, Func<Task<(T? Credential, SignInRenewalRun? Run)>> renew)
     {
-        var credential = await renew().ConfigureAwait(false);
+        var (credential, run) = await renew().ConfigureAwait(false);
         var storedExpiry = credential == null ? null : getExpiry(credential);
         var renewed = storedExpiry > expiry && storedExpiry > clock.GetUtcNow();
+
+        if (run is { } completed)
+        {
+            if (renewed)
+                logger.LogInformation("{Provider} sign-in renewal finished with exit code {ExitCode} in {Seconds:0.0} s",
+                    provider, completed.ExitCode, completed.Duration.TotalSeconds);
+            else
+                logger.LogWarning("{Provider} sign-in renewal did not produce a newer sign-in (exit code {ExitCode}, duration {Seconds:0.0} s, timed out: {TimedOut})",
+                    provider, (object?)completed.ExitCode ?? "unavailable", completed.Duration.TotalSeconds, completed.TimedOut);
+        }
 
         lock (_gate)
         {

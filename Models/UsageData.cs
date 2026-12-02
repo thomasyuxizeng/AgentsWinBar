@@ -48,6 +48,11 @@ public record UsageData
     /// Not a sign-out: the app keeps the last reading and never asks the user to sign in for it.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool SignInExpired { get; init; }
+    /// <summary>Session-only: the reading was restored from the cache at start-up and the first refresh has not answered yet.
+    /// It is marked <see cref="UsageIsStale"/> for the dashboard, but the card and the strip do not call it old for that
+    /// moment. The refresh's own result replaces the whole item, so this never outlives the first refresh.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool UsageAwaitsFirstRefresh { get; init; }
     /// <summary>Session-only: the read began and ended inside one unchanged 429 cooldown, so the native reader answered
     /// from its hold without calling the usage endpoint. Set on the result of a read only, never cached or saved.</summary>
     [System.Text.Json.Serialization.JsonIgnore]

@@ -47,6 +47,8 @@ public class CodexBarService : ICodexBarService
     private readonly IProviderIncidentFetcher? _incidentFetcher;
     private readonly INativeUsageService? _nativeUsage;
     private readonly INativeCostService? _nativeCost;
+    // NativeUsageService shares its readers' log state. Other implementations only report service deadlines here.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, NativeUsageFailureLog> _nativeDeadlineLogs = new(StringComparer.Ordinal);
     /// <summary>
     /// A prefetched provider status may take this long, counted from the moment its prefetch started. A usage read
     /// that took longer adds no extra wait.
@@ -593,14 +595,17 @@ public class CodexBarService : ICodexBarService
             prefetchTasks = StartProviderStatusPrefetches([normalizedProvider], ct);
             ct.ThrowIfCancellationRequested();
             WslResult result;
-            if (UsesNativeUsage(normalizedProvider))
+            var usesNative = UsesNativeUsage(normalizedProvider);
+            if (usesNative)
             {
                 if (_nativeUsage is INativeTypedUsageService typedUsage)
                 {
                     var dto = await typedUsage.FetchUsageDtoAsync(normalizedProvider, ct);
                     prefetchedStatus = await AwaitPrefetchedStatusAsync(normalizedProvider, prefetchTasks, ct);
                     ct.ThrowIfCancellationRequested();
-                    return InterpretNativeUsageDto(normalizedProvider, dto, prefetchedStatus, generation);
+                    var data = InterpretNativeUsageDto(normalizedProvider, dto, prefetchedStatus, generation);
+                    ObserveNativeRecovery(data);
+                    return data;
                 }
                 result = await FetchNativeResultAsync(normalizedProvider, ct);
             }
@@ -612,7 +617,9 @@ public class CodexBarService : ICodexBarService
             prefetchedStatus = await AwaitPrefetchedStatusAsync(normalizedProvider, prefetchTasks, ct);
             ct.ThrowIfCancellationRequested();
 
-            return InterpretProviderResult(normalizedProvider, result, prefetchedStatus, generation);
+            var interpreted = InterpretProviderResult(normalizedProvider, result, prefetchedStatus, generation);
+            if (usesNative) ObserveNativeRecovery(interpreted);
+            return interpreted;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception ex)
@@ -772,7 +779,13 @@ public class CodexBarService : ICodexBarService
                 }
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-            catch (OperationCanceledException) { error = "Request timed out"; }
+            catch (OperationCanceledException)
+            {
+                var failureLog = (_nativeUsage as NativeUsageService)?.GetFailureLog(provider) ??
+                    _nativeDeadlineLogs.GetOrAdd(provider, p => new(p, _timeProvider));
+                failureLog.TimedOut(_logger);
+                error = "Request timed out";
+            }
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Native usage read failed for {Provider}", provider);
@@ -787,8 +800,16 @@ public class CodexBarService : ICodexBarService
             : result != null
                 ? InterpretProviderResult(provider, result, status, generation)
                 : ProviderError(provider, error!, status, generation);
+        if (!answeredFromHold) ObserveNativeRecovery(data);
         // Only on this result, after it was cached: a later read must never inherit it
         return answeredFromHold ? data with { UsageAnsweredFromHold = true } : data;
+    }
+
+    private void ObserveNativeRecovery(UsageData data)
+    {
+        if (data is { UsageFetchOutcome: FetchOutcome.Success, UsageIsCached: false, UsageIsStale: false } &&
+            _nativeDeadlineLogs.TryGetValue(data.Provider, out var failureLog))
+            failureLog.Recovered(_logger);
     }
 
     /// <summary>The end of the provider's 429 cooldown (UTC), or null when none lasts or it cannot be told.</summary>

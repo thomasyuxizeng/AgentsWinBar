@@ -64,7 +64,7 @@ public sealed record ClaudeNativeOptions
 /// unless renewal is on: then Claude Code is asked for its status (<c>claude auth status --json</c>), which makes it
 /// renew and rewrite its own sign-in, and the read goes ahead with the renewed token.
 /// </summary>
-public sealed class ClaudeNativeClient : INativeUsageClient, IRateLimitedUsageClient
+public sealed class ClaudeNativeClient : INativeUsageClient, IRateLimitedUsageClient, INativeUsageFailureSource
 {
     public static readonly Uri UsageUri = new("https://api.anthropic.com/api/oauth/usage");
     public const string BetaHeader = "oauth-2025-04-20";
@@ -85,6 +85,7 @@ public sealed class ClaudeNativeClient : INativeUsageClient, IRateLimitedUsageCl
     private DateTimeOffset _blockedSince;
     private readonly IClaudeSignInRenewer? _renewer;
     private readonly SignInRenewal<ClaudeCredentials> _renewal;
+    private readonly NativeUsageFailureLog _failureLog;
 
     /// <summary>A saved cooldown further ahead than this (a damaged or hand-edited file) is shortened to it.</summary>
     public static readonly TimeSpan MaxPersistedCooldown = TimeSpan.FromHours(24);
@@ -98,8 +99,9 @@ public sealed class ClaudeNativeClient : INativeUsageClient, IRateLimitedUsageCl
         _clock = clock ?? TimeProvider.System;
         _cooldownStore = cooldownStore;
         _renewer = renewer;
-        _renewal = new(_clock, _options.RenewalInterval, credential => credential.ExpiresAt);
+        _renewal = new(_clock, _options.RenewalInterval, credential => credential.ExpiresAt, _logger, "Claude");
         ProviderId = ProviderConstants.ValidateAndNormalize("claude");
+        _failureLog = new(ProviderId, _clock);
         // A cooldown saved before a restart still applies.
         if (_cooldownStore?.Load() is { } saved)
         {
@@ -112,6 +114,7 @@ public sealed class ClaudeNativeClient : INativeUsageClient, IRateLimitedUsageCl
     }
 
     public string ProviderId { get; }
+    NativeUsageFailureLog INativeUsageFailureSource.FailureLog => _failureLog;
 
     /// <summary>When the client will call the endpoint again after a 429 (MinValue when not blocked).</summary>
     public DateTimeOffset BlockedUntil { get { lock (_gate) return _blockedUntil; } }
@@ -144,7 +147,10 @@ public sealed class ClaudeNativeClient : INativeUsageClient, IRateLimitedUsageCl
         try
         {
             // A caller that held the gate may have refreshed the cache or hit a 429 while this one waited.
-            return TryAnswerWithoutCalling() ?? await FetchLiveAsync(ct).ConfigureAwait(false);
+            if (TryAnswerWithoutCalling() is { } cached) return cached;
+            var result = await FetchLiveAsync(ct).ConfigureAwait(false);
+            _failureLog.Observe(result, _logger);
+            return result;
         }
         finally { _fetchGate.Release(); }
     }
@@ -213,7 +219,6 @@ public sealed class ClaudeNativeClient : INativeUsageClient, IRateLimitedUsageCl
             else
             {
                 var ago = now - expiresAt;
-                _logger.LogInformation("Claude access token expired {Ago} ago; not renewed", NativeParse.Ago(ago));
                 // Only worth saying (and probing PATH for) when background renewal is on.
                 var manualRenewal = RenewalEnabled() && _renewer!.HasNpmShimOnly()
                     ? "This Claude Code install cannot be renewed in the background. "
@@ -275,7 +280,7 @@ public sealed class ClaudeNativeClient : INativeUsageClient, IRateLimitedUsageCl
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            _logger.LogWarning("Claude usage request timed out");
+            _failureLog.TimedOut(_logger);
             return FromCacheOr(lastGood, Fail(NativeUsageStatus.Failed, null, "Claude usage request timed out.") with { NetworkCalls = 1 });
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException or IOException
@@ -294,36 +299,33 @@ public sealed class ClaudeNativeClient : INativeUsageClient, IRateLimitedUsageCl
     /// <summary>Whether the app may have Claude Code renew an expired sign-in (a renewer exists and the setting is on).</summary>
     private bool RenewalEnabled() => _renewer != null && _options.RenewExpiredSignIn?.Invoke() == true;
 
-    private async Task<ClaudeCredentials?> RenewAndReadAsync()
+    private async Task<(ClaudeCredentials? Credential, SignInRenewalRun? Run)> RenewAndReadAsync()
     {
-        if (await RenewAsync().ConfigureAwait(false) is null) return null;
+        if (await RenewAsync().ConfigureAwait(false) is not { } run) return (null, null);
         try
         {
-            return await ReadCredentialsAsync(_options.ResolveCredentialsPath(), CancellationToken.None).ConfigureAwait(false);
+            return (await ReadCredentialsAsync(_options.ResolveCredentialsPath(), CancellationToken.None).ConfigureAwait(false), run);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or JsonException)
         {
-            _logger.LogWarning("Claude sign-in file could not be read after renewal ({Type})", ex.GetType().Name);
-            return null;
+            _logger.LogInformation("Claude sign-in file could not be read after renewal ({Type})", ex.GetType().Name);
+            return (null, run);
         }
     }
 
-    /// <summary>One renewal attempt. Logs only whether it ran, its exit code and its duration; never its output.</summary>
-    private async Task<ClaudeAuthStatusRun?> RenewAsync()
+    private async Task<SignInRenewalRun?> RenewAsync()
     {
         try
         {
-            if (_renewer!.FindClaudeExecutable() is not { } executable)
+            var executable = _renewer!.FindClaudeExecutable();
+            if (_renewal.ObserveExecutable(executable != null))
+                _logger.LogWarning("Claude Code was not found; the expired Claude sign-in was not renewed");
+            if (executable == null)
             {
-                _logger.LogInformation("Claude Code was not found; the expired Claude sign-in was not renewed");
                 return null;
             }
             var run = await _renewer.RunAuthStatusAsync(executable, _options.RenewalTimeout, _options.ShutdownToken).ConfigureAwait(false);
-            if (run.TimedOut)
-                _logger.LogWarning("Claude sign-in renewal timed out after {Seconds:0.0} s and was stopped", run.Duration.TotalSeconds);
-            else
-                _logger.LogInformation("Claude sign-in renewal finished with exit code {ExitCode} in {Seconds:0.0} s", run.ExitCode, run.Duration.TotalSeconds);
-            return run;
+            return new(run.ExitCode, run.Duration, run.TimedOut);
         }
         catch (OperationCanceledException) when (_options.ShutdownToken.IsCancellationRequested) { return null; }
         catch (Exception ex) when (ex is not OutOfMemoryException)

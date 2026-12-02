@@ -59,14 +59,20 @@ public class ClaudeSignInRenewalTests
     public async Task FetchAsync_WhenClaudeCodeIsMissing_ReturnsSignInExpiredWithoutRunningAnything()
     {
         var renewer = new FakeRenewer(executable: null);
-        var (client, handler, _, logger) = Create(renewer);
+        var (client, handler, clock, logger) = Create(renewer);
 
         var result = await client.FetchAsync();
+        clock.Now = Now.AddMinutes(30);
+        await client.FetchAsync();
+        clock.Now = Now.AddHours(3);
+        await client.FetchAsync();
 
         result.Status.Should().Be(NativeUsageStatus.SignInExpired);
         renewer.Runs.Should().Be(0);
         handler.Requests.Should().BeEmpty();
-        logger.Messages.Should().Contain(m => m.Contains("not found"));
+        logger.Warnings.Should().Equal(
+            "Claude Code was not found; the expired Claude sign-in was not renewed",
+            "claude native sign-in expired 01:00:00 ago");
     }
 
     [TestMethod]
@@ -164,14 +170,16 @@ public class ClaudeSignInRenewalTests
         renewer.Runs.Should().Be(1);
         renewer.Timeouts.Should().Equal(TimeSpan.FromSeconds(30));
         handler.Requests.Should().BeEmpty();
-        logger.Messages.Should().Contain(m => m.Contains("timed out"));
+        logger.Warnings.Should().Equal(
+            "Claude sign-in renewal did not produce a newer sign-in (exit code unavailable, duration 1.5 s, timed out: True)",
+            "claude native sign-in expired 01:00:00 ago");
     }
 
     [TestMethod]
     public async Task FetchAsync_WhenRenewalsKeepFailing_BacksOffAndCapsAtSixHours()
     {
         var renewer = new FakeRenewer();
-        var (client, _, clock, _) = Create(renewer);
+        var (client, _, clock, logger) = Create(renewer);
 
         await client.FetchAsync();
         var attempts = 1;
@@ -185,6 +193,10 @@ public class ClaudeSignInRenewalTests
             await client.FetchAsync();
             renewer.Runs.Should().Be(++attempts);
         }
+        logger.Warnings.Count(m => m ==
+            "Claude sign-in renewal did not produce a newer sign-in (exit code 0, duration 1.5 s, timed out: False)")
+            .Should().Be(attempts);
+        logger.Warnings.Count(m => m.StartsWith("claude native sign-in expired ")).Should().Be(1);
     }
 
     [TestMethod]
@@ -256,6 +268,7 @@ public class ClaudeSignInRenewalTests
         await client.FetchAsync();
 
         logger.Messages.Should().Contain(m => m.Contains("exit code 0"));
+        logger.Warnings.Should().BeEmpty();
         logger.Messages.Should().NotContain(m => m.Contains('@') || m.Contains(SyntheticToken) || m.Contains(RenewedToken));
         typeof(ClaudeAuthStatusRun).GetProperties().Should().NotContain(p => p.PropertyType == typeof(string),
             "a run result has nowhere to keep the command's output");

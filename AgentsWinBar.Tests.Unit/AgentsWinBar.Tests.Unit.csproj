@@ -77,6 +77,7 @@
     <Compile Include="..\Helpers\DashboardSnapshotBuilder.cs" Link="Linked\DashboardSnapshotBuilder.cs" />
     <Compile Include="..\Helpers\DataAge.cs" Link="Linked\DataAge.cs" />
     <Compile Include="..\Helpers\StaleCaption.cs" Link="Linked\StaleCaption.cs" />
+    <Compile Include="..\Helpers\UsageStaleness.cs" Link="Linked\UsageStaleness.cs" />
     <Compile Include="..\Helpers\IncidentCaption.cs" Link="Linked\IncidentCaption.cs" />
     <Compile Include="..\Helpers\StatusDetailCaption.cs" Link="Linked\StatusDetailCaption.cs" />
     <Compile Include="..\Helpers\UsageThresholds.cs" Link="Linked\UsageThresholds.cs" />

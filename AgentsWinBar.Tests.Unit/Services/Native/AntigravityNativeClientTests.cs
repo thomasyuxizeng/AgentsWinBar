@@ -54,6 +54,31 @@ public class AntigravityNativeClientTests
     };
 
     [TestMethod]
+    public async Task FetchAsync_WhenSignInIsMissingThenExpires_WarnsOncePerStateAndRecovers()
+    {
+        var source = new FakeCredentialSource(null);
+        var logger = new ListLogger<AntigravityNativeClient>();
+        var clock = new TestClock(Now);
+        using var http = new RecordingHandler(Default).Client();
+        var client = new AntigravityNativeClient(http, logger, source, clock: clock);
+        await client.FetchAsync();
+        await client.FetchAsync();
+
+        clock.Now = Now.AddMinutes(5);
+        source.Json = Blob(Now);
+        await client.FetchAsync();
+        await client.FetchAsync();
+        logger.Warnings.Should().HaveCount(2).And.StartWith("gemini native sign-in is missing");
+        logger.Warnings.Last().Should().StartWith("gemini native sign-in expired ");
+
+        clock.Now = Now.AddMinutes(10);
+        source.Json = Blob(Now.AddHours(1));
+        await client.FetchAsync();
+
+        logger.Warnings.Should().HaveCount(3).And.EndWith("gemini native usage recovered after 00:10:00");
+    }
+
+    [TestMethod]
     public async Task FetchAsync_WhenSummaryReturned_ReshapesLikeTheShim()
     {
         var (client, handler) = Create(Blob(Now.AddMinutes(30)));
