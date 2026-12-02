@@ -125,14 +125,16 @@ public class AgySignInRenewalTests
     {
         var source = ExpiredSource();
         var renewer = new FakeRenewer(RenewedBy(source), executable: null);
-        var (client, handler, _, logger) = Create(source, renewer);
+        var (client, handler, clock, logger) = Create(source, renewer);
 
         var result = await client.FetchAsync();
+        clock.Now = Now.AddMinutes(30);
+        await client.FetchAsync();
 
         result.Status.Should().Be(NativeUsageStatus.SignInExpired);
         renewer.Runs.Should().Be(0);
         handler.Requests.Should().BeEmpty();
-        logger.Messages.Should().Contain(m => m.Contains("not found"));
+        logger.Warnings.Should().HaveCount(2).And.StartWith("agy was not found; Antigravity sign-in renewal could not run");
     }
 
     [TestMethod]
@@ -199,7 +201,8 @@ public class AgySignInRenewalTests
         renewer.Runs.Should().Be(1);
         renewer.Timeouts.Should().Equal(TimeSpan.FromSeconds(30));
         handler.Requests.Should().BeEmpty();
-        logger.Messages.Should().Contain(m => m.Contains("timed out"));
+        logger.Warnings.Should().HaveCount(2).And.StartWith(
+            "Antigravity sign-in renewal did not produce a newer sign-in (exit code unavailable, duration 1.5 s, timed out: True)");
     }
 
     [TestMethod]
@@ -289,6 +292,7 @@ public class AgySignInRenewalTests
         await client.FetchAsync();
 
         logger.Messages.Should().Contain(m => m.Contains("exit code 0"));
+        logger.Warnings.Should().BeEmpty();
         logger.Messages.Should().NotContain(m => m.Contains('@') || m.Contains(ExpiredToken) || m.Contains(RenewedToken));
         typeof(AgyModelsRun).GetProperties().Should().NotContain(p => p.PropertyType == typeof(string),
             "a run result has nowhere to keep the command's output");

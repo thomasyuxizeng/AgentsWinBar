@@ -69,7 +69,8 @@ public static class WidgetSignature
               .Append(';').Append(second?.Window.ResetFromUsedPercent)
               .Append(';').Append(Stamp(data.Provider + "|second", second?.Window.ResetDetectedAtUtc)?.Ticks)
               .Append(';').Append(BarLabel(data, second))
-              .Append(';').Append(WarningBrushKind(second?.Window));
+              .Append(';').Append(WarningBrushKind(second?.Window))
+              .Append(';').Append(UsageStaleness.Caption(data, nowUtc));
         }
         return sb.ToString();
     }

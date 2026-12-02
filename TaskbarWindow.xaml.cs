@@ -53,6 +53,8 @@ public sealed class TaskbarItem : InPlaceRow
     public Brush SessionBrush { get; set; } = null!;
     public Brush WeeklyBrush { get; set; } = null!;
     public string ToolTip { get; set; } = string.Empty;
+    /// <summary>Opacity of the bars and numbers: lower while the provider's usage reading is old (see UsageStaleness).</summary>
+    public double NumbersOpacity { get; set; } = 1;
     /// <summary>Width of the number column: always enough for "100%", so the strip never resizes with the digits.</summary>
     public GridLength NumberColumn { get; set; }
 
@@ -80,6 +82,7 @@ public sealed class TaskbarItem : InPlaceRow
         if (!ReferenceEquals(SessionBrush, other.SessionBrush)) { SessionBrush = other.SessionBrush; changed++; RaisePropertyChanged(nameof(SessionBrush)); }
         if (!ReferenceEquals(WeeklyBrush, other.WeeklyBrush)) { WeeklyBrush = other.WeeklyBrush; changed++; RaisePropertyChanged(nameof(WeeklyBrush)); }
         if (!string.Equals(ToolTip, other.ToolTip, StringComparison.Ordinal)) { ToolTip = other.ToolTip; changed++; RaisePropertyChanged(nameof(ToolTip)); }
+        if (!EqualityComparer<double>.Default.Equals(NumbersOpacity, other.NumbersOpacity)) { NumbersOpacity = other.NumbersOpacity; changed++; RaisePropertyChanged(nameof(NumbersOpacity)); }
         if (!NumberColumn.Equals(other.NumberColumn)) { NumberColumn = other.NumberColumn; changed++; RaisePropertyChanged(nameof(NumberColumn)); }
         // [UpdateLast] properties copied after windows
         if (SessionResetStamp != other.SessionResetStamp) { SessionResetStamp = other.SessionResetStamp; changed++; RaisePropertyChanged(nameof(SessionResetStamp)); }
@@ -732,6 +735,8 @@ public sealed partial class TaskbarWindow : Window
             var second = bars.ElementAtOrDefault(1);
             var firstText = Cell(first?.Window, data.IsLoading);
             var secondText = Cell(second?.Window, data.IsLoading);
+            // Old numbers (a refresh failed, the sign-in expired) stay visible but look secondary, and the tooltip says how old
+            var staleCaption = UsageStaleness.Caption(data, nowUtc);
 
             next.Add(new TaskbarItem
             {
@@ -757,7 +762,9 @@ public sealed partial class TaskbarWindow : Window
                 WeeklyText = secondText,
                 SessionBrush = WarningBrush(first?.Window) ?? primary,
                 WeeklyBrush = WarningBrush(second?.Window) ?? primary,
-                ToolTip = $"{name}: {BarLabel(data, first)} {firstText}, {BarLabel(data, second)} {secondText}",
+                ToolTip = $"{name}: {BarLabel(data, first)} {firstText}, {BarLabel(data, second)} {secondText}"
+                    + (staleCaption.Length > 0 ? $"\n{staleCaption}" : string.Empty),
+                NumbersOpacity = staleCaption.Length > 0 ? StaleNumbersOpacity : 1,
                 NumberColumn = numberColumn
             });
         }
@@ -773,6 +780,9 @@ public sealed partial class TaskbarWindow : Window
     private static string BarLabel(UsageData data, WidgetBar? bar) =>
         bar == null ? string.Empty
         : bar.Title ?? (ReferenceEquals(bar.Window, data.Session) ? data.SessionLabel : data.WeeklyLabel);
+
+    /// <summary>The same dimming as the dashboard's signed-out numbers (DashboardFormat.StaleNumbersOpacity).</summary>
+    private const double StaleNumbersOpacity = 0.55;
 
     private static string Cell(UsageWindow? window, bool isLoading) =>
         window?.PercentText ?? (isLoading ? "…" : "–");

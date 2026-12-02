@@ -130,11 +130,14 @@ internal sealed class RecordingHandler(Func<HttpRequestMessage, HttpResponseMess
 
 internal sealed class ListLogger<T> : ILogger<T>
 {
-    public List<string> Messages { get; } = [];
+    private readonly System.Collections.Concurrent.ConcurrentQueue<(LogLevel Level, string Message)> _entries = new();
+
+    public IEnumerable<string> Messages => _entries.Select(entry => entry.Message);
+    public IEnumerable<string> Warnings => _entries.Where(entry => entry.Level == LogLevel.Warning).Select(entry => entry.Message);
     public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
     public bool IsEnabled(LogLevel logLevel) => true;
     public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
-        Messages.Add(formatter(state, exception));
+        _entries.Enqueue((logLevel, formatter(state, exception)));
 }
 
 internal sealed class FakeCredentialSource(string? json) : IAntigravityCredentialSource

@@ -1,9 +1,12 @@
+using System.Net;
 using AwesomeAssertions;
 using AwesomeAssertions.Equivalency;
 using AgentsWinBar.Models;
 using AgentsWinBar.Services;
 using AgentsWinBar.Services.Native;
 using AgentsWinBar.Tests.Unit.Mocks;
+using AgentsWinBar.Tests.Unit.Services.Native;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
@@ -33,8 +36,9 @@ public class CodexBarServiceNativeRoutingTests
         _settings.Settings.Normalize();
     }
 
-    private CodexBarService Create(IWslService wsl, INativeUsageService? native, ICacheService? cache = null) =>
-        new(wsl, cache ?? _cache, _settings, new MockSampleDataLoader(), NullLogger<CodexBarService>.Instance, _clock,
+    private CodexBarService Create(IWslService wsl, INativeUsageService? native, ICacheService? cache = null,
+        ILogger<CodexBarService>? logger = null) =>
+        new(wsl, cache ?? _cache, _settings, new MockSampleDataLoader(), logger ?? NullLogger<CodexBarService>.Instance, _clock,
             nativeUsage: native);
 
     private static NativeUsageResult Ok(string provider, double percent) => new()
@@ -317,12 +321,74 @@ public class CodexBarServiceNativeRoutingTests
     {
         _settings.Settings.Timeouts.CliProviderFirstFetchTimeoutSeconds = 1;
         var native = new FakeNativeUsage(p => Ok(p, 1)) { Hang = "codex" };
+        var logger = new ListLogger<CodexBarService>();
 
-        var results = await Create(new Mock<IWslService>(MockBehavior.Strict).Object, native).GetAllUsageAsync();
+        var results = await Create(new Mock<IWslService>(MockBehavior.Strict).Object, native, logger: logger).GetAllUsageAsync();
 
         results[1].Provider.Should().Be("codex");
         results[1].Error.Should().Be("Request timed out");
         results[0].Session!.Percent.Should().Be(1);
+        logger.Warnings.Should().Equal("codex native usage request timed out");
+    }
+
+    [TestMethod]
+    public async Task GetAllUsageAsync_WhenNativeDeadlineAndReaderTimeoutOverlap_WritesOneTimeoutAndOneRecovery()
+    {
+        _settings.SetProviders([new() { Id = "claude", IsEnabled = true }]);
+        _settings.Settings.Timeouts.CliProviderFirstFetchTimeoutSeconds = 1;
+        _settings.Settings.Timeouts.CliProviderTimeoutSeconds = 1;
+        using var directory = new TestLogDirectory();
+        using var fileLogger = new FileLoggerProvider(directory.Path);
+        var loggerFactory = new Mock<ILoggerFactory>();
+        loggerFactory.Setup(f => f.CreateLogger(It.IsAny<string>())).Returns((string name) => fileLogger.CreateLogger(name));
+        var authPath = Path.Combine(directory.Path, "synthetic-claude.json");
+        using var handler = new NativeDeadlineHandler();
+        using var http = new HttpClient(handler);
+        var client = new ClaudeNativeClient(http, new Logger<ClaudeNativeClient>(loggerFactory.Object),
+            new ClaudeNativeOptions { CredentialsPath = authPath }, _clock);
+        using var native = new NativeUsageService([client], NullLogger<NativeUsageService>.Instance);
+        var service = Create(new Mock<IWslService>(MockBehavior.Strict).Object, native,
+            logger: new Logger<CodexBarService>(loggerFactory.Object));
+
+        await service.GetAllUsageAsync();
+        _clock.Now = Now.AddMinutes(5);
+        File.WriteAllText(authPath, """{"claudeAiOauth":{"accessToken":"synthetic-token"}}""");
+        var timedOut = await service.GetAllUsageAsync();
+        timedOut[0].Error.Should().Be("Request timed out");
+        handler.WaitForServiceDeadline = false;
+        await service.GetAllUsageAsync();
+
+        _clock.Now = Now.AddMinutes(10);
+        handler.Succeed = true;
+        var fresh = await service.GetUsageAsync("claude");
+        fresh!.UsageFetchOutcome.Should().Be(FetchOutcome.Success);
+        await service.GetAllUsageAsync();
+
+        var log = File.ReadAllLines(Path.Combine(directory.Path, "app.log"));
+        log.Should().HaveCount(3);
+        log[0].Should().EndWith($"[Warning] {typeof(ClaudeNativeClient).FullName}: claude native sign-in is missing");
+        log[1].Should().EndWith($"[Warning] {typeof(CodexBarService).FullName}: claude native usage request timed out");
+        log[2].Should().EndWith($"[Warning] {typeof(ClaudeNativeClient).FullName}: claude native usage recovered after 00:10:00");
+    }
+
+    private sealed class NativeDeadlineHandler : HttpMessageHandler
+    {
+        public bool WaitForServiceDeadline { get; set; } = true;
+        public bool Succeed { get; set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            if (WaitForServiceDeadline) await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+            if (!Succeed) throw new OperationCanceledException();
+            return NativeTestSupport.Json("""{"five_hour":{"utilization":10}}""", HttpStatusCode.OK);
+        }
+    }
+
+    private sealed class TestLogDirectory : IDisposable
+    {
+        private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory("fake-native-log-");
+        public string Path => _directory.FullName;
+        public void Dispose() => _directory.Delete(recursive: true);
     }
 
     [TestMethod]

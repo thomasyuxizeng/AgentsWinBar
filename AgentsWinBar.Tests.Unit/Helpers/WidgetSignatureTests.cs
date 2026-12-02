@@ -59,4 +59,21 @@ public class WidgetSignatureTests
 
         loading.Should().NotBe(idle);
     }
+
+    [TestMethod]
+    public void ComputeTaskbarSignature_WhenUsageBecomesOld_Changes()
+    {
+        var fresh = WidgetSignature.ComputeTaskbarSignature([ProviderWithTwoBars(false)], isLight: false, Now);
+        var old = WidgetSignature.ComputeTaskbarSignature([ProviderWithTwoBars(false) with { UsageIsStale = true }], isLight: false, Now);
+        old.Should().NotBe(fresh);
+    }
+
+    [TestMethod]
+    public void ComputeTaskbarSignature_WhenOldReadingGetsOlder_Changes()
+    {
+        var data = ProviderWithTwoBars(false) with { UsageIsStale = true, LastSuccessfulFetch = Now.AddHours(-2) };
+        var before = WidgetSignature.ComputeTaskbarSignature([data], isLight: false, Now);
+        var after = WidgetSignature.ComputeTaskbarSignature([data], isLight: false, Now.AddHours(1));
+        after.Should().NotBe(before);
+    }
 }

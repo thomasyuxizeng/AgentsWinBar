@@ -111,6 +111,9 @@ public sealed class NativeUsageService : INativeTypedUsageService, INativeRateLi
             client is IRateLimitedUsageClient limited ? limited.RateLimitedUntil : null;
     }
 
+    internal NativeUsageFailureLog? GetFailureLog(string provider) =>
+        _clients.TryGetValue(provider, out var client) ? (client as INativeUsageFailureSource)?.FailureLog : null;
+
     /// <summary>Options the app constructs the Claude reader with.</summary>
     public static ClaudeNativeOptions CreateClaudeOptions() => new() { CacheLifetime = ClaudeCacheLifetime };
 

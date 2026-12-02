@@ -46,7 +46,7 @@ public sealed record AntigravityNativeOptions
 /// refreshes the token itself: an expired access token has agy renew its own sign-in (<c>agy models</c>, when the
 /// RenewGeminiSignIn setting allows) and yields <see cref="NativeUsageStatus.SignInExpired"/> when that does not help. An expired sign-in and transient failures (network, timeout, 5xx, 429) serve the last good reading as cached.
 /// </summary>
-public sealed class AntigravityNativeClient : INativeUsageClient, IRateLimitedUsageClient
+public sealed class AntigravityNativeClient : INativeUsageClient, IRateLimitedUsageClient, INativeUsageFailureSource
 {
     public static readonly Uri LoadCodeAssistUri = new("https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist");
     public static readonly Uri QuotaSummaryUri = new("https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary");
@@ -108,6 +108,7 @@ public sealed class AntigravityNativeClient : INativeUsageClient, IRateLimitedUs
     private readonly NativeRateLimitHold _rateLimit = new();
     private readonly IAgySignInRenewer? _renewer;
     private readonly SignInRenewal<AntigravityCredentials> _renewal;
+    private readonly NativeUsageFailureLog _failureLog;
 
     public AntigravityNativeClient(
         HttpClient http,
@@ -123,17 +124,23 @@ public sealed class AntigravityNativeClient : INativeUsageClient, IRateLimitedUs
         _options = options ?? new AntigravityNativeOptions();
         _clock = clock ?? TimeProvider.System;
         _renewer = renewer;
-        _renewal = new(_clock, _options.RenewalInterval, credential => credential.Expiry);
+        _renewal = new(_clock, _options.RenewalInterval, credential => credential.Expiry, _logger, "Antigravity");
         ProviderId = ProviderConstants.ValidateAndNormalize("gemini");
+        _failureLog = new(ProviderId, _clock);
     }
 
     /// <summary>"gemini": Antigravity quota is shown as the app's Gemini provider.</summary>
     public string ProviderId { get; }
+    NativeUsageFailureLog INativeUsageFailureSource.FailureLog => _failureLog;
 
     public DateTimeOffset? RateLimitedUntil => _rateLimit.Until(_clock.GetUtcNow());
 
-    public async Task<NativeUsageResult> FetchAsync(CancellationToken ct = default) =>
-        _lastGood.Apply(await FetchCoreAsync(ct).ConfigureAwait(false), _clock.GetUtcNow());
+    public async Task<NativeUsageResult> FetchAsync(CancellationToken ct = default)
+    {
+        var result = await FetchCoreAsync(ct).ConfigureAwait(false);
+        _failureLog.Observe(result, _logger);
+        return _lastGood.Apply(result, _clock.GetUtcNow());
+    }
 
     private AntigravityCredentials? ReadCredentials()
     {
@@ -146,36 +153,33 @@ public sealed class AntigravityNativeClient : INativeUsageClient, IRateLimitedUs
             ? _renewal.TryRenewAsync(expiry, RenewAndReadAsync, ct)
             : Task.FromResult<AntigravityCredentials?>(null);
 
-    private async Task<AntigravityCredentials?> RenewAndReadAsync()
+    private async Task<(AntigravityCredentials? Credential, SignInRenewalRun? Run)> RenewAndReadAsync()
     {
-        if (await RenewAsync().ConfigureAwait(false) is null) return null;
+        if (await RenewAsync().ConfigureAwait(false) is not { } run) return (null, null);
         try
         {
-            return ReadCredentials();
+            return (ReadCredentials(), run);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or JsonException)
         {
-            _logger.LogWarning("Antigravity sign-in could not be read after renewal ({Type})", ex.GetType().Name);
-            return null;
+            _logger.LogInformation("Antigravity sign-in could not be read after renewal ({Type})", ex.GetType().Name);
+            return (null, run);
         }
     }
 
-    /// <summary>One renewal attempt. Logs only whether it ran, its exit code and its duration; never its output.</summary>
-    private async Task<AgyModelsRun?> RenewAsync()
+    private async Task<SignInRenewalRun?> RenewAsync()
     {
         try
         {
-            if (_renewer!.FindAgyExecutable() is not { } executable)
+            var executable = _renewer!.FindAgyExecutable();
+            if (_renewal.ObserveExecutable(executable != null))
+                _logger.LogWarning("agy was not found; Antigravity sign-in renewal could not run");
+            if (executable == null)
             {
-                _logger.LogInformation("agy was not found; the expired Antigravity sign-in was not renewed");
                 return null;
             }
             var run = await _renewer.RunModelsAsync(executable, _options.RenewalTimeout, _options.ShutdownToken).ConfigureAwait(false);
-            if (run.TimedOut)
-                _logger.LogWarning("Antigravity sign-in renewal timed out after {Seconds:0.0} s and was stopped", run.Duration.TotalSeconds);
-            else
-                _logger.LogInformation("Antigravity sign-in renewal finished with exit code {ExitCode} in {Seconds:0.0} s", run.ExitCode, run.Duration.TotalSeconds);
-            return run;
+            return new(run.ExitCode, run.Duration, run.TimedOut);
         }
         catch (OperationCanceledException) when (_options.ShutdownToken.IsCancellationRequested) { return null; }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -219,7 +223,6 @@ public sealed class AntigravityNativeClient : INativeUsageClient, IRateLimitedUs
                 var ago = _clock.GetUtcNow() - expiry;
                 if (ago >= TimeSpan.Zero)
                 {
-                    _logger.LogInformation("Antigravity access token expired {Ago} ago; not renewed", NativeParse.Ago(ago));
                     return Fail(NativeUsageStatus.SignInExpired, null,
                         $"Antigravity sign-in expired {NativeParse.Ago(ago)} ago. Run agy on Windows to renew it.") with { ExpiredFor = ago };
                 }
@@ -273,7 +276,7 @@ public sealed class AntigravityNativeClient : INativeUsageClient, IRateLimitedUs
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            _logger.LogWarning("Antigravity request timed out");
+            _failureLog.TimedOut(_logger);
             return Fail(NativeUsageStatus.Failed, null, "Antigravity usage request timed out.") with { NetworkCalls = calls };
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException or IOException

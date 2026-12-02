@@ -213,7 +213,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             if (Providers[i].HasUsage) continue;
             var restored = restoredByProvider[Providers[i].Provider];
             if (restored == null) continue;
-            Providers[i] = restored with { IsLoading = false, AuthRequired = false, AuthMessage = null, UsageIsStale = restored.HasUsage,
+            Providers[i] = restored with { IsLoading = false, AuthRequired = false, AuthMessage = null, UsageIsStale = restored.HasUsage, UsageAwaitsFirstRefresh = restored.HasUsage,
                 StatusIsStale = restored.ServiceStatus != null,
                 LastSuccessfulFetch = restored.HasUsage ? restored.LastSuccessfulFetch ?? restored.FetchedAt : null,
                 Cost = _settingsService.Settings.ShowCostTotals ? restored.Cost : null };

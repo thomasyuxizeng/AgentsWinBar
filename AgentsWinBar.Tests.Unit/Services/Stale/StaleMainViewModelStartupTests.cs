@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using AwesomeAssertions;
+using AgentsWinBar.Helpers;
 using AgentsWinBar.Models;
 using AgentsWinBar.Services;
 using AgentsWinBar.ViewModels;
@@ -159,6 +160,50 @@ public class StaleMainViewModelStartupTests
 
         // After fetch completes, claude is updated
         _viewModel.Providers.First(p => p.Provider == "claude").Session!.Percent.Should().Be(60);
+    }
+
+    [TestMethod]
+    public async Task StartAsync_WhenCacheHasUsage_MarksRestoredReadingAsAwaitingFirstRefreshUntilItsResultArrives()
+    {
+        var pastTime = DateTime.UtcNow.AddHours(-1);
+        _cache.Setup(c => c.GetLastKnown("claude")).Returns(SampleData("claude", 55, pastTime));
+        _cache.Setup(c => c.GetLastKnown("codex")).Returns(SampleData("codex", 75, pastTime));
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _usage.Setup(s => s.GetAllUsageStreamAsync(It.IsAny<CancellationToken>()))
+            .Returns((CancellationToken ct) => DelayedUsageStream(gate.Task, [SampleData("claude", 60, DateTime.UtcNow)], ct));
+
+        var startTask = _viewModel.StartAsync();
+        try
+        {
+            // The restored readings are stale for the dashboard, but the card and strip hold their marker back
+            _viewModel.Providers.Should().OnlyContain(p => p.UsageIsStale && p.UsageAwaitsFirstRefresh);
+            _viewModel.Providers.Should().OnlyContain(p => !UsageStaleness.IsOld(p));
+        }
+        finally
+        {
+            gate.SetResult();
+            await startTask;
+        }
+
+        // The refreshed provider is a new item; codex got no answer, so it still waits
+        _viewModel.Providers.First(p => p.Provider == "claude").UsageAwaitsFirstRefresh.Should().BeFalse();
+        _viewModel.Providers.First(p => p.Provider == "codex").UsageAwaitsFirstRefresh.Should().BeTrue();
+    }
+
+    [TestMethod]
+    public async Task StartAsync_WhenFirstRefreshAnswersWithStaleReading_ShowsTheMarker()
+    {
+        var pastTime = DateTime.UtcNow.AddHours(-19);
+        _cache.Setup(c => c.GetLastKnown("claude")).Returns(SampleData("claude", 80, pastTime));
+        _cache.Setup(c => c.GetLastKnown("codex")).Returns((UsageData?)null);
+        _usage.Setup(s => s.GetAllUsageStreamAsync(It.IsAny<CancellationToken>()))
+            .Returns((CancellationToken ct) => DelayedUsageStream(Task.CompletedTask, [
+                SampleData("claude", 80, DateTime.UtcNow) with { UsageIsStale = true, SignInExpired = true, LastSuccessfulFetch = pastTime }
+            ], ct));
+
+        await _viewModel.StartAsync();
+
+        UsageStaleness.IsOld(_viewModel.Providers.First(p => p.Provider == "claude")).Should().BeTrue();
     }
 
     [TestMethod]

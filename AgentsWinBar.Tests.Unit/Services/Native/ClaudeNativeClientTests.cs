@@ -55,11 +55,11 @@ public class ClaudeNativeClientTests
         """;
 
     private (ClaudeNativeClient Client, RecordingHandler Handler, TestClock Clock) Create(Func<HttpRequestMessage, HttpResponseMessage>? respond = null,
-        ClaudeNativeOptions? options = null)
+        ClaudeNativeOptions? options = null, ListLogger<ClaudeNativeClient>? logger = null)
     {
         var handler = new RecordingHandler(respond ?? (_ => Json(UsageJson)));
         var clock = new TestClock(Now);
-        var client = new ClaudeNativeClient(handler.Client(), new ListLogger<ClaudeNativeClient>(),
+        var client = new ClaudeNativeClient(handler.Client(), logger ?? new ListLogger<ClaudeNativeClient>(),
             (options ?? new ClaudeNativeOptions()) with { CredentialsPath = _path, DisplayTimeZone = TimeZoneInfo.Utc }, clock);
         return (client, handler, clock);
     }
@@ -132,6 +132,53 @@ public class ClaudeNativeClientTests
 
         result.Status.Should().Be(NativeUsageStatus.SignInMissing);
         handler.Requests.Should().BeEmpty();
+    }
+
+    [TestMethod]
+    public async Task FetchAsync_WhenSignInStaysExpired_WarnsOnceAndRecoversOnFreshReading()
+    {
+        var logger = new ListLogger<ClaudeNativeClient>();
+        var (client, _, clock) = Create(options: new ClaudeNativeOptions { UseFreshCache = false }, logger: logger);
+        await client.FetchAsync();
+        File.WriteAllText(_path, Credentials(Now.AddMinutes(-1)));
+
+        foreach (var minutes in new[] { 0, 5, 10 })
+        {
+            clock.Now = Now.AddMinutes(minutes);
+            var result = await client.FetchAsync();
+            result.Status.Should().Be(NativeUsageStatus.SignInExpired);
+            result.Cached.Should().BeTrue();
+        }
+        logger.Warnings.Should().Equal("claude native sign-in expired 00:01:00 ago");
+
+        clock.Now = Now.AddMinutes(15);
+        File.WriteAllText(_path, Credentials(Now.AddHours(5)));
+
+        (await client.FetchAsync()).Cached.Should().BeFalse();
+        await client.FetchAsync();
+        logger.Warnings.Should().Equal("claude native sign-in expired 00:01:00 ago",
+            "claude native usage recovered after 00:15:00");
+    }
+
+    [TestMethod]
+    public async Task FetchAsync_WhenExpiredSignInGoesMissing_WarnsOnceForEachState()
+    {
+        var logger = new ListLogger<ClaudeNativeClient>();
+        var (client, _, clock) = Create(logger: logger);
+        File.WriteAllText(_path, Credentials(Now.AddMinutes(-1)));
+        await client.FetchAsync();
+
+        clock.Now = Now.AddMinutes(5);
+        File.Delete(_path);
+        await client.FetchAsync();
+        await client.FetchAsync();
+
+        clock.Now = Now.AddMinutes(10);
+        File.WriteAllText(_path, Credentials(Now.AddHours(5)));
+        await client.FetchAsync();
+
+        logger.Warnings.Should().Equal("claude native sign-in expired 00:01:00 ago",
+            "claude native sign-in is missing", "claude native usage recovered after 00:10:00");
     }
 
     [TestMethod]

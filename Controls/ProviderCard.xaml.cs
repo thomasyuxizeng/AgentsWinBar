@@ -125,6 +125,12 @@ public sealed partial class ProviderCard : UserControl
         CostStaleRow.Visibility = costStale.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         ToolTipService.SetToolTip(CostStaleRow, costStale.Length > 0 ? Data.Cost?.StaleReason : null);
 
+        // Usage numbers that could not be refreshed: say how old they are (empty while fresh, and during the first refresh after start-up)
+        var usageStale = Helpers.UsageStaleness.Caption(Data, DateTime.UtcNow);
+        UsageStaleText.Text = usageStale;
+        UsageStaleRow.Visibility = usageStale.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        ToolTipService.SetToolTip(UsageStaleRow, usageStale.Length > 0 ? Helpers.UsageStaleness.Tooltip(Data, DateTime.UtcNow) : null);
+
         // Check state
         var isLoading = Data.IsLoading;
         var hasError = Data.HasError && Data.Session == null;

@@ -246,6 +246,18 @@
         </ItemsControl>
 
         <StackPanel Grid.Row="4" Margin="0,8,0,0" Spacing="2">
+            <!-- Last-known-good usage numbers (a refresh failed or the sign-in expired): say how old they are -->
+            <!-- A grid, not a horizontal StackPanel, so a long caption wraps inside the card instead of being cut off -->
+            <Grid x:Name="UsageStaleRow" ColumnSpacing="4" Visibility="Collapsed">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE7BA;" FontSize="10" VerticalAlignment="Top" Margin="0,2,0,0"
+                          Foreground="{ThemeResource SystemFillColorCautionBrush}"/>
+                <TextBlock x:Name="UsageStaleText" Grid.Column="1" FontSize="10" TextWrapping="Wrap"
+                           Foreground="{ThemeResource SystemFillColorCautionBrush}"/>
+            </Grid>
             <!-- Last-known-good cost totals: say so instead of looking fresh -->
             <StackPanel x:Name="CostStaleRow" Orientation="Horizontal" Spacing="4" Visibility="Collapsed">
                 <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE7BA;" FontSize="10" VerticalAlignment="Center"
