@@ -3,15 +3,15 @@ using System.Diagnostics;
 namespace AgentsWinBar.Services.Native;
 
 /// <summary>
-/// The outcome of one <c>claude auth status --json</c> run. It deliberately carries no output: the command prints the
-/// account email, which the app must never log or keep.
+/// The outcome of one <c>claude doctor</c> run. It deliberately carries no output: the command's output can include
+/// account details, which the app must never log or keep.
 /// </summary>
-public readonly record struct ClaudeAuthStatusRun(int? ExitCode, TimeSpan Duration, bool TimedOut);
+public readonly record struct ClaudeDoctorRun(int? ExitCode, TimeSpan Duration, bool TimedOut);
 
 /// <summary>
-/// Starts Claude Code's own <c>claude auth status --json</c>, which renews an expired Claude Code sign-in as a side
-/// effect (Claude Code rewrites its own credential file; the app never writes it). Behind an interface so the client's
-/// renewal logic is testable without running Claude Code.
+/// Starts Claude Code's own <c>claude doctor</c> (read-only diagnostics, including its API connectivity check), which
+/// renews an expired Claude Code sign-in as a side effect (Claude Code rewrites its own credential file; the app never
+/// writes it). Behind an interface so the client's renewal logic is testable without running Claude Code.
 /// </summary>
 public interface IClaudeSignInRenewer
 {
@@ -22,32 +22,35 @@ public interface IClaudeSignInRenewer
     bool HasNpmShimOnly();
 
     /// <summary>
-    /// Runs <c>&lt;executable&gt; auth status --json</c> hidden with its output discarded. Kills the process tree after
+    /// Runs <c>&lt;executable&gt; doctor</c> hidden with its output discarded. Kills the process tree after
     /// <paramref name="timeout"/> or on cancellation. Never throws for a process that runs and fails.
     /// </summary>
-    Task<ClaudeAuthStatusRun> RunAuthStatusAsync(string executable, TimeSpan timeout, CancellationToken ct);
+    Task<ClaudeDoctorRun> RunDoctorAsync(string executable, TimeSpan timeout, CancellationToken ct);
 }
 
-/// <summary>Runs the real <c>claude</c> command. No other Claude Code command is ever run.</summary>
-public sealed class ClaudeAuthStatusRunner : IClaudeSignInRenewer
+/// <summary>Runs the real <c>claude doctor</c> command. No other Claude Code command is ever run for renewal.</summary>
+public sealed class ClaudeDoctorRunner : IClaudeSignInRenewer
 {
     private const string ExecutableName = "claude.exe";
-    private static readonly string[] AuthStatusArguments = ["auth", "status", "--json"];
+    private static readonly string[] DoctorArguments = ["doctor"];
     private readonly IReadOnlyList<string> _arguments;
     private readonly Func<string?> _readPath;
     private readonly Func<string> _userProfile;
 
-    public ClaudeAuthStatusRunner() : this(AuthStatusArguments, null, null)
+    public ClaudeDoctorRunner() : this(DoctorArguments, null, null)
     {
     }
 
     /// <summary>Test constructor: other arguments (to run a harmless stand-in) and a fake PATH and profile.</summary>
-    internal ClaudeAuthStatusRunner(IReadOnlyList<string> arguments, Func<string?>? readPath, Func<string>? userProfile)
+    internal ClaudeDoctorRunner(IReadOnlyList<string> arguments, Func<string?>? readPath, Func<string>? userProfile)
     {
         _arguments = arguments;
         _readPath = readPath ?? (() => Environment.GetEnvironmentVariable("PATH"));
         _userProfile = userProfile ?? (() => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
     }
+
+    /// <summary>The fixed arguments passed to the executable (exposed for unit tests).</summary>
+    internal IReadOnlyList<string> Arguments => _arguments;
 
     /// <summary>
     /// claude.exe in an absolute PATH folder (relative entries, which would resolve against the working folder, are
@@ -84,7 +87,7 @@ public sealed class ClaudeAuthStatusRunner : IClaudeSignInRenewer
         return null;
     }
 
-    public async Task<ClaudeAuthStatusRun> RunAuthStatusAsync(string executable, TimeSpan timeout, CancellationToken ct)
+    public async Task<ClaudeDoctorRun> RunDoctorAsync(string executable, TimeSpan timeout, CancellationToken ct)
     {
         var info = new ProcessStartInfo(executable)
         {
@@ -96,11 +99,12 @@ public sealed class ClaudeAuthStatusRunner : IClaudeSignInRenewer
             WorkingDirectory = Path.GetTempPath()
         };
         foreach (var argument in _arguments) info.ArgumentList.Add(argument);
+        SanitizeEnvironment(info.Environment);
 
         var started = Stopwatch.GetTimestamp();
         using var process = new Process { StartInfo = info };
         using var stopOnShutdown = RenewalProcess.Start(process, ct);
-        // Nothing is typed into it, and everything it prints (the account email among it) is thrown away unread.
+        // Nothing is typed into it, and everything it prints (including any account details) is thrown away unread.
         process.StandardInput.Close();
         var drainOutput = process.StandardOutput.BaseStream.CopyToAsync(Stream.Null, CancellationToken.None);
         var drainError = process.StandardError.BaseStream.CopyToAsync(Stream.Null, CancellationToken.None);
@@ -119,6 +123,23 @@ public sealed class ClaudeAuthStatusRunner : IClaudeSignInRenewer
         }
         await DrainQuietlyAsync(drainOutput, drainError).ConfigureAwait(false);
         return new(process.ExitCode, Stopwatch.GetElapsedTime(started), TimedOut: false);
+    }
+
+    /// <summary>
+    /// Removes CLAUDE* and ANTHROPIC* variables so Claude Code always checks the default profile's OAuth sign-in
+    /// (never redirected by CLAUDE_CONFIG_DIR, API keys, custom base URLs, or ANTHROPIC_ADMIN_KEY), and disables
+    /// background auto-updates during the diagnostic run.
+    /// </summary>
+    internal static void SanitizeEnvironment(IDictionary<string, string?> environment)
+    {
+        foreach (var key in environment.Keys
+            .Where(static k => k.StartsWith("CLAUDE", StringComparison.OrdinalIgnoreCase)
+                || k.StartsWith("ANTHROPIC", StringComparison.OrdinalIgnoreCase))
+            .ToList())
+        {
+            environment.Remove(key);
+        }
+        environment["DISABLE_AUTOUPDATER"] = "1";
     }
 
     private static async Task DrainQuietlyAsync(Task output, Task error)

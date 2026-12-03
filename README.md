@@ -149,7 +149,7 @@ AgentsWinBar is built to read your quota cleanly and leave everything else alone
 
 When an existing sign-in expires, AgentsWinBar keeps displaying your last good reading (marked stale) rather than flashing an error banner. For **Claude** and **Gemini**, it can ask the provider's own CLI to renew an expired token in the background (hidden, with command output discarded unread; at most once every 30 minutes, backing off to every 2 and then 6 hours while renewal keeps failing):
 
-- **Claude:** runs `claude auth status` (`claude.exe auth status --json`).
+- **Claude:** runs `claude doctor` (`claude.exe doctor`, read-only diagnostics, uses no quota).
 - **Gemini:** runs `agy models` (lists models, uses no quota, about 1.7 CPU seconds).
 - **Codex:** has no automatic renewal; open Codex on Windows to renew an expired sign-in.
 

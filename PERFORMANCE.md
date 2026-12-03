@@ -29,7 +29,7 @@ three separately measured parts (app, programs in WSL, WSL start-up) and was nev
   close. While a cost view is open the app scans new lines in your Claude Code and Codex logs; the first scan after
   an install reads every log once (seconds of CPU on a large history), later scans read only what changed.
 - **Renewing an expired sign-in.** When a Claude or Gemini sign-in has expired, the app runs the provider's own tool
-  once (`claude auth status --json` or `agy models`). Those are separate processes, not the app: one `agy models` run
+  once (`claude doctor` or `agy models`). Those are separate processes, not the app: one `agy models` run
   measured about 1.7 CPU seconds and peaked at about 220 MB, then exited. A renewal runs only for an expired sign-in,
   at most every 30 minutes, and backs off to every 2 and then 6 hours while it keeps failing. If you use the provider's
   own app regularly, its sign-in rarely expires and these runs rarely happen.

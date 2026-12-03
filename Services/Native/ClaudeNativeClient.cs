@@ -38,7 +38,7 @@ public sealed record ClaudeNativeOptions
     public TimeZoneInfo? DisplayTimeZone { get; init; }
     /// <summary>
     /// Asked each time the sign-in is found expired: true lets the client have Claude Code renew it with
-    /// <c>claude auth status --json</c> (the app's RenewClaudeSignIn setting). Null never renews.
+    /// <c>claude doctor</c> (the app's RenewClaudeSignIn setting). Null never renews.
     /// </summary>
     public Func<bool>? RenewExpiredSignIn { get; init; }
     /// <summary>Delay after the first failed renewal of an expired sign-in.</summary>
@@ -61,8 +61,9 @@ public sealed record ClaudeNativeOptions
 /// Reads Claude plan usage from Anthropic's OAuth usage endpoint with the Windows Claude Code sign-in, read-only.
 /// Port of upstream CodexBar's ClaudeOAuthUsageFetcher plus the WSL shim's 429 cooldown and 10-minute cache.
 /// Never refreshes or writes the token itself. An expired token yields <see cref="NativeUsageStatus.SignInExpired"/>
-/// unless renewal is on: then Claude Code is asked for its status (<c>claude auth status --json</c>), which makes it
-/// renew and rewrite its own sign-in, and the read goes ahead with the renewed token.
+/// unless renewal is on: then Claude Code is asked to run its read-only diagnostics (<c>claude doctor</c>), which
+/// checks API connectivity and makes it renew and rewrite its own sign-in, and the read goes ahead with the renewed
+/// token.
 /// </summary>
 public sealed class ClaudeNativeClient : INativeUsageClient, IRateLimitedUsageClient, INativeUsageFailureSource
 {
@@ -211,7 +212,7 @@ public sealed class ClaudeNativeClient : INativeUsageClient, IRateLimitedUsageCl
                 "Not signed in to Claude on Windows. Sign in to Claude Code on Windows."));
         if (credentials.ExpiresAt is { } expiresAt && expiresAt <= now)
         {
-            // Claude Code renews its own sign-in when asked for its status; the app never writes the file itself.
+            // Claude Code renews its own sign-in when running claude doctor; the app never writes the file itself.
             if (await TryRenewSignInAsync(expiresAt, ct).ConfigureAwait(false) is { } renewed)
             {
                 credentials = renewed;
@@ -324,7 +325,7 @@ public sealed class ClaudeNativeClient : INativeUsageClient, IRateLimitedUsageCl
             {
                 return null;
             }
-            var run = await _renewer.RunAuthStatusAsync(executable, _options.RenewalTimeout, _options.ShutdownToken).ConfigureAwait(false);
+            var run = await _renewer.RunDoctorAsync(executable, _options.RenewalTimeout, _options.ShutdownToken).ConfigureAwait(false);
             return new(run.ExitCode, run.Duration, run.TimedOut);
         }
         catch (OperationCanceledException) when (_options.ShutdownToken.IsCancellationRequested) { return null; }

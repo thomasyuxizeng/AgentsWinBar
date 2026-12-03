@@ -6,7 +6,7 @@ using static AgentsWinBar.Tests.Unit.Services.Native.NativeTestSupport;
 namespace AgentsWinBar.Tests.Unit.Services.Native;
 
 /// <summary>
-/// Part C: an expired Claude sign-in is renewed by Claude Code itself (claude auth status --json). Claude Code never runs
+/// Part C: an expired Claude sign-in is renewed by Claude Code itself (claude doctor). Claude Code never runs
 /// here: the client tests use a fake renewer, and the runner tests use cmd.exe as a harmless stand-in.
 /// </summary>
 [TestClass]
@@ -83,7 +83,7 @@ public class ClaudeSignInRenewalTests
         {
             // Empty file used solely for existence checks.
             File.WriteAllText(Path.Combine(folder.FullName, "claude.cmd"), string.Empty);
-            var runner = new ClaudeAuthStatusRunner([], () => $"relative;\"{folder.FullName}\"", () => folder.FullName);
+            var runner = new ClaudeDoctorRunner([], () => $"relative;\"{folder.FullName}\"", () => folder.FullName);
             var handler = new RecordingHandler(_ => Json(UsageJson));
             var client = new ClaudeNativeClient(handler.Client(), new ListLogger<ClaudeNativeClient>(),
                 new ClaudeNativeOptions { CredentialsPath = _path, RenewExpiredSignIn = () => true },
@@ -112,7 +112,7 @@ public class ClaudeSignInRenewalTests
             // Empty file used solely for existence checks.
             File.WriteAllText(Path.Combine(folder.FullName, "claude.cmd"), string.Empty);
             var pathReads = 0;
-            var runner = new ClaudeAuthStatusRunner([], () => { pathReads++; return $"\"{folder.FullName}\""; }, () => folder.FullName);
+            var runner = new ClaudeDoctorRunner([], () => { pathReads++; return $"\"{folder.FullName}\""; }, () => folder.FullName);
             var handler = new RecordingHandler(_ => Json(UsageJson));
             var client = new ClaudeNativeClient(handler.Client(), new ListLogger<ClaudeNativeClient>(),
                 new ClaudeNativeOptions { CredentialsPath = _path, RenewExpiredSignIn = () => false },
@@ -270,16 +270,47 @@ public class ClaudeSignInRenewalTests
         logger.Messages.Should().Contain(m => m.Contains("exit code 0"));
         logger.Warnings.Should().BeEmpty();
         logger.Messages.Should().NotContain(m => m.Contains('@') || m.Contains(SyntheticToken) || m.Contains(RenewedToken));
-        typeof(ClaudeAuthStatusRun).GetProperties().Should().NotContain(p => p.PropertyType == typeof(string),
+        typeof(ClaudeDoctorRun).GetProperties().Should().NotContain(p => p.PropertyType == typeof(string),
             "a run result has nowhere to keep the command's output");
     }
 
     [TestMethod]
-    public async Task RunAuthStatusAsync_WhenProcessPrintsAccountEmail_DiscardsItAndReportsExitCode()
+    public void ClaudeDoctorRunner_WhenConstructedWithDefaults_UsesDoctorArgumentOnly()
     {
-        var runner = new ClaudeAuthStatusRunner(["/d", "/c", "echo " + SyntheticEmail], () => null, () => Path.GetTempPath());
+        new ClaudeDoctorRunner().Arguments.Should().Equal("doctor");
+    }
 
-        var run = await runner.RunAuthStatusAsync(CommandShell(), TimeSpan.FromSeconds(20), CancellationToken.None);
+    [TestMethod]
+    public void SanitizeEnvironment_WhenClaudeAndAnthropicVariablesPresent_RemovesThemAndDisablesAutoUpdater()
+    {
+        var env = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["CLAUDE_CONFIG_DIR"] = @"C:\synthetic\other-profile",
+            ["CLAUDE_CODE_OAUTH_TOKEN"] = "synthetic-oauth",
+            ["claude_nested_flag"] = "1",
+            ["ANTHROPIC_API_KEY"] = "synthetic-api-key",
+            ["ANTHROPIC_ADMIN_KEY"] = "synthetic-admin-key",
+            ["anthropic_base_url"] = "https://example.invalid",
+            ["DISABLE_AUTOUPDATER"] = "0",
+            ["HTTPS_PROXY"] = "http://proxy.invalid:8080",
+            ["PATH"] = @"C:\Windows\System32"
+        };
+
+        ClaudeDoctorRunner.SanitizeEnvironment(env);
+
+        env.Keys.Should().NotContain(k => k.StartsWith("CLAUDE", StringComparison.OrdinalIgnoreCase));
+        env.Keys.Should().NotContain(k => k.StartsWith("ANTHROPIC", StringComparison.OrdinalIgnoreCase));
+        env["DISABLE_AUTOUPDATER"].Should().Be("1");
+        env["HTTPS_PROXY"].Should().Be("http://proxy.invalid:8080");
+        env["PATH"].Should().Be(@"C:\Windows\System32");
+    }
+
+    [TestMethod]
+    public async Task RunDoctorAsync_WhenProcessPrintsAccountEmail_DiscardsItAndReportsExitCode()
+    {
+        var runner = new ClaudeDoctorRunner(["/d", "/c", "echo " + SyntheticEmail], () => null, () => Path.GetTempPath());
+
+        var run = await runner.RunDoctorAsync(CommandShell(), TimeSpan.FromSeconds(20), CancellationToken.None);
 
         run.TimedOut.Should().BeFalse();
         run.ExitCode.Should().Be(0);
@@ -287,15 +318,55 @@ public class ClaudeSignInRenewalTests
     }
 
     [TestMethod]
-    public async Task RunAuthStatusAsync_WhenProcessOutlivesTimeout_StopsItAndReportsTimedOut()
+    public async Task RunDoctorAsync_WhenProcessRuns_StripsClaudeAndAnthropicEnvAndSetsDisableAutoUpdater()
     {
-        var runner = new ClaudeAuthStatusRunner(["/d", "/c", "ping -n 30 127.0.0.1 >nul"], () => null, () => Path.GetTempPath());
+        const string claudeVar = "CLAUDE_AGENTSWINBAR_TEST_STRIP";
+        const string anthropicVar = "ANTHROPIC_AGENTSWINBAR_TEST_STRIP";
+        var previousDisableAutoUpdater = Environment.GetEnvironmentVariable("DISABLE_AUTOUPDATER");
+        Environment.SetEnvironmentVariable(claudeVar, "should-be-removed");
+        Environment.SetEnvironmentVariable(anthropicVar, "should-be-removed");
+        Environment.SetEnvironmentVariable("DISABLE_AUTOUPDATER", "0");
+        try
+        {
+            var runner = new ClaudeDoctorRunner(
+                ["/d", "/c", $"if defined {claudeVar} (exit /b 2) else if defined {anthropicVar} (exit /b 3) else if %DISABLE_AUTOUPDATER%.==1. (exit /b 0) else (exit /b 4)"],
+                () => null,
+                () => Path.GetTempPath());
 
-        var run = await runner.RunAuthStatusAsync(CommandShell(), TimeSpan.FromSeconds(1), CancellationToken.None);
+            var run = await runner.RunDoctorAsync(CommandShell(), TimeSpan.FromSeconds(20), CancellationToken.None);
+
+            run.TimedOut.Should().BeFalse();
+            run.ExitCode.Should().Be(0);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(claudeVar, null);
+            Environment.SetEnvironmentVariable(anthropicVar, null);
+            Environment.SetEnvironmentVariable("DISABLE_AUTOUPDATER", previousDisableAutoUpdater);
+        }
+    }
+
+    [TestMethod]
+    public async Task RunDoctorAsync_WhenProcessOutlivesTimeout_StopsItAndReportsTimedOut()
+    {
+        var runner = new ClaudeDoctorRunner(["/d", "/c", "ping -n 30 127.0.0.1 >nul"], () => null, () => Path.GetTempPath());
+
+        var run = await runner.RunDoctorAsync(CommandShell(), TimeSpan.FromSeconds(1), CancellationToken.None);
 
         run.TimedOut.Should().BeTrue();
         run.ExitCode.Should().BeNull();
         run.Duration.Should().BeLessThan(TimeSpan.FromSeconds(15));
+    }
+
+    [TestMethod]
+    public async Task RunDoctorAsync_WhenCancelled_StopsProcessTreeAndThrowsOperationCanceled()
+    {
+        var runner = new ClaudeDoctorRunner(["/d", "/c", "ping -n 30 127.0.0.1 >nul"], () => null, () => Path.GetTempPath());
+        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
+
+        var act = () => runner.RunDoctorAsync(CommandShell(), TimeSpan.FromSeconds(30), cts.Token);
+
+        await act.Should().ThrowAsync<OperationCanceledException>();
     }
 
     [TestMethod]
@@ -311,7 +382,7 @@ public class ClaudeSignInRenewalTests
             var emptyFolder = Path.Combine(root, "empty");
             Directory.CreateDirectory(emptyFolder);
 
-            var runner = new ClaudeAuthStatusRunner(["auth"], () => "relative\\bin" + Path.PathSeparator + emptyFolder, () => profile);
+            var runner = new ClaudeDoctorRunner(["doctor"], () => "relative\\bin" + Path.PathSeparator + emptyFolder, () => profile);
 
             runner.FindClaudeExecutable().Should().Be(native);
         }
@@ -329,8 +400,8 @@ public class ClaudeSignInRenewalTests
             File.WriteAllText(onPath, string.Empty);
             var profile = Path.Combine(root, "profile");
 
-            new ClaudeAuthStatusRunner(["auth"], () => Path.GetDirectoryName(onPath), () => profile).FindClaudeExecutable().Should().Be(onPath);
-            new ClaudeAuthStatusRunner(["auth"], () => null, () => profile).FindClaudeExecutable().Should().BeNull();
+            new ClaudeDoctorRunner(["doctor"], () => Path.GetDirectoryName(onPath), () => profile).FindClaudeExecutable().Should().Be(onPath);
+            new ClaudeDoctorRunner(["doctor"], () => null, () => profile).FindClaudeExecutable().Should().BeNull();
         }
         finally { try { Directory.Delete(root, recursive: true); } catch (IOException) { } }
     }
@@ -349,14 +420,14 @@ public class ClaudeSignInRenewalTests
         public bool HasNpmShimOnly() => false;
         public string? FindClaudeExecutable() => executable;
 
-        public async Task<ClaudeAuthStatusRun> RunAuthStatusAsync(string path, TimeSpan timeout, CancellationToken ct)
+        public async Task<ClaudeDoctorRun> RunDoctorAsync(string path, TimeSpan timeout, CancellationToken ct)
         {
             Interlocked.Increment(ref _runs);
             lock (Timeouts) Timeouts.Add(timeout);
             _started.TrySetResult();
             if (gate != null) await gate.WaitAsync(ct);
             onRun?.Invoke(path);
-            return new ClaudeAuthStatusRun(timedOut ? null : exitCode, TimeSpan.FromSeconds(1.5), timedOut);
+            return new ClaudeDoctorRun(timedOut ? null : exitCode, TimeSpan.FromSeconds(1.5), timedOut);
         }
     }
 }

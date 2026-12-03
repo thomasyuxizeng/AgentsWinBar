@@ -94,14 +94,14 @@ AgentsWinBar starts external programs in three specific cases:
 
 When a Claude or Gemini token is expired, AgentsWinBar can ask that provider's own CLI to renew its sign-in:
 
-- **Claude:** runs `claude.exe auth status --json` (`claude.exe` resolved from an absolute `PATH` folder, else `%USERPROFILE%\.local\bin\claude.exe`).
+- **Claude:** runs `claude.exe doctor` (`claude.exe` resolved from an absolute `PATH` folder, else `%USERPROFILE%\.local\bin\claude.exe`), with `CLAUDE*` and `ANTHROPIC*` environment variables removed and `DISABLE_AUTOUPDATER=1` set.
 - **Gemini:** runs `agy.exe models` (`agy.exe` resolved from an absolute `PATH` folder, else `%LOCALAPPDATA%\Microsoft\WinGet\Links\agy.exe`).
 - **Codex:** no automatic renewal.
 
 Safeguards:
 
 - Fixed arguments only; no shell is invoked.
-- Runs hidden with standard input closed and output discarded unread (for example, `claude auth status` prints the account email, which AgentsWinBar discards without reading).
+- Runs hidden with standard input closed and output discarded unread (for example, `claude doctor` can print account details, which AgentsWinBar discards without reading).
 - One renewal at a time per provider, with a 30-second time limit after which the process tree is killed.
 - Rate-limited to at most one attempt per 30 minutes, backing off to 2 hours and then 6 hours while renewal keeps failing.
 - A renewal is accepted only if the credential's expiry moves into the future.

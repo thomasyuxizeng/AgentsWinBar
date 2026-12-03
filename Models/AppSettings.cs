@@ -153,10 +153,9 @@ public class AppSettings
     public bool UsesNativeCost() => UsageSource.Normalize(CostSource) == UsageSource.Native;
 
     /// <summary>
-    /// When Claude's Windows sign-in has expired, ask Claude Code for its sign-in status (<c>claude auth status
-    /// --json</c>, at most every 30 minutes), which makes Claude Code renew its own sign-in. It uses no model quota and
-    /// the app never writes the sign-in itself. Set in settings.json; files written before this setting existed load
-    /// as on.
+    /// When Claude's Windows sign-in has expired, run Claude Code's read-only diagnostic check (<c>claude doctor</c>,
+    /// at most every 30 minutes), which makes Claude Code renew its own sign-in. It uses no model quota and the app
+    /// never writes the sign-in itself. Set in settings.json; files written before this setting existed load as on.
     /// </summary>
     public bool RenewClaudeSignIn { get; set; } = true;
 

@@ -79,7 +79,7 @@ public sealed class NativeUsageService : INativeTypedUsageService, INativeRateLi
             new ClaudeNativeClient(_ownedHttp, loggerFactory.CreateLogger<ClaudeNativeClient>(), claude,
                 cooldownStore: new ClaudeCooldownFile(loggerFactory.CreateLogger<ClaudeCooldownFile>(), testOverrides?.CooldownFilePath),
                 // A fake profile never starts the real Claude Code, which would renew the real sign-in.
-                renewer: testOverrides?.ProfileRoot is null ? new ClaudeAuthStatusRunner() : null),
+                renewer: testOverrides?.ProfileRoot is null ? new ClaudeDoctorRunner() : null),
             new CodexNativeClient(_ownedHttp, loggerFactory.CreateLogger<CodexNativeClient>(), codex),
             new AntigravityNativeClient(_ownedHttp, loggerFactory.CreateLogger<AntigravityNativeClient>(),
                 testOverrides?.CreateAntigravitySource(), antigravity,
