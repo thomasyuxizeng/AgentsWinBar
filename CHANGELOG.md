@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.3] - 2026-12-03
+
 ### Fixed
 - Claude's usage numbers no longer go stale a few hours after your last Claude Code use until you run Claude Code again. Previously, AgentsWinBar ran `claude auth status --json` in the background when Claude Code's Windows sign-in expired (about 8 hours after the last refresh), but recent Claude Code versions no longer renew an expired sign-in during `claude auth status`, leaving Claude's numbers stale even though the background check succeeded. Background renewal now runs Claude Code's read-only diagnostic command (`claude doctor`) hidden with its output discarded unread, with `CLAUDE*` and `ANTHROPIC*` environment variables removed so it always checks the default profile's sign-in and `DISABLE_AUTOUPDATER=1` set so it does not auto-update Claude Code. The existing 30-minute, 2-hour, and 6-hour retry spacing, 30-second timeout, warning logs, and `renewClaudeSignIn` setting are unchanged, and AgentsWinBar still never writes Claude Code's credential file itself.
 
@@ -397,7 +399,8 @@ Early-reset detection cannot tell an account switch from a reset; if saving earl
 - Window slide-in animation from system tray
 - Setup wizard for first-time configuration
 
-[Unreleased]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.7.2...HEAD
+[Unreleased]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.7.3...HEAD
+[1.7.3]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.7.2...v1.7.3
 [1.7.2]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.7.1...v1.7.2
 [1.7.1]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.6.1...v1.7.0
