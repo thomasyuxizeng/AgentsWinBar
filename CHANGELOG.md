@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-16
+
 ### Added
 - AgentsWinBar now tracks more than one Gemini (Antigravity) account, so you can monitor usage limits across separate accounts at the same time. The main account still comes from Windows Credential Manager and needs no setup; each additional account is a separate `agy` sign-in kept in its own folder (the folder `agy` uses as its home for that account, with the sign-in file `.gemini\antigravity-cli\antigravity-oauth-token-unified` inside). Cost and token totals stay main-account only, and Claude and Codex still have one account each.
 - Settings has a new "Gemini accounts" card where you can add an account with a label and its `agy` home folder (typed or picked with Browse), remove an account, and choose which account appears in the taskbar strip and floating overlay ("Taskbar strip and overlay show", default "Main account"). Changes apply on Save. A label cannot be an email address; AgentsWinBar shows accounts by label, never by email.
@@ -410,7 +412,8 @@ Early-reset detection cannot tell an account switch from a reset; if saving earl
 - Window slide-in animation from system tray
 - Setup wizard for first-time configuration
 
-[Unreleased]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.7.3...HEAD
+[Unreleased]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.8.0...HEAD
+[1.8.0]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.7.3...v1.8.0
 [1.7.3]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.7.2...v1.7.3
 [1.7.2]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.7.1...v1.7.2
 [1.7.1]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.7.0...v1.7.1
