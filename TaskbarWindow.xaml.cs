@@ -135,6 +135,8 @@ public sealed partial class TaskbarWindow : Window
     // "100%", so the strip never changes width with the digits); strip = 18 padding per side, no border.
     // These give a lower bound only: Reposition() grows the strip to the measured content if needed.
     // The strip sits flush: full taskbar height, starting at the taskbar's left edge or ending just before the tray.
+    /// <summary>The logo set the strip's icons were built with; a change rebuilds them.</summary>
+    private bool _iconsClassic;
     private const double ClipSlackDip = 2;
     private const double ItemWidthDip = 116;
     private const double ItemSpacingDip = 24;
@@ -235,6 +237,7 @@ public sealed partial class TaskbarWindow : Window
         SetupAcrylicBackdrop();
 
         _viewModel.Providers.CollectionChanged += OnProvidersChanged;
+        _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         RootGrid.ActualThemeChanged += (_, _) => Rebuild();
         RootGrid.AutomationInvoked += OnStripAutomationInvoked;
         _sessionState.Locked += OnSessionLocked;
@@ -670,6 +673,12 @@ public sealed partial class TaskbarWindow : Window
         DispatcherQueue.TryEnqueue(Rebuild);
     }
 
+    /// <summary>The compact account's reading (or the choice of account) changed without touching Providers.</summary>
+    private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(MainViewModel.CompactReadings)) DispatcherQueue.TryEnqueue(Rebuild);
+    }
+
     internal static int RoundTimePercent(double? elapsed) => WidgetSignature.RoundTimePercent(elapsed);
 
     internal static string ComputeSignature(IEnumerable<UsageData> providers, bool isLight, DateTime nowUtc,
@@ -707,7 +716,9 @@ public sealed partial class TaskbarWindow : Window
         if (DeferRebuildWhileResetPlays()) return;
         var isLight = RootGrid.ActualTheme == ElementTheme.Light;
         var nowUtc = DateTime.UtcNow;
-        var signature = ComputeSignature(_viewModel.Providers, isLight, nowUtc, (bar, stamp) => _resetGate.Resolve(bar, stamp, nowUtc));
+        // One account per provider: the main one unless Settings picks an additional account for the compact widgets
+        var providers = _viewModel.CompactReadings.Select(a => a.Reading).ToList();
+        var signature = ComputeSignature(providers, isLight, nowUtc, (bar, stamp) => _resetGate.Resolve(bar, stamp, nowUtc));
         if (_lastSignature != null && _lastSignature == signature)
         {
             return;
@@ -720,13 +731,17 @@ public sealed partial class TaskbarWindow : Window
         // after a reset does not change the strip's width
         var numberColumn = new GridLength(Math.Ceiling(OverlayWindow.MeasureNumber("100%", WindowZOrder.GetScale(_hwnd))) + 1);
 
-        var next = new List<TaskbarItem>(_viewModel.Providers.Count);
+        var next = new List<TaskbarItem>(providers.Count);
         // Same providers in the same order: the bars on the strip are updated in place and keep their icons
-        var names = _viewModel.Providers.Select(p => ProviderIcons.GetDisplayName(p.Provider)).ToList();
+        var names = providers.Select(ProviderIcons.GetDisplayName).ToList();
+        // Icons are bound once (x:Bind OneTime): a logo switch in Settings recreates the rows instead
+        var logosChanged = _iconsClassic != ProviderLogoPaths.Classic;
+        _iconsClassic = ProviderLogoPaths.Classic;
+        if (logosChanged) Items.Clear();
         var inPlace = names.Count > 0 && Items.Select(item => item.Name).SequenceEqual(names);
-        foreach (var data in _viewModel.Providers)
+        foreach (var data in providers)
         {
-            var name = ProviderIcons.GetDisplayName(data.Provider);
+            var name = ProviderIcons.GetDisplayName(data);
 
             // The two most relevant bars: normally session + weekly, but a more relevant window
             // (at/near its limit, ahead of schedule, or recently changed) can take a slot
@@ -1020,6 +1035,7 @@ public sealed partial class TaskbarWindow : Window
         _taskbarChangeWatcher = null;
         RootGrid.AutomationInvoked -= OnStripAutomationInvoked;
         _viewModel.Providers.CollectionChanged -= OnProvidersChanged;
+        _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
         _acrylicController?.Dispose();
         _acrylicController = null;
         App.Windows.Remove(this);

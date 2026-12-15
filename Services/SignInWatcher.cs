@@ -15,6 +15,7 @@ public interface ISignInWatcher
     event EventHandler<SignInRefreshRequest>? RefreshRequested;
     /// <summary>Starts (or restarts) watching for <paramref name="provider"/>'s new sign-in.</summary>
     void Begin(string provider);
+    void Begin(ProviderAccount account);
     /// <summary>Stops watching <paramref name="provider"/> (it is signed in again, or the launch failed).</summary>
     void Cancel(string provider);
     bool IsPending(string provider);
@@ -58,6 +59,7 @@ public sealed class SignInWatcher(ISignInSignals signals, ILogger<SignInWatcher>
     private sealed class Pending
     {
         public required DateTime Deadline { get; init; }
+        public string? FilePath { get; init; }
         public DateTime? LastStamp { get; set; }
         public DateTime NextRecheck { get; set; }
         public IDisposable? Watch { get; set; }
@@ -73,13 +75,21 @@ public sealed class SignInWatcher(ISignInSignals signals, ILogger<SignInWatcher>
 
     public bool IsPending(string provider)
     {
-        var id = ProviderConstants.ValidateAndNormalize(provider);
+        var id = AccountKey.ValidateAndNormalize(provider);
         lock (_gate) return _pending.ContainsKey(id);
     }
 
     public void Begin(string provider)
     {
         var id = ProviderConstants.ValidateAndNormalize(provider);
+        Begin(id, CredentialFile(id));
+    }
+
+    public void Begin(ProviderAccount account) =>
+        Begin(AccountKey.For(account), Native.FileAntigravityCredentialSource.PathFor(account.Home));
+
+    private void Begin(string id, string? filePath)
+    {
         lock (_gate)
         {
             if (_disposed) return;
@@ -90,11 +100,12 @@ public sealed class SignInWatcher(ISignInSignals signals, ILogger<SignInWatcher>
                 var pending = new Pending
                 {
                     Deadline = now + (id == "gemini" ? GeminiWindow : FileWindow),
-                    LastStamp = Stamp(id),
+                    FilePath = filePath,
+                    LastStamp = Stamp(filePath),
                     NextRecheck = now + GeminiRecheckInterval
                 };
                 _pending[id] = pending;
-                if (CredentialFile(id) is { } path)
+                if (filePath is { } path)
                     pending.Watch = signals.WatchFile(path, () => OnFileChanged(id, pending));
                 _poll ??= signals.StartTimer(PollInterval, PollInterval, Poll);
             }
@@ -109,8 +120,8 @@ public sealed class SignInWatcher(ISignInSignals signals, ILogger<SignInWatcher>
 
     public void Cancel(string provider)
     {
-        if (!ProviderConstants.IsValidProvider(provider)) return;
-        var id = ProviderConstants.ValidateAndNormalize(provider);
+        if (!AccountKey.IsValidProvider(provider)) return;
+        var id = AccountKey.ValidateAndNormalize(provider);
         lock (_gate)
         {
             if (End(id)) logger.LogDebug("Stopped watching for a new {Provider} sign-in", id);
@@ -134,8 +145,8 @@ public sealed class SignInWatcher(ISignInSignals signals, ILogger<SignInWatcher>
         _ => null
     };
 
-    private DateTime? Stamp(string id) =>
-        CredentialFile(id) is { } path ? signals.FileStamp(path) : signals.CredentialStamp(GeminiCredentialTarget);
+    private DateTime? Stamp(string? filePath) =>
+        filePath is { } path ? signals.FileStamp(path) : signals.CredentialStamp(GeminiCredentialTarget);
 
     private void OnFileChanged(string id, Pending pending)
     {
@@ -160,7 +171,7 @@ public sealed class SignInWatcher(ISignInSignals signals, ILogger<SignInWatcher>
                     End(id);
                     logger.LogInformation("No new {Provider} sign-in seen; stopped watching", id);
                 }
-                else if (pending.Settle == null && Stamp(id) is { } stamp && stamp != pending.LastStamp)
+                else if (pending.Settle == null && Stamp(pending.FilePath) is { } stamp && stamp != pending.LastStamp)
                 {
                     pending.LastStamp = stamp;
                     pending.NextRecheck = now + GeminiRecheckInterval;
@@ -187,7 +198,7 @@ public sealed class SignInWatcher(ISignInSignals signals, ILogger<SignInWatcher>
                 return;
             }
             // Consume this stamp so the poll does not repeat the file watcher's refresh.
-            pending.LastStamp = Stamp(id);
+            pending.LastStamp = Stamp(pending.FilePath);
             pending.Settle?.Dispose();
             pending.Settle = null;
         }

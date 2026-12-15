@@ -102,6 +102,7 @@ Safeguards:
 
 - Fixed arguments only; no shell is invoked.
 - Runs hidden with standard input closed and output discarded unread (for example, `claude doctor` can print account details, which AgentsWinBar discards without reading).
+- Additional Gemini accounts: `agy.exe models` and `agy.exe --log-file NUL usage --json` run with `USERPROFILE` and `HOME` set to the account's folder and `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`, so they read and renew only that account's sign-in file and never the main sign-in in Windows Credential Manager. `agy usage --json` is the one output AgentsWinBar reads: it prints quota fractions and reset times only, capped at 256 KB, and parsed into numbers.
 - One renewal at a time per provider, with a 30-second time limit after which the process tree is killed.
 - Rate-limited to at most one attempt per 30 minutes, backing off to 2 hours and then 6 hours while renewal keeps failing.
 - A renewal is accepted only if the credential's expiry moves into the future.

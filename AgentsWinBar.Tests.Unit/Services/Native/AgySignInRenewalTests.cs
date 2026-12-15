@@ -39,7 +39,7 @@ public class AgySignInRenewalTests
     };
 
     private static (AntigravityNativeClient Client, RecordingHandler Handler, TestClock Clock, ListLogger<AntigravityNativeClient> Logger) Create(
-        MutableCredentialSource source, FakeRenewer renewer, bool enabled = true, CancellationToken shutdown = default)
+        IAntigravityCredentialSource source, FakeRenewer renewer, bool enabled = true, CancellationToken shutdown = default)
     {
         var handler = new RecordingHandler(Respond);
         var clock = new TestClock(Now);
@@ -52,6 +52,30 @@ public class AgySignInRenewalTests
     private static MutableCredentialSource ExpiredSource() => new(Blob(ExpiredToken, Now.AddMinutes(-30)));
 
     private static Action RenewedBy(MutableCredentialSource source) => () => source.Json = Blob(RenewedToken, Now.AddHours(1));
+
+    [TestMethod]
+    public void CreateUsageStartInfo_WhenAdditionalAccount_UsesItsHomeFileStorageAndNoLogFile()
+    {
+        var runner = new AgyModelsRunner(@"C:\profiles\work");
+
+        var info = runner.CreateUsageStartInfo("agy.exe");
+
+        info.ArgumentList.Should().Equal("--log-file", "NUL", "usage", "--json");
+        info.Environment["USERPROFILE"].Should().Be(@"C:\profiles\work");
+        info.Environment["HOME"].Should().Be(@"C:\profiles\work");
+        info.Environment["AGY_CLI_FORCE_FILE_TOKEN_STORAGE"].Should().Be("1");
+        info.CreateNoWindow.Should().BeTrue();
+    }
+
+    [TestMethod]
+    public async Task RunUsageJsonAsync_WhenMainAccount_Throws()
+    {
+        var runner = new AgyModelsRunner();
+
+        var act = () => runner.RunUsageJsonAsync("agy.exe", TimeSpan.FromSeconds(1), CancellationToken.None);
+
+        await act.Should().ThrowAsync<InvalidOperationException>();
+    }
 
     [TestMethod]
     public async Task FetchAsync_WhenEarlyRenewalDoesNotExtendExpiry_UsesValidTokenAndRetriesAtExpiry()
@@ -296,6 +320,46 @@ public class AgySignInRenewalTests
         logger.Messages.Should().NotContain(m => m.Contains('@') || m.Contains(ExpiredToken) || m.Contains(RenewedToken));
         typeof(AgyModelsRun).GetProperties().Should().NotContain(p => p.PropertyType == typeof(string),
             "a run result has nowhere to keep the command's output");
+    }
+
+    [TestMethod]
+    public void CreateStartInfo_FileAccount_ForcesFileStorageWithBothHomesAndOnlyModels()
+    {
+        var home = Path.GetFullPath("account home");
+        var info = new AgyModelsRunner(home).CreateStartInfo("agy.exe");
+        info.ArgumentList.Should().Equal("models");
+        info.Environment["HOME"].Should().Be(home);
+        info.Environment["USERPROFILE"].Should().Be(home);
+        info.Environment["AGY_CLI_FORCE_FILE_TOKEN_STORAGE"].Should().Be("1");
+        Assert.Throws<ArgumentException>(() => new AgyModelsRunner("relative"));
+    }
+
+    [TestMethod]
+    public async Task FetchAsync_ExpiredFileAccount_RereadsUnifiedFileAfterFakeRenewal()
+    {
+        var root = Path.GetFullPath(Guid.NewGuid().ToString("N"));
+        var path = FileAntigravityCredentialSource.PathFor(root);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        try
+        {
+            var source = new FileAntigravityCredentialSource(path);
+            source.ReadBlob().Should().BeNull();
+            void Write(DateTimeOffset expiry) => File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(new
+            {
+                token = new { access_token = Guid.NewGuid().ToString(), token_type = "Bearer",
+                    refresh_token = Guid.NewGuid().ToString(), expiry },
+                auth_method = "oauth", unified = true, id_token_email = ""
+            }));
+            Write(Now.AddHours(-1));
+            using (var blob = source.ReadBlob())
+                AntigravityCredentialParser.Parse(blob!.Span)!.ProjectId.Should().BeNull();
+            var renewer = new FakeRenewer(() => Write(Now.AddHours(1)));
+            var (client, _, _, _) = Create(source, renewer);
+            var result = await client.FetchAsync();
+            renewer.Runs.Should().Be(1);
+            result.Status.Should().Be(NativeUsageStatus.Ok);
+        }
+        finally { DeleteRoot(root); }
     }
 
     [TestMethod]

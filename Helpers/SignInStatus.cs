@@ -30,7 +30,7 @@ public static class SignInStatus
     public static bool CanSignIn(SignInState state) => state == SignInState.SignedOut;
 
     /// <summary>The tool that owns the provider's sign-in: "Claude Code", "Codex", "Antigravity".</summary>
-    public static string ToolName(string provider) => ProviderConstants.ValidateAndNormalize(provider) switch
+    public static string ToolName(string provider) => AccountKey.Provider(provider) switch
     {
         "claude" => "Claude Code",
         "codex" => "Codex",

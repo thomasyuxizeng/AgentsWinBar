@@ -34,6 +34,21 @@ public class SettingsViewModelTests
     }
 
     [TestMethod]
+    public async Task SaveAsync_ClassicLogos_PersistsAndRollsBackOnFailure()
+    {
+        var vm = Create(); vm.ClassicProviderLogos.Should().BeFalse();
+        vm.ClassicProviderLogos = true;
+        await vm.SaveCommand.ExecuteAsync(null);
+        _settings.ClassicProviderLogos.Should().BeTrue();
+
+        vm.ClassicProviderLogos = false;
+        _store.Setup(s => s.SaveAsync()).ThrowsAsync(new IOException("disk unavailable"));
+        Func<Task> save = () => vm.SaveCommand.ExecuteAsync(null);
+        await save.Should().ThrowAsync<IOException>();
+        _settings.ClassicProviderLogos.Should().BeTrue();
+    }
+
+    [TestMethod]
     public async Task SaveAsync_FailedPersistence_RollsBackBillingAndExistingSettings()
     {
         var vm = Create();
@@ -56,6 +71,36 @@ public class SettingsViewModelTests
         _settings.ApiCreditsMonthlyUsd.Should().Be(200); _settings.ApiCreditsCycleStartDay.Should().Be(1);
         vm.Load(); vm.ApiCreditsMonthlyUsd.Should().Be(200); vm.ApiCreditsCycleStartDay.Should().Be(1);
         _store.Verify(s => s.SaveAsync(), Times.Never);
+    }
+
+    [TestMethod]
+    public async Task SaveAsync_AdditionalAccount_PersistsSelectionAndRemovesIt()
+    {
+        var vm = Create();
+        var provider = vm.Providers.Single(p => p.Id == "gemini");
+        provider.CompactAccountId.Should().BeNull();
+        var account = provider.AddAccount("Work", @"C:\profiles\work");
+        provider.CompactAccountId = account.Id;
+        _settings.Providers.Single(p => p.Id == "gemini").AdditionalAccounts.Should().BeEmpty();
+        await vm.SaveCommand.ExecuteAsync(null);
+        vm.Load();
+        provider = vm.Providers.Single(p => p.Id == "gemini");
+        provider.AdditionalAccounts.Should().Equal(account);
+        provider.CompactAccountId.Should().Be(account.Id);
+        provider.RemoveAccount(account);
+        await vm.SaveCommand.ExecuteAsync(null);
+        _settings.Providers.Single(p => p.Id == "gemini").CompactAccountId.Should().BeNull();
+        _settings.Providers.Single(p => p.Id == "gemini").AdditionalAccounts.Should().BeEmpty();
+    }
+
+    [TestMethod]
+    public void AddAccount_InvalidInput_RejectsIt()
+    {
+        var vm = Create();
+        var provider = vm.Providers.Single(p => p.Id == "gemini");
+        Assert.Throws<ArgumentException>(() => provider.AddAccount("Work", "relative"));
+        Assert.Throws<ArgumentException>(() => provider.AddAccount("bad@label", @"C:\profiles\work"));
+        Assert.Throws<NotSupportedException>(() => vm.Providers.Single(p => p.Id == "codex").AddAccount("Work", @"C:\profiles\work"));
     }
 
     [TestMethod]

@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- AgentsWinBar now tracks more than one Gemini (Antigravity) account, so you can monitor usage limits across separate accounts at the same time. The main account still comes from Windows Credential Manager and needs no setup; each additional account is a separate `agy` sign-in kept in its own folder (the folder `agy` uses as its home for that account, with the sign-in file `.gemini\antigravity-cli\antigravity-oauth-token-unified` inside). Cost and token totals stay main-account only, and Claude and Codex still have one account each.
+- Settings has a new "Gemini accounts" card where you can add an account with a label and its `agy` home folder (typed or picked with Browse), remove an account, and choose which account appears in the taskbar strip and floating overlay ("Taskbar strip and overlay show", default "Main account"). Changes apply on Save. A label cannot be an email address; AgentsWinBar shows accounts by label, never by email.
+- The tray flyout and the dashboard show every Gemini account. Each additional account gets its own flyout card and dashboard panel named "Gemini · <label>", its own graphs toggle and history charts, and its own detail page; it also appears in "Needs attention". The compact widgets (the taskbar strip and floating overlay) keep showing one account per provider, displaying whichever Gemini account is chosen in Settings.
+- Each Gemini account keeps its own readings, history, reset tracking, rate-limit holds, and sign-in watching, so a rate limit, reset, or sign-in change on one account does not affect another. Existing saved data and the main account's history are unchanged; additional accounts are stored in `usage-history.json` under the provider key `gemini:<account id>`.
+- For an additional account, AgentsWinBar reads the quota by running `agy usage --json` hidden with that account's folder as its home, `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1` set and its log file turned off, because Google's quota service can return placeholder numbers (every model 100% left) for a personal account signed in through `agy`'s command line. When the sign-in has expired, AgentsWinBar runs `agy models` the same way to renew it, as it already does for the main account. It never runs any other `agy` command for additional accounts and never runs `agy` with another account's folder without `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`, so it cannot touch the main sign-in.
+
+### Changed
+- The Codex and Gemini logos are now the current Codex mark and Google Antigravity's mark, drawn in white (or black in light mode) like the Claude logo, everywhere AgentsWinBar shows a provider icon. To keep the OpenAI blossom and the Gemini sparkle, turn on **Classic logos** in Settings; the switch applies at once.
+
+
 ## [1.7.3] - 2026-12-03
 
 ### Fixed

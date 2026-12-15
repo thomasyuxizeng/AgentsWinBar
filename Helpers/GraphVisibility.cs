@@ -7,14 +7,34 @@ public static class GraphVisibility
 {
     /// <summary>Ids of the providers whose graphs are switched off.</summary>
     public static IReadOnlyList<string> HiddenIds(IEnumerable<ProviderConfig>? providers) =>
-        providers?.Where(p => p != null && !p.ShowGraphs).Select(p => p.Id).ToList() ?? [];
+        providers?.Where(p => p != null).SelectMany(p =>
+            (p.ShowGraphs ? [] : new[] { p.Id }).Concat(
+                (p.AdditionalAccounts ?? []).Where(a => a is { ShowGraphs: false } && AccountKey.ValidId(a.Id)).Select(AccountKey.For)))
+            .ToList() ?? [];
 
     /// <summary>Sets one provider's choice; false when the provider is unknown or the value is already that.</summary>
     public static bool TrySet(IEnumerable<ProviderConfig>? providers, string providerId, bool visible)
     {
+        if (AccountKey.IsAdditional(providerId)) return TrySetAccount(providers, providerId, visible);
         var provider = providers?.FirstOrDefault(p => p != null && string.Equals(p.Id, providerId, StringComparison.OrdinalIgnoreCase));
         if (provider == null || provider.ShowGraphs == visible) return false;
         provider.ShowGraphs = visible;
         return true;
+    }
+
+    private static bool TrySetAccount(IEnumerable<ProviderConfig>? providers, string key, bool visible)
+    {
+        foreach (var provider in providers ?? [])
+        {
+            var accounts = provider?.AdditionalAccounts;
+            if (accounts == null) continue;
+            var index = accounts.FindIndex(a => a != null && AccountKey.ValidId(a.Id) &&
+                string.Equals(AccountKey.For(a), key, StringComparison.OrdinalIgnoreCase));
+            if (index < 0) continue;
+            if (accounts[index].ShowGraphs == visible) return false;
+            accounts[index] = accounts[index] with { ShowGraphs = visible };
+            return true;
+        }
+        return false;
     }
 }

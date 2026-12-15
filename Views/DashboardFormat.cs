@@ -169,6 +169,9 @@ internal static class DashboardFormat
     public static Visibility VisSignedOut(DashboardProvider? provider) => Vis(IsSignedOut(provider));
     public static string SignedOutHint(DashboardProvider? provider) =>
         string.IsNullOrWhiteSpace(provider?.AuthHint) ? "Sign in again to keep usage up to date." : provider!.AuthHint!;
+    /// <summary>The Sign in button starts a provider's own sign-in; an additional account signs in with agy outside the app.</summary>
+    public static Visibility VisSignInButton(DashboardProvider? provider) =>
+        Vis(provider?.Id is { Length: > 0 } id && ProviderConstants.IsValidProvider(id));
     public static string SignInButtonName(DashboardProvider? provider) =>
         string.IsNullOrWhiteSpace(provider?.DisplayName) ? "Sign in" : $"Sign in to {provider!.DisplayName}";
     public static bool HasFetchError(DashboardProvider? provider) => provider is { AuthRequired: false } && HasText(provider.Error);

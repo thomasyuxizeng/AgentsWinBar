@@ -109,6 +109,8 @@ public sealed class AntigravityNativeClient : INativeUsageClient, IRateLimitedUs
     private readonly IAgySignInRenewer? _renewer;
     private readonly SignInRenewal<AntigravityCredentials> _renewal;
     private readonly NativeUsageFailureLog _failureLog;
+    private readonly string _accountKey;
+    private readonly IAgyUsageReader? _usageReader;
 
     public AntigravityNativeClient(
         HttpClient http,
@@ -116,7 +118,9 @@ public sealed class AntigravityNativeClient : INativeUsageClient, IRateLimitedUs
         IAntigravityCredentialSource? source = null,
         AntigravityNativeOptions? options = null,
         TimeProvider? clock = null,
-        IAgySignInRenewer? renewer = null)
+        IAgySignInRenewer? renewer = null,
+        string? accountKey = null,
+        IAgyUsageReader? usageReader = null)
     {
         _http = http;
         _logger = logger;
@@ -126,7 +130,9 @@ public sealed class AntigravityNativeClient : INativeUsageClient, IRateLimitedUs
         _renewer = renewer;
         _renewal = new(_clock, _options.RenewalInterval, credential => credential.Expiry, _logger, "Antigravity");
         ProviderId = ProviderConstants.ValidateAndNormalize("gemini");
-        _failureLog = new(ProviderId, _clock);
+        _accountKey = accountKey ?? ProviderId;
+        _usageReader = usageReader;
+        _failureLog = new(_accountKey, _clock);
     }
 
     /// <summary>"gemini": Antigravity quota is shown as the app's Gemini provider.</summary>
@@ -238,6 +244,12 @@ public sealed class AntigravityNativeClient : INativeUsageClient, IRateLimitedUs
                 _options.RequestTimeout, NativeJsonContext.Default.CodeAssistResponse, ct).ConfigureAwait(false);
             if (codeStatus != HttpStatusCode.OK || codeAssist == null) return HttpFailure(codeStatus, calls, "loadCodeAssist", codeRetryAfter, accessToken);
             var projectId = credentials.ProjectId ?? codeAssist.ProjectId;
+            // An additional account signed in with agy's command line has no Cloud Code project, and the quota calls
+            // answer it with placeholders; agy itself still reports the real groups
+            if (projectId == null && _usageReader != null &&
+                await _usageReader.ReadAsync(ct).ConfigureAwait(false) is { } fromAgy &&
+                MapQuotaSummary(fromAgy, ResolvePlan(codeAssist, credentials.Email), _clock.GetUtcNow()) is { } mappedFromAgy)
+                return mappedFromAgy with { NetworkCalls = calls };
             if (projectId == null && codeAssist.RejectsClientForConsumerTier)
                 return Fail(NativeUsageStatus.Unauthorized, 403,
                     "This Antigravity account was signed in with an OAuth client that cannot read its quota. Sign in to it again.") with { NetworkCalls = calls };
@@ -312,7 +324,7 @@ public sealed class AntigravityNativeClient : INativeUsageClient, IRateLimitedUs
             var limited = _rateLimit.Remember(
                 Fail(NativeUsageStatus.RateLimited, code, "Antigravity quota is rate limited right now.") with { NetworkCalls = calls },
                 retryAfter, limitedAt, accessToken);
-            NativeHttp.LogRateLimited(_logger, ProviderId, limitedAt, limited.RetryAfter);
+            NativeHttp.LogRateLimited(_logger, _accountKey, limitedAt, limited.RetryAfter);
             return limited;
         }
         return (status switch

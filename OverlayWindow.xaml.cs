@@ -129,6 +129,9 @@ public sealed partial class OverlayWindow : Window
     private DesktopAcrylicController? _acrylicController;
     private SystemBackdropConfiguration? _backdropConfiguration;
     private string? _lastSignature;
+
+    /// <summary>The logo set the rows' icons were built with.</summary>
+    private bool _iconsClassic;
     private string? _lastApplySizeSignature;
     private double _lastScale;
     private SizeInt32 _lastTargetSize;
@@ -160,6 +163,7 @@ public sealed partial class OverlayWindow : Window
         SetupAcrylicBackdrop();
 
         _viewModel.Providers.CollectionChanged += OnProvidersChanged;
+        _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         _sessionState.Locked += OnSessionLocked;
         _sessionState.Unlocked += OnSessionUnlocked;
         _sessionState.Resumed += OnSessionUnlocked;
@@ -541,6 +545,12 @@ public sealed partial class OverlayWindow : Window
         DispatcherQueue.TryEnqueue(Rebuild);
     }
 
+    /// <summary>The compact account's reading (or the choice of account) changed without touching Providers.</summary>
+    private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(MainViewModel.CompactReadings)) DispatcherQueue.TryEnqueue(Rebuild);
+    }
+
     internal static int RoundTimePercent(double? elapsed) => WidgetSignature.RoundTimePercent(elapsed);
 
     internal static string ComputeSignature(IEnumerable<UsageData> providers, DateTime nowUtc,
@@ -578,14 +588,16 @@ public sealed partial class OverlayWindow : Window
         if (DeferRebuildWhileResetPlays()) return;
         var nowUtc = DateTime.UtcNow;
         Func<string, DateTime?, DateTime?> resetStamp = (bar, stamp) => _resetGate.Resolve(bar, stamp, nowUtc);
-        var signature = ComputeSignature(_viewModel.Providers, nowUtc, resetStamp);
+        // One account per provider: the main one unless Settings picks an additional account for the compact widgets
+        var providers = _viewModel.CompactReadings.Select(a => a.Reading).ToList();
+        var signature = ComputeSignature(providers, nowUtc, resetStamp);
         if (_lastSignature != null && _lastSignature == signature)
         {
             return;
         }
         _lastSignature = signature;
 
-        var rows = _viewModel.Providers.Select(p => ToRow(p, nowUtc, resetStamp)).ToList();
+        var rows = providers.Select(p => ToRow(p, nowUtc, resetStamp)).ToList();
 
         // Number columns are always wide enough for "100%", so the window keeps its size whatever the digits
         // are (a value reaching 100% or dropping back after a reset must not make the panel jump). Numbers are
@@ -606,6 +618,9 @@ public sealed partial class OverlayWindow : Window
             row.WeeklyNumberColumn = new GridLength(weeklyWidth);
         }
         // Same providers in the same order: update the rows already shown instead of recreating them
+        // Icons are bound once (x:Bind OneTime): a logo switch in Settings recreates the rows instead
+        if (_iconsClassic != ProviderLogoPaths.Classic) Rows.Clear();
+        _iconsClassic = ProviderLogoPaths.Classic;
         InPlaceRow.Apply(Rows, rows, row => row.Name);
 
         // 12 padding + 1 border per side; columns = icon + (8 lead-in + 44 bar + number column) twice, where
@@ -658,7 +673,7 @@ public sealed partial class OverlayWindow : Window
         var secondCell = Cell(second);
         return new OverlayRow
         {
-            Name = ProviderIcons.GetDisplayName(data.Provider),
+            Name = ProviderIcons.GetDisplayName(data),
             Icon = ProviderIcons.GetGeometry(data.Provider),
             StatusBrush = Controls.ProviderStatusVisuals.Brush(data.ServiceStatus),
             IncidentVisibility = ProviderStatusPresentation.IsIncident(data.ServiceStatus) ? Visibility.Visible : Visibility.Collapsed,
@@ -826,6 +841,7 @@ public sealed partial class OverlayWindow : Window
         _foregroundWatcher?.Dispose();
         _foregroundWatcher = null;
         _viewModel.Providers.CollectionChanged -= OnProvidersChanged;
+        _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
         _acrylicController?.Dispose();
         _acrylicController = null;
         App.Windows.Remove(this);

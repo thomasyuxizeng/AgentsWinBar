@@ -107,6 +107,9 @@ public class AppSettings
     public bool AlertsEnabled { get; set; } = true;
 
     public bool ShowCostTotals { get; set; } = true;
+
+    /// <summary>Shows the classic Codex (OpenAI blossom) and Gemini (sparkle) logos instead of the current Codex and Antigravity marks.</summary>
+    public bool ClassicProviderLogos { get; set; }
     public decimal ApiCreditsMonthlyUsd { get; set; } = 200;
     public int ApiCreditsCycleStartDay { get; set; } = 1;
 
@@ -178,6 +181,7 @@ public class AppSettings
             .Select(p => p with { Id = ProviderConstants.ValidateAndNormalize(p.Id) })
             .DistinctBy(p => p.Id)
             .ToList();
+        foreach (var provider in Providers) provider.NormalizeAccounts();
         UsageSources = NormalizeUsageSources(UsageSources);
         CostSource = UsageSource.Normalize(CostSource);
         TaskbarDisplayPosition = TaskbarDisplayPositions.Normalize(TaskbarDisplayPosition);

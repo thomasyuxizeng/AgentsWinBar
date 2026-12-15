@@ -7,6 +7,12 @@ namespace AgentsWinBar.Tests.Unit.Helpers;
 public class AuthFailureDetectorTests
 {
     [TestMethod]
+    public void GetSignInHint_WhenAdditionalAccount_PointsAtAgy()
+    {
+        AuthFailureDetector.GetSignInHint("gemini:work").Should().Contain("agy").And.Contain("this account");
+    }
+
+    [TestMethod]
     [DataRow("claude", "Claude OAuth access token missing. Run \u0060claude\u0060 to authenticate.")]
     [DataRow("claude", "OAuth token expired")]
     [DataRow("codex", "Refresh token invalid")]

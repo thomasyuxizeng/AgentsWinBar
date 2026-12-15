@@ -67,7 +67,7 @@ public static class EarlyResetDetector
     {
         if (!AreComparable(previous, current, nowUtc)) return null;
 
-        var prevProvider = ProviderConstants.ValidateAndNormalize(previous!.Provider);
+        var prevProvider = AccountKey.ValidateAndNormalize(previous!.Provider);
         var curReadingAt = DashboardValues.Utc(current!.ReadingAtUtc);
         var now = DashboardValues.Utc(nowUtc);
 
@@ -114,14 +114,14 @@ public static class EarlyResetDetector
             return false;
         }
 
-        if (!ProviderConstants.IsValidProvider(previous.Provider) ||
-            !ProviderConstants.IsValidProvider(current.Provider))
+        if (!AccountKey.IsValidProvider(previous.Provider) ||
+            !AccountKey.IsValidProvider(current.Provider))
         {
             return false;
         }
 
-        var prevProvider = ProviderConstants.ValidateAndNormalize(previous.Provider);
-        var curProvider = ProviderConstants.ValidateAndNormalize(current.Provider);
+        var prevProvider = AccountKey.ValidateAndNormalize(previous.Provider);
+        var curProvider = AccountKey.ValidateAndNormalize(current.Provider);
         if (!string.Equals(prevProvider, curProvider, StringComparison.OrdinalIgnoreCase))
         {
             return false;

@@ -106,6 +106,20 @@ public class EarlyResetStoreTests
             DetectedAtUtc: detectedAt ?? Now.UtcDateTime);
 
     [TestMethod]
+    public async Task Persistence_AdditionalAccount_DeduplicatesWithinEachAccount()
+    {
+        var store = CreateStore();
+        store.Record(MakeEvent("gemini")).Should().BeTrue();
+        store.Record(MakeEvent("gemini:work")).Should().BeTrue();
+        store.Record(MakeEvent("gemini:work")).Should().BeFalse();
+        await store.SaveAsync();
+
+        var restored = CreateStore();
+        await restored.LoadAsync();
+        restored.GetActive(Now.UtcDateTime).Select(e => e.Provider).Should().BeEquivalentTo("gemini", "gemini:work");
+    }
+
+    [TestMethod]
     public async Task Persistence_RoundTrip_PreservesEventsAcrossInstances()
     {
         var store1 = CreateStore();

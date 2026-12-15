@@ -123,6 +123,7 @@
                 <!-- InfoBar's compact action size (24 high) keeps the title row's height; the hint starts below the button -->
                 <InfoBar.ActionButton>
                     <Button x:Name="SignInButton" Content="Sign in" Click="OnSignInClicked" MinHeight="24" Padding="8,0,8,1"
+                            Visibility="{x:Bind views:DashboardFormat.VisSignInButton(Data), Mode=OneWay}"
                             AutomationProperties.Name="{x:Bind views:DashboardFormat.SignInButtonName(Data), Mode=OneWay}"/>
                 </InfoBar.ActionButton>
                 <StackPanel Spacing="4" Margin="0,0,0,12">

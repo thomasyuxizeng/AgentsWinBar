@@ -103,6 +103,7 @@ public partial class App : Application
             // Load settings
             var settingsService = Services.GetRequiredService<ISettingsService>();
             await settingsService.LoadAsync();
+            Helpers.ProviderLogoPaths.Classic = settingsService.Settings.ClassicProviderLogos;
 
             if (settingsService.Settings.DeveloperModeEnabled)
             {

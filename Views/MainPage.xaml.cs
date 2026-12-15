@@ -115,7 +115,8 @@ public sealed partial class MainPage : Page
     {
         try
         {
-            var providers = ViewModel.Providers.ToList();
+            // Every account of every provider, main accounts first ("Gemini", then "Gemini · Work")
+            var providers = ViewModel.AccountReadings.Select(a => a.Reading).ToList();
             // One label width for all cards: a card with a long label ("External 5h") no longer has shorter bars
             var scale = XamlRoot?.RasterizationScale ?? 1.0;
             var labelWidth = providers.Count == 0 ? 0 : providers.Max(p => ProviderCard.LabelColumnWidthFor(p, scale));
@@ -130,6 +131,13 @@ public sealed partial class MainPage : Page
 
     private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
+        // An additional account's reading changes without touching Providers
+        if (e.PropertyName == nameof(MainViewModel.AccountReadings))
+        {
+            OnProvidersChanged(sender, new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
+            return;
+        }
+        if (e.PropertyName == nameof(MainViewModel.CompactReadings)) return;
         if (!_isFlyoutVisible)
         {
             Volatile.Write(ref _uiDirty, 1);

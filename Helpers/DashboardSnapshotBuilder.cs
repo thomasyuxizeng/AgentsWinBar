@@ -77,6 +77,7 @@ public static class DashboardSnapshotBuilder
                     : data with { ServiceStatus = null, LastSuccessfulStatusFetch = null, StatusIsStale = false };
             }
             var id = data.Provider ?? string.Empty;
+            var baseId = AccountKey.IsAdditional(id) ? AccountKey.Provider(id) : id.ToLowerInvariant();
             var providerResets = resetsByProvider[id].ToArray();
             var resetsByWindow = providerResets.ToLookup(r => r.WindowKey, StringComparer.OrdinalIgnoreCase);
             List<UsageHistorySample>? historyList = null;
@@ -160,14 +161,15 @@ public static class DashboardSnapshotBuilder
             var mostRecentProviderReset = providerResets.OrderByDescending(r => r.DetectedAtUtc).FirstOrDefault();
             return new DashboardProvider
             {
-                Id = id, DisplayName = id.ToLowerInvariant() switch
-                { "claude" => "Claude", "codex" => "Codex", "gemini" => "Gemini", _ => id },
+                // An additional account's id is its key ("gemini:<id>"): named after its provider plus the user's label
+                Id = id, DisplayName = WithAccount(baseId switch
+                { "claude" => "Claude", "codex" => "Codex", "gemini" => "Gemini", _ => id }, data.AccountLabel),
                 Plan = PlanNameFormatter.Display(data.Plan), Source = data.Status, ServiceStatus = data.ServiceStatus,
                 IncidentTitle = incidentTitle, IncidentUpdateText = incidentUpdateText,
                 IncidentUpdateAtUtc = incidentUpdateAtUtc,
                 IsLoading = data.IsLoading,
                 AuthRequired = data.AuthRequired,
-                AuthHint = data.AuthRequired && ProviderConstants.IsValidProvider(id) ? AuthFailureDetector.GetSignInHint(id) : null,
+                AuthHint = data.AuthRequired && AccountKey.IsValidProvider(data.Provider) ? AuthFailureDetector.GetSignInHint(data.Provider) : null,
                 IsStale = data.UsageIsStale || data.StatusIsStale || cost?.IsStale == true || now - Utc(data.FetchedAt) > TimeSpan.FromMinutes(5) || oldReading != null,
                 UsageIsStale = data.UsageIsStale, StatusIsStale = data.StatusIsStale,
                 LastSuccessfulFetchUtc = lastSuccess, LastSuccessfulUsageFetchUtc = usageAt,
@@ -267,4 +269,7 @@ public static class DashboardSnapshotBuilder
     private static TimeSpan Age(DateTime now, DateTime fetchedAt) => now > fetchedAt ? now - fetchedAt : TimeSpan.Zero;
     private static DateTime? Utc(DateTime? value) => value.HasValue ? DashboardValues.Utc(value.Value) : null;
     private static DateTime Utc(DateTime value) => DashboardValues.Utc(value);
+
+    private static string WithAccount(string name, string? accountLabel) =>
+        string.IsNullOrWhiteSpace(accountLabel) ? name : $"{name} · {accountLabel}";
 }

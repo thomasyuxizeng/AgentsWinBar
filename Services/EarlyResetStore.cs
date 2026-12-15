@@ -129,7 +129,7 @@ public sealed class EarlyResetStore : IEarlyResetStore
                 foreach (var entry in file.Events ?? [])
                 {
                     if (entry?.Event == null) continue;
-                    if (!ProviderConstants.IsValidProvider(entry.Event.Provider)) continue;
+                    if (!AccountKey.IsValidProvider(entry.Event.Provider)) continue;
                     if (string.IsNullOrWhiteSpace(entry.Event.WindowKey)) continue;
 
                     var key = DedupeKey(entry.Event);
@@ -245,7 +245,7 @@ public sealed class EarlyResetStore : IEarlyResetStore
         bool changed;
         lock (_gate) changed = PruneBaselinesLocked(now);
         if (changed) SaveAsync().SafeFireAndForget(ex => _logger.LogWarning(ex, "Failed to prune reset baselines"));
-        if (!ProviderConstants.IsValidProvider(data.Provider) || data.UsageIsCached || data.UsageIsStale ||
+        if (!AccountKey.IsValidProvider(data.Provider) || data.UsageIsCached || data.UsageIsStale ||
             data.UsageFetchOutcome != FetchOutcome.Success || data.HasError) return [];
 
         var observedAt = DashboardValues.Utc(data.DataUpdatedAt ?? data.CacheUpdatedAt ?? data.FetchedAt);
@@ -261,7 +261,7 @@ public sealed class EarlyResetStore : IEarlyResetStore
             foreach (var group in (data.ExtraWindows ?? []).GroupBy(UsageHistoryStore.ExtraWindowKey, StringComparer.OrdinalIgnoreCase)
                          .Where(g => g.Count() > 1))
             {
-                var key = ProviderConstants.ValidateAndNormalize(data.Provider) + "|" + group.Key;
+                var key = AccountKey.ValidateAndNormalize(data.Provider) + "|" + group.Key;
                 if (_baselines.TryGetValue(key, out var held) && observedAt <= DashboardValues.Utc(held.ReadingAtUtc)) continue;
                 if (_invalidatedAtUtc.TryGetValue(key, out var invalidatedAt) && observedAt <= invalidatedAt) continue;
                 _baselines.Remove(key);
@@ -288,10 +288,10 @@ public sealed class EarlyResetStore : IEarlyResetStore
     }
 
     private static string BaselineKey(EarlyResetWindowReading reading) =>
-        ProviderConstants.ValidateAndNormalize(reading.Provider) + "|" + reading.WindowKey;
+        AccountKey.ValidateAndNormalize(reading.Provider) + "|" + reading.WindowKey;
 
     private static bool IsFreshBaseline(EarlyResetWindowReading reading, DateTime now) =>
-        ProviderConstants.IsValidProvider(reading.Provider) && !string.IsNullOrWhiteSpace(reading.WindowKey) &&
+        AccountKey.IsValidProvider(reading.Provider) && !string.IsNullOrWhiteSpace(reading.WindowKey) &&
         !reading.IsCached && !reading.IsStale && reading.FetchOutcome == FetchOutcome.Success &&
         double.IsFinite(reading.UsedPercent) && reading.UsedPercent >= 0 &&
         DashboardValues.Utc(reading.ReadingAtUtc) <= now + CacheRetention.ClockSkewTolerance &&
@@ -299,14 +299,14 @@ public sealed class EarlyResetStore : IEarlyResetStore
 
     public bool Record(EarlyReset @event)
     {
-        if (@event == null || !ProviderConstants.IsValidProvider(@event.Provider) || string.IsNullOrWhiteSpace(@event.WindowKey))
+        if (@event == null || !AccountKey.IsValidProvider(@event.Provider) || string.IsNullOrWhiteSpace(@event.WindowKey))
         {
             return false;
         }
 
         var normalizedEvent = @event with
         {
-            Provider = ProviderConstants.ValidateAndNormalize(@event.Provider),
+            Provider = AccountKey.ValidateAndNormalize(@event.Provider),
             PreviousResetAtUtc = @event.PreviousResetAtUtc.HasValue ? DashboardValues.Utc(@event.PreviousResetAtUtc.Value) : null,
             NewResetAtUtc = @event.NewResetAtUtc.HasValue ? DashboardValues.Utc(@event.NewResetAtUtc.Value) : null,
             DetectedAtUtc = DashboardValues.Utc(@event.DetectedAtUtc)
@@ -402,8 +402,8 @@ public sealed class EarlyResetStore : IEarlyResetStore
             return [];
         }
 
-        var normProvider = ProviderConstants.IsValidProvider(provider)
-            ? ProviderConstants.ValidateAndNormalize(provider)
+        var normProvider = AccountKey.IsValidProvider(provider)
+            ? AccountKey.ValidateAndNormalize(provider)
             : provider.Trim().ToLowerInvariant();
         var normWindow = windowKey.Trim().ToLowerInvariant();
         var since = DashboardValues.Utc(sinceUtc);
@@ -471,8 +471,8 @@ public sealed class EarlyResetStore : IEarlyResetStore
 
     private static string DedupeKey(string provider, string windowKey, DateTime? previousResetAtUtc)
     {
-        var normProvider = ProviderConstants.IsValidProvider(provider)
-            ? ProviderConstants.ValidateAndNormalize(provider)
+        var normProvider = AccountKey.IsValidProvider(provider)
+            ? AccountKey.ValidateAndNormalize(provider)
             : (provider ?? string.Empty).Trim().ToLowerInvariant();
         var normWindow = (windowKey ?? string.Empty).Trim().ToLowerInvariant();
         var ticks = previousResetAtUtc.HasValue

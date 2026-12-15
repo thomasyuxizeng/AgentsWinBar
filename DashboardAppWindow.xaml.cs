@@ -236,7 +236,8 @@ public sealed partial class DashboardAppWindow : Window
             var lastRefreshUtc = _viewModel.LastUpdated == default ? (DateTime?)null : _viewModel.LastUpdated.ToUniversalTime();
             var timing = _logger.IsEnabled(LogLevel.Debug);
             var start = timing ? Stopwatch.GetTimestamp() : 0;
-            var snapshot = _dashboardService.GetSnapshot(_viewModel.Providers.ToList(), lastRefreshUtc,
+            // Every account of every provider: an additional account gets its own panel next to its provider's
+            var snapshot = _dashboardService.GetSnapshot(_viewModel.AccountReadings.Select(a => a.Reading).ToList(), lastRefreshUtc,
                 _viewModel.NextRefreshUtc, _viewModel.EffectiveRefreshInterval, _viewModel.RefreshCadence);
             var snapshotEnd = timing ? Stopwatch.GetTimestamp() : 0;
             _page.SetHiddenGraphs(GraphVisibility.HiddenIds(_settings.Settings.Providers));
@@ -263,6 +264,12 @@ public sealed partial class DashboardAppWindow : Window
 
     private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
+        // An additional account's reading changes without touching Providers
+        if (e.PropertyName == nameof(MainViewModel.AccountReadings))
+        {
+            Post(() => { _redrawTimer.Stop(); _redrawTimer.Start(); });
+            return;
+        }
         if (e.PropertyName is not (nameof(MainViewModel.IsLoading) or nameof(MainViewModel.LastUpdated)
             or nameof(MainViewModel.NextRefreshUtc) or nameof(MainViewModel.EffectiveRefreshInterval)
             or nameof(MainViewModel.RefreshCadence))) return;

@@ -38,6 +38,7 @@ public static class WidgetSignature
         DateTime? Stamp(string bar, DateTime? detectedAtUtc) => resetStamp == null ? detectedAtUtc : resetStamp(bar, detectedAtUtc);
         var sb = new StringBuilder();
         sb.Append(isLight ? 'L' : 'D');
+        sb.Append(ProviderLogoPaths.Classic ? 'C' : 'N'); // a logo switch redraws the icons
         foreach (var data in providers)
         {
             var bars = WidgetBarSelector.Pick(data, nowUtc);
@@ -80,6 +81,7 @@ public static class WidgetSignature
     {
         DateTime? Stamp(string bar, DateTime? detectedAtUtc) => resetStamp == null ? detectedAtUtc : resetStamp(bar, detectedAtUtc);
         var sb = new StringBuilder();
+        sb.Append(ProviderLogoPaths.Classic ? 'C' : 'N'); // a logo switch redraws the icons
         foreach (var data in providers)
         {
             var bars = WidgetBarSelector.Pick(data, nowUtc);

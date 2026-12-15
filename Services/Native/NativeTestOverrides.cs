@@ -175,27 +175,3 @@ public sealed record NativeTestOverrides
     }
 #endif
 }
-
-#if DEBUG
-/// <summary>
-/// Debug test hook: reads a fake Antigravity credential blob from a file instead of Windows Credential Manager.
-/// A missing or empty file is no sign-in.
-/// </summary>
-internal sealed class FileAntigravityCredentialSource(string path) : IAntigravityCredentialSource
-{
-    public string FilePath { get; } = path;
-
-    public SensitiveBuffer? ReadBlob()
-    {
-        var info = new FileInfo(FilePath);
-        if (!info.Exists || info.Length == 0) return null;
-        if (info.Length > NativeCredentialFile.MaxBytes) throw new IOException("Credential file is unexpectedly large.");
-        var bytes = File.ReadAllBytes(FilePath);
-        try
-        {
-            return bytes.Length == 0 ? null : SensitiveBuffer.From(bytes);
-        }
-        finally { Array.Clear(bytes); }
-    }
-}
-#endif

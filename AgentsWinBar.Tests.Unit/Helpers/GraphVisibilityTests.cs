@@ -7,6 +7,20 @@ namespace AgentsWinBar.Tests.Unit.Helpers;
 [TestClass]
 public class GraphVisibilityTests
 {
+    [TestMethod]
+    public void TrySet_WhenAdditionalAccount_KeepsItOnThatAccount()
+    {
+        var gemini = new ProviderConfig { Id = "gemini", AdditionalAccounts = [new ProviderAccount("work", "Work", @"C:\work")] };
+
+        GraphVisibility.TrySet([gemini], "gemini:work", false).Should().BeTrue();
+        GraphVisibility.TrySet([gemini], "gemini:work", false).Should().BeFalse();
+
+        gemini.AdditionalAccounts.Single().ShowGraphs.Should().BeFalse();
+        gemini.ShowGraphs.Should().BeTrue();
+        GraphVisibility.HiddenIds([gemini]).Should().Equal("gemini:work");
+        GraphVisibility.TrySet([gemini], "gemini:other", false).Should().BeFalse();
+    }
+
     private static List<ProviderConfig> Providers() =>
         [new() { Id = "claude" }, new() { Id = "codex", ShowGraphs = false }, new() { Id = "gemini" }];
 

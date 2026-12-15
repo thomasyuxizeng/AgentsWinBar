@@ -174,6 +174,7 @@ public sealed partial class SettingsPage : Page
         ViewModel.Load();
 
         ProvidersItemsControl.ItemsSource = ViewModel.Providers;
+        LoadAccounts();
 
         // Set theme
         ThemeComboBox.SelectedIndex = ViewModel.SelectedThemeIndex;
@@ -215,6 +216,7 @@ public sealed partial class SettingsPage : Page
             ?? TaskbarPositionComboBox.Items.OfType<ComboBoxItem>().FirstOrDefault();
         AlertsToggle.IsOn = ViewModel.AlertsEnabled;
         CostTotalsToggle.IsOn = ViewModel.ShowCostTotals;
+        ClassicLogosToggle.IsOn = ViewModel.ClassicProviderLogos;
         ApiCreditsMonthlyBox.Value = (double)ViewModel.ApiCreditsMonthlyUsd;
         ApiCreditsCycleDayBox.Value = ViewModel.ApiCreditsCycleStartDay;
         DeveloperModeToggle.IsOn = ViewModel.DeveloperModeEnabled;
@@ -555,6 +557,7 @@ public sealed partial class SettingsPage : Page
             }
             ViewModel.AlertsEnabled = AlertsToggle.IsOn;
             ViewModel.ShowCostTotals = CostTotalsToggle.IsOn;
+            ViewModel.ClassicProviderLogos = ClassicLogosToggle.IsOn;
             // A cleared NumberBox reports NaN: keep the previous value
             if (double.IsFinite(ApiCreditsMonthlyBox.Value))
             {
@@ -608,6 +611,103 @@ public sealed partial class SettingsPage : Page
         if (sender is Button button && button.Tag is ProviderConfigViewModel provider)
         {
             ViewModel?.MoveDownCommand.Execute(provider);
+        }
+    }
+
+    // Additional Gemini (Antigravity) accounts. Staged on the provider's view model; written by Save like every other setting.
+
+    private ProviderConfigViewModel? Gemini => ViewModel?.Providers.FirstOrDefault(p => p.Id == "gemini");
+    private bool _loadingAccounts;
+
+    private void LoadAccounts()
+    {
+        var gemini = Gemini;
+        AccountsCard.Visibility = gemini != null ? Visibility.Visible : Visibility.Collapsed;
+        AccountErrorText.Visibility = Visibility.Collapsed;
+        if (gemini == null) return;
+        AccountsItemsControl.ItemsSource = gemini.AdditionalAccounts;
+        LoadCompactAccountChoices();
+    }
+
+    /// <summary>"Main account" plus every additional account; the saved choice selected (main when it is gone).</summary>
+    private void LoadCompactAccountChoices()
+    {
+        var gemini = Gemini;
+        if (gemini == null) return;
+        _loadingAccounts = true;
+        try
+        {
+            CompactAccountComboBox.Items.Clear();
+            var main = new ComboBoxItem { Content = "Main account", Tag = null };
+            CompactAccountComboBox.Items.Add(main);
+            CompactAccountComboBox.SelectedItem = main;
+            foreach (var account in gemini.AdditionalAccounts)
+            {
+                var item = new ComboBoxItem { Content = account.Label, Tag = account.Id };
+                CompactAccountComboBox.Items.Add(item);
+                if (account.Id == gemini.CompactAccountId) CompactAccountComboBox.SelectedItem = item;
+            }
+            CompactAccountComboBox.IsEnabled = gemini.AdditionalAccounts.Count > 0;
+        }
+        finally { _loadingAccounts = false; }
+    }
+
+    private void OnCompactAccountChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loadingAccounts || Gemini is not { } gemini) return;
+        gemini.CompactAccountId = (CompactAccountComboBox.SelectedItem as ComboBoxItem)?.Tag as string;
+    }
+
+    private void OnAddAccountClicked(object sender, RoutedEventArgs e)
+    {
+        if (Gemini is not { } gemini) return;
+        var label = AccountLabelBox.Text.Trim();
+        var home = AccountHomeBox.Text.Trim().Trim('"');
+        string? error = null;
+        if (label.Length == 0) error = "Give the account a label.";
+        else if (label.Contains('@')) error = "Use a label, not an email address.";
+        else if (!Path.IsPathFullyQualified(home)) error = "Enter the full path of the account's agy home folder.";
+        else if (!File.Exists(Services.Native.FileAntigravityCredentialSource.PathFor(home)))
+            error = "No agy sign-in in that folder. Sign in with agy using that folder as its home first.";
+        if (error == null)
+        {
+            try
+            {
+                gemini.AddAccount(label, home);
+                AccountLabelBox.Text = string.Empty;
+                AccountHomeBox.Text = string.Empty;
+                LoadCompactAccountChoices();
+            }
+            catch (ArgumentException) { error = "That folder is already added, or the label is not allowed."; }
+        }
+        AccountErrorText.Text = error ?? string.Empty;
+        AccountErrorText.Visibility = error != null ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void OnRemoveAccountClicked(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: Models.ProviderAccount account } && Gemini is { } gemini)
+        {
+            gemini.RemoveAccount(account);
+            LoadCompactAccountChoices();
+        }
+    }
+
+    private async void OnBrowseAccountHomeClicked(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var window = App.Windows.OfType<SettingsWindow>().FirstOrDefault();
+            if (window == null) return;
+            var picker = new Windows.Storage.Pickers.FolderPicker { SuggestedStartLocation = Windows.Storage.Pickers.PickerLocationId.ComputerFolder };
+            picker.FileTypeFilter.Add("*");
+            WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(window));
+            var folder = await picker.PickSingleFolderAsync();
+            if (folder != null) AccountHomeBox.Text = folder.Path;
+        }
+        catch (Exception ex)
+        {
+            App.Services.GetRequiredService<ILogger<SettingsPage>>().LogWarning("Folder picker failed ({Type})", ex.GetType().Name);
         }
     }
 }

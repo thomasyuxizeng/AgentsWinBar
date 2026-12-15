@@ -6,6 +6,13 @@ namespace AgentsWinBar.Tests.Unit.Helpers;
 [TestClass]
 public class EarlyResetCaptionTests
 {
+    [TestMethod]
+    public void ToastTitle_WhenAdditionalAccount_NamesProviderAndLabel()
+    {
+        EarlyResetCaption.ToastTitle("gemini:work", "5-hour", "Work").Should().Be("Gemini · Work 5-hour was reset early");
+        EarlyResetCaption.ToastTitle("gemini:work", "5-hour").Should().Be("Gemini 5-hour was reset early");
+    }
+
     private static readonly DateTime Now = new(2026, 10, 11, 12, 0, 0, DateTimeKind.Utc);
 
     [TestMethod]

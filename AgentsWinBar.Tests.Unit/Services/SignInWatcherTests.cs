@@ -165,6 +165,19 @@ public class SignInWatcherTests
     }
 
     [TestMethod]
+    public void Poll_AdditionalAccount_TracksOnlyItsFile()
+    {
+        _signals.FoldersExist = false;
+        _watcher.Begin(new AgentsWinBar.Models.ProviderAccount("work", "Work", @"C:\profiles\work"));
+        _signals.Files[@"C:\profiles\work\.gemini\antigravity-cli\antigravity-oauth-token-unified"] = _signals.UtcNow;
+        _signals.Poll.Tick();
+        _signals.Poll.Tick();
+        _requests.Should().Equal(new SignInRefreshRequest("gemini:work", true));
+        _watcher.Cancel("gemini:work");
+        _signals.AnyLive.Should().BeFalse();
+    }
+
+    [TestMethod]
     public void Poll_WhenCredentialFileAppears_RequestsRefreshEvenWithoutFolderWatcher()
     {
         _signals.FoldersExist = false;   // the tool never ran: no folder to watch yet

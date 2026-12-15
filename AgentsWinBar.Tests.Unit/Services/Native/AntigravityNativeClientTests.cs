@@ -79,6 +79,24 @@ public class AntigravityNativeClientTests
     }
 
     [TestMethod]
+    public async Task FetchAsync_AdditionalAccount_KeepsFailureLogHoldAndLastGoodIndependent()
+    {
+        var main = Create(Blob(Now.AddHours(1))).Client;
+        var extra = Create(Blob(Now.AddHours(1)), _ => new HttpResponseMessage(HttpStatusCode.TooManyRequests)).Client;
+        using var service = new NativeUsageService([main],
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<NativeUsageService>.Instance, _ => extra);
+        service.ConfigureAccounts([new("work", "Work", Path.GetFullPath("work"))]);
+        (await main.FetchAsync()).HasUsage.Should().BeTrue();
+        var limited = await extra.FetchAsync();
+        limited.HasUsage.Should().BeFalse();
+        limited.Status.Should().Be(NativeUsageStatus.RateLimited);
+        service.RateLimitedUntil("gemini").Should().BeNull();
+        service.RateLimitedUntil("gemini:work").Should().NotBeNull();
+        service.GetFailureLog("gemini:work").Should().NotBeNull().And.NotBeSameAs(service.GetFailureLog("gemini"));
+        (await extra.FetchAsync()).NetworkCalls.Should().Be(0);
+    }
+
+    [TestMethod]
     public async Task FetchAsync_WhenSummaryReturned_ReshapesLikeTheShim()
     {
         var (client, handler) = Create(Blob(Now.AddMinutes(30)));
@@ -446,6 +464,77 @@ public class AntigravityNativeClientTests
 
         result.Status.Should().Be(NativeUsageStatus.Unauthorized);
         result.NetworkCalls.Should().Be(1);
+    }
+
+    /// <summary>Real <c>agy usage --json</c> output shape (numbers rounded).</summary>
+    private const string AgyUsageJson = """
+        {"status": "SUCCESS", "command": {"name": "usage", "data": {"groups": [
+          {"name": "Gemini Models", "buckets": [
+            {"id": "gemini-weekly", "name": "Weekly Limit Remaining", "window": "weekly", "remaining_fraction": 0.75, "reset_time": "2026-11-30T14:49:40Z"},
+            {"id": "gemini-5h", "name": "Five Hour Limit Remaining", "window": "5h", "remaining_fraction": 0.25, "reset_time": "2026-11-24T19:49:40Z"}]},
+          {"name": "Claude and GPT models", "buckets": [
+            {"id": "3p-weekly", "name": "Weekly Limit Remaining", "window": "weekly", "remaining_fraction": 0.6, "reset_time": "2026-11-30T14:49:48Z"},
+            {"id": "3p-5h", "name": "Five Hour Limit Remaining", "window": "5h", "remaining_fraction": 0.9, "reset_time": "2026-11-24T19:49:48Z"}]}
+        ]}}}
+        """;
+
+    private sealed class FakeUsageReader(QuotaSummaryResponse? summary) : IAgyUsageReader
+    {
+        public int Reads { get; private set; }
+        public Task<QuotaSummaryResponse?> ReadAsync(CancellationToken ct) { Reads++; return Task.FromResult(summary); }
+    }
+
+    [TestMethod]
+    public void Parse_WhenAgyUsageJson_MapsGeminiWindowsAndClaudeExtras()
+    {
+        var summary = AgyUsageParser.Parse(AgyUsageJson);
+
+        var result = AntigravityNativeClient.MapQuotaSummary(summary!, null, Now);
+
+        result!.Primary!.UsedPercent.Should().BeApproximately(75, 0.01);
+        result.Primary.WindowMinutes.Should().Be(300);
+        result.Secondary!.UsedPercent.Should().BeApproximately(25, 0.01);
+        result.Secondary.WindowMinutes.Should().Be(10080);
+        result.ExtraWindows.Select(e => e.Id).Should().BeEquivalentTo(
+            AntigravityNativeClient.WindowIdPrefix + "3p-5h", AntigravityNativeClient.WindowIdPrefix + "3p-weekly");
+    }
+
+    [TestMethod]
+    public void Parse_WhenNotUsageOutput_ReturnsNull()
+    {
+        AgyUsageParser.Parse("not json").Should().BeNull();
+        AgyUsageParser.Parse("""{"command": {"name": "models", "data": {}}}""").Should().BeNull();
+        AgyUsageParser.Parse("""{"command": {"data": {"groups": []}}}""").Should().BeNull();
+    }
+
+    [TestMethod]
+    public async Task FetchAsync_WhenNoProjectAndUsageReader_UsesAgyUsage()
+    {
+        var reader = new FakeUsageReader(AgyUsageParser.Parse(AgyUsageJson));
+        var handler = new RecordingHandler(_ =>
+            Json("""{"ineligibleTiers": [{"reasonCode": "GOOGLE_TOS_NOT_SUPPORTED_BY_CLIENT"}]}"""));
+        var client = new AntigravityNativeClient(handler.Client(), new ListLogger<AntigravityNativeClient>(),
+            new FakeCredentialSource(Blob(Now.AddMinutes(30))), clock: new TestClock(Now), accountKey: "gemini:work", usageReader: reader);
+
+        var result = await client.FetchAsync();
+
+        result.Status.Should().Be(NativeUsageStatus.Ok);
+        result.Primary!.UsedPercent.Should().BeApproximately(75, 0.01);
+        reader.Reads.Should().Be(1);
+        result.NetworkCalls.Should().Be(1);
+    }
+
+    [TestMethod]
+    public async Task FetchAsync_WhenUsageReaderFails_StillReportsRejectedClient()
+    {
+        var handler = new RecordingHandler(_ =>
+            Json("""{"ineligibleTiers": [{"reasonCode": "GOOGLE_TOS_NOT_SUPPORTED_BY_CLIENT"}]}"""));
+        var client = new AntigravityNativeClient(handler.Client(), new ListLogger<AntigravityNativeClient>(),
+            new FakeCredentialSource(Blob(Now.AddMinutes(30))), clock: new TestClock(Now), usageReader: new FakeUsageReader(null));
+
+        var result = await client.FetchAsync();
+
+        result.Status.Should().Be(NativeUsageStatus.Unauthorized);
     }
 
     [TestMethod]

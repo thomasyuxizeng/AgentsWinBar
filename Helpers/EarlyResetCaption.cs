@@ -1,3 +1,4 @@
+using AgentsWinBar.Models;
 namespace AgentsWinBar.Helpers;
 
 /// <summary>
@@ -19,9 +20,10 @@ public static class EarlyResetCaption
     /// <summary>
     /// Notification toast title: e.g. "Codex Session was reset early" or "Claude Current week (Sonnet) was reset early".
     /// </summary>
-    public static string ToastTitle(string providerName, string windowTitle)
+    public static string ToastTitle(string providerName, string windowTitle, string? accountLabel = null)
     {
         var provider = CapitalizeProvider(providerName);
+        if (!string.IsNullOrWhiteSpace(accountLabel)) provider = $"{provider} · {accountLabel.Trim()}";
         var title = string.IsNullOrWhiteSpace(windowTitle) ? "Window" : windowTitle.Trim();
         return $"{provider} {title} was reset early";
     }
@@ -56,7 +58,7 @@ public static class EarlyResetCaption
     }
 
     private static string CapitalizeProvider(string provider) =>
-        (provider ?? string.Empty).ToLowerInvariant() switch
+        (AccountKey.IsAdditional(provider) ? AccountKey.Provider(provider) : (provider ?? string.Empty).ToLowerInvariant()) switch
         {
             "claude" => "Claude",
             "codex" => "Codex",

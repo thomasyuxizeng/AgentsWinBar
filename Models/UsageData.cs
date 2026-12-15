@@ -57,6 +57,10 @@ public record UsageData
     /// from its hold without calling the usage endpoint. Set on the result of a read only, never cached or saved.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool UsageAnsweredFromHold { get; init; }
+    /// <summary>Session-only: the user's label for an additional account (null for the main account). Set by the view
+    /// model on readings whose <see cref="Provider"/> is an account key such as <c>gemini:&lt;id&gt;</c>.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? AccountLabel { get; init; }
     /// <summary>Indicates the final provider command failed with shell exit code 127.</summary>
     public bool CommandNotFound { get; init; }
     public bool IsLoading { get; init; }
@@ -69,7 +73,7 @@ public record UsageData
     /// <summary>
     /// Gets the display label for the session usage (e.g., "Session" for Claude/Codex, "5-hour" for Gemini).
     /// </summary>
-    public string SessionLabel => Provider.ToLowerInvariant() switch
+    public string SessionLabel => BaseProvider switch
     {
         "gemini" => "5-hour",
         _ => "Session"
@@ -80,10 +84,13 @@ public record UsageData
     /// </summary>
     public string WeeklyLabel => "Weekly";
 
+    /// <summary>The provider id, also for an additional account's reading (its key "gemini:&lt;id&gt;" is "gemini").</summary>
+    private string BaseProvider => AccountKey.IsAdditional(Provider) ? AccountKey.Provider(Provider) : Provider.ToLowerInvariant();
+
     /// <summary>
     /// Gets the display label for the tertiary usage (e.g., "Sonnet Weekly" for Claude).
     /// </summary>
-    public string TertiaryLabel => Provider.ToLowerInvariant() switch
+    public string TertiaryLabel => BaseProvider switch
     {
         "claude" => "Current week (Sonnet)",
         _ => "Additional"

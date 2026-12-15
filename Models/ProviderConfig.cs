@@ -12,6 +12,19 @@ public record ProviderConfig
     /// <summary>Whether the dashboard's graphs section shows this provider's charts (on by default, also for settings saved before it existed).</summary>
     public bool ShowGraphs { get; set; } = true;
     public string? IconPath { get; init; }
+    public List<ProviderAccount> AdditionalAccounts { get; set; } = [];
+    public string? CompactAccountId { get; set; }
+
+    internal void NormalizeAccounts()
+    {
+        AdditionalAccounts = Id == "gemini"
+            ? (AdditionalAccounts ?? []).Where(a => a is { IsValid: true })
+                .DistinctBy(a => a.Id, StringComparer.OrdinalIgnoreCase)
+                .DistinctBy(a => a.Home, StringComparer.OrdinalIgnoreCase).ToList()
+            : [];
+        if (!AdditionalAccounts.Any(a => a.Id == CompactAccountId)) CompactAccountId = null;
+    }
+
     public int Order { get; set; }
 
     /// <summary>
@@ -76,4 +89,33 @@ public static class ProviderConstants
             _ => throw new InvalidOperationException($"Unhandled provider: {normalized}")
         };
     }
+}
+
+/// <summary>An additional sign-in for a provider (Gemini only). <paramref name="ShowGraphs"/> is the dashboard graphs toggle for this account.</summary>
+public sealed record ProviderAccount(string Id, string Label, string Home, bool ShowGraphs = true)
+{
+    internal bool IsValid => AccountKey.ValidId(Id) && !string.IsNullOrWhiteSpace(Label) &&
+        !Label.Contains('@') && !string.IsNullOrWhiteSpace(Home) && Path.IsPathFullyQualified(Home) && !Home.Contains('\0');
+
+    public override string ToString() => Label;
+}
+
+/// <summary>Storage keys only. Never pass a composite key to a provider command.</summary>
+internal static class AccountKey
+{
+    private const string Prefix = "gemini:";
+    internal static bool ValidId(string? id) => id is { Length: > 0 and <= 64 } &&
+        id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
+
+    internal static bool IsAdditional(string? key) =>
+        key?.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase) == true && ValidId(key[Prefix.Length..]);
+
+    internal static bool IsValidProvider(string key) => ProviderConstants.IsValidProvider(key) || IsAdditional(key);
+
+    internal static string ValidateAndNormalize(string key) =>
+        IsAdditional(key) ? key.ToLowerInvariant() : ProviderConstants.ValidateAndNormalize(key);
+
+    internal static string For(ProviderAccount account) => ValidateAndNormalize(Prefix + account.Id);
+
+    internal static string Provider(string key) => IsAdditional(key) ? "gemini" : ProviderConstants.ValidateAndNormalize(key);
 }

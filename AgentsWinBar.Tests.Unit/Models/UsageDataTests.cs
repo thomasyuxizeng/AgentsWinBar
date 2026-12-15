@@ -7,6 +7,12 @@ namespace AgentsWinBar.Tests.Unit.Models;
 public class UsageDataTests
 {
     [TestMethod]
+    public void SessionLabel_WhenAdditionalGeminiAccount_UsesGeminiLabel()
+    {
+        new UsageData { Provider = "gemini:work" }.SessionLabel.Should().Be("5-hour");
+    }
+
+    [TestMethod]
     [DataRow("gemini")]
     [DataRow("Gemini")]
     [DataRow("GEMINI")]

@@ -22,6 +22,31 @@ public class MainViewModelTests
     protected virtual bool ActivityRefresh => true;
 
     [TestMethod]
+    public async Task StartAsync_TwoAccounts_ExposesBothAndSelectsOneForWidgets()
+    {
+        _values.Providers = [new() { Id = "gemini", DisplayName = "Gemini",
+            AdditionalAccounts = [new("work", "Work", @"C:\profiles\work")] }];
+        static async IAsyncEnumerable<UsageData> Accounts()
+        {
+            await Task.Yield();
+            yield return Data(72) with { Provider = "gemini:work" };
+            yield return Data(15) with { Provider = "gemini" };
+        }
+        _usage.Setup(s => s.GetAllUsageStreamAsync(It.IsAny<CancellationToken>())).Returns(Accounts());
+        await _viewModel.StartAsync();
+        _viewModel.AccountReadings.Select(a => a.Label).Should().Equal("Gemini", "Work");
+        _viewModel.CompactReadings.Single().Reading.Session!.Percent.Should().Be(15);
+        _values.Providers.Single().CompactAccountId = "work";
+        var selected = _viewModel.CompactReadings.Single();
+        selected.Reading.Provider.Should().Be("gemini:work");
+        selected.Reading.AccountLabel.Should().Be("Work");
+        selected.Reading.Session!.Percent.Should().Be(72);
+        selected.Reading.Cost.Should().BeNull();
+        _history.Get("gemini:work", "session").Single().UsedPercent.Should().Be(72);
+        _viewModel.Providers.Should().ContainSingle();
+    }
+
+    [TestMethod]
     public async Task StartAsync_ShimAuthAnnotation_RecordsFailedRefreshWithAuthMessage()
     {
         _usage.Setup(s => s.GetAllUsageStreamAsync(It.IsAny<CancellationToken>()))

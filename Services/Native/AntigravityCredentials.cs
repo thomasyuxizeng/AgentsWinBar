@@ -153,3 +153,24 @@ public static class AntigravityCredentialParser
 
     private static string? Str(ref Utf8JsonReader r) => r.TokenType == JsonTokenType.String ? r.GetString() : null;
 }
+
+internal sealed class FileAntigravityCredentialSource(string path) : IAntigravityCredentialSource
+{
+    internal static string PathFor(string home) =>
+        Path.Combine(home, ".gemini", "antigravity-cli", "antigravity-oauth-token-unified");
+
+    public string FilePath { get; } = path;
+
+    public SensitiveBuffer? ReadBlob()
+    {
+        var info = new FileInfo(FilePath);
+        if (!info.Exists || info.Length == 0) return null;
+        if (info.Length > NativeCredentialFile.MaxBytes) throw new IOException("Credential file is unexpectedly large.");
+        var bytes = File.ReadAllBytes(FilePath);
+        try
+        {
+            return bytes.Length == 0 ? null : SensitiveBuffer.From(bytes);
+        }
+        finally { Array.Clear(bytes); }
+    }
+}

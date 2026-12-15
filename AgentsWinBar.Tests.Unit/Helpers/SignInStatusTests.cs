@@ -7,6 +7,12 @@ namespace AgentsWinBar.Tests.Unit.Helpers;
 [TestClass]
 public class SignInStatusTests
 {
+    [TestMethod]
+    public void ToolName_WhenAdditionalAccount_ReturnsAntigravity()
+    {
+        SignInStatus.ToolName("gemini:work").Should().Be("Antigravity");
+    }
+
     private static UsageData Reading(string provider = "claude") => new()
     {
         Provider = provider, UsageFetchOutcome = FetchOutcome.Success,

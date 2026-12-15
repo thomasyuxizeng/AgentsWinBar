@@ -10,6 +10,18 @@ namespace AgentsWinBar.Tests.Unit.Helpers;
 public class DashboardSnapshotBuilderTests
 {
     [TestMethod]
+    public void Build_AdditionalAccount_NamesItByLabelAndGivesAnAgyHint()
+    {
+        var snapshot = DashboardSnapshotBuilder.Build(Inputs(
+            Provider("gemini:work") with { AccountLabel = "Work", AuthRequired = true }));
+
+        var panel = snapshot.Providers.Single();
+        panel.Id.Should().Be("gemini:work");
+        panel.DisplayName.Should().Be("Gemini · Work");
+        panel.AuthHint.Should().Contain("agy");
+    }
+
+    [TestMethod]
     public void Build_StaleCost_ExposesScanFailureReason()
     {
         var snapshot = DashboardSnapshotBuilder.Build(Inputs(Provider() with

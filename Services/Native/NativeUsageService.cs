@@ -48,6 +48,21 @@ public sealed class NativeUsageService : INativeTypedUsageService, INativeRateLi
     private readonly HttpClient? _ownedHttp;
     private readonly IReadOnlyDictionary<string, INativeUsageClient> _clients;
     private readonly ILogger<NativeUsageService> _logger;
+    private readonly Func<ProviderAccount, INativeUsageClient>? _createAccount;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, INativeUsageClient> _accounts = new();
+
+    internal void ConfigureAccounts(IEnumerable<ProviderAccount> accounts)
+    {
+        if (_createAccount == null) return;
+        var enabled = accounts.Where(a => a.IsValid).ToDictionary(AccountKey.For);
+        foreach (var key in _accounts.Keys)
+            if (!enabled.ContainsKey(key)) _accounts.TryRemove(key, out _);
+        foreach (var (key, account) in enabled)
+            _accounts.GetOrAdd(key, _ => _createAccount(account));
+    }
+
+    private INativeUsageClient? Client(string key) =>
+        _clients.GetValueOrDefault(key) ?? _accounts.GetValueOrDefault(key);
 
     /// <summary>
     /// Production constructor: one pooled HttpClient and the three Windows-sign-in readers.
@@ -75,6 +90,12 @@ public sealed class NativeUsageService : INativeTypedUsageService, INativeRateLi
         var antigravity = new AntigravityNativeOptions { RenewExpiredSignIn = renewGeminiSignIn, ShutdownToken = shutdownToken };
         if (testOverrides is not null)
             (claude, codex, antigravity) = (testOverrides.Apply(claude), testOverrides.Apply(codex), testOverrides.Apply(antigravity));
+        _createAccount = account => new AntigravityNativeClient(_ownedHttp,
+            loggerFactory.CreateLogger<AntigravityNativeClient>(),
+            new FileAntigravityCredentialSource(FileAntigravityCredentialSource.PathFor(account.Home)), antigravity,
+            renewer: testOverrides == null ? new AgyModelsRunner(account.Home) : null,
+            accountKey: AccountKey.For(account),
+            usageReader: testOverrides == null ? new AgyUsageReader(account.Home) : null);
         _clients = Index([
             new ClaudeNativeClient(_ownedHttp, loggerFactory.CreateLogger<ClaudeNativeClient>(), claude,
                 cooldownStore: new ClaudeCooldownFile(loggerFactory.CreateLogger<ClaudeCooldownFile>(), testOverrides?.CooldownFilePath),
@@ -91,10 +112,12 @@ public sealed class NativeUsageService : INativeTypedUsageService, INativeRateLi
     }
 
     /// <summary>Test constructor: the given readers, keyed by their provider id.</summary>
-    public NativeUsageService(IEnumerable<INativeUsageClient> clients, ILogger<NativeUsageService> logger)
+    public NativeUsageService(IEnumerable<INativeUsageClient> clients, ILogger<NativeUsageService> logger,
+        Func<ProviderAccount, INativeUsageClient>? createAccount = null)
     {
         _logger = logger;
         _clients = Index(clients);
+        _createAccount = createAccount;
     }
 
     /// <summary>
@@ -106,22 +129,21 @@ public sealed class NativeUsageService : INativeTypedUsageService, INativeRateLi
 
     public DateTimeOffset? RateLimitedUntil(string provider)
     {
-        if (string.IsNullOrWhiteSpace(provider) || !ProviderConstants.IsValidProvider(provider.Trim())) return null;
-        return _clients.TryGetValue(ProviderConstants.ValidateAndNormalize(provider), out var client) &&
-            client is IRateLimitedUsageClient limited ? limited.RateLimitedUntil : null;
+        if (string.IsNullOrWhiteSpace(provider) || !AccountKey.IsValidProvider(provider.Trim())) return null;
+        return Client(AccountKey.ValidateAndNormalize(provider)) is IRateLimitedUsageClient limited ? limited.RateLimitedUntil : null;
     }
 
     internal NativeUsageFailureLog? GetFailureLog(string provider) =>
-        _clients.TryGetValue(provider, out var client) ? (client as INativeUsageFailureSource)?.FailureLog : null;
+        (Client(provider) as INativeUsageFailureSource)?.FailureLog;
 
     /// <summary>Options the app constructs the Claude reader with.</summary>
     public static ClaudeNativeOptions CreateClaudeOptions() => new() { CacheLifetime = ClaudeCacheLifetime };
 
     public async Task<UsageDataDto> FetchUsageDtoAsync(string provider, CancellationToken ct = default)
     {
-        var normalized = ProviderConstants.ValidateAndNormalize(provider);
+        var normalized = AccountKey.ValidateAndNormalize(provider);
         NativeUsageResult result;
-        if (!_clients.TryGetValue(normalized, out var client))
+        if (Client(normalized) is not { } client)
         {
             result = Failed(normalized, "Native usage reading is not available for this provider.");
         }
@@ -139,7 +161,7 @@ public sealed class NativeUsageService : INativeTypedUsageService, INativeRateLi
                 result = Failed(normalized, "Native usage read failed.");
             }
         }
-        return NativeUsageDtoMapper.ToDto(result with { Provider = normalized });
+        return NativeUsageDtoMapper.ToDto(result with { Provider = AccountKey.Provider(normalized) });
     }
 
     public async Task<string> FetchUsageJsonAsync(string provider, CancellationToken ct = default) =>

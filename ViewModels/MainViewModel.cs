@@ -109,6 +109,89 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private ObservableCollection<UsageData> _providers = [];
 
+    private readonly Dictionary<string, UsageData> _additional = new(StringComparer.OrdinalIgnoreCase);
+
+    public sealed record AccountReading(string Key, string? AccountId, string Label, UsageData Reading);
+
+    /// <summary>Provider order, main first. Key identifies the history series, Reading.Provider the provider.</summary>
+    public IReadOnlyList<AccountReading> AccountReadings => ReadAccounts().ToList();
+
+    public IReadOnlyList<AccountReading> CompactReadings => ReadAccounts().GroupBy(a => AccountKey.Provider(a.Key))
+        .Select(group =>
+        {
+            var selected = _settingsService.Settings.Providers.FirstOrDefault(p => p.Id == group.Key)?.CompactAccountId;
+            return group.FirstOrDefault(a => a.AccountId == selected) ?? group.First();
+        }).ToList();
+
+    private IEnumerable<AccountReading> ReadAccounts()
+    {
+        foreach (var main in Providers)
+        {
+            var config = _settingsService.Settings.Providers.FirstOrDefault(p => p.Id == main.Provider);
+            yield return new(main.Provider, null, config?.DisplayName ?? main.Provider, main);
+            if (config?.Id != "gemini") continue;
+            foreach (var account in FileAccounts())
+            {
+                var key = AccountKey.For(account);
+                var data = _additional.GetValueOrDefault(key) ?? new UsageData { Provider = key, IsLoading = IsLoading };
+                // Keyed by account so every surface (cards, dashboard panels, history, detail page) keeps the accounts
+                // apart; icons and names map the key back to its provider (ProviderIcons.BaseProvider)
+                yield return new(key, account.Id, account.Label, data with { Provider = key, AccountLabel = account.Label, Cost = null });
+            }
+        }
+    }
+
+    private void NotifyAccounts()
+    {
+        OnPropertyChanged(nameof(AccountReadings));
+        OnPropertyChanged(nameof(CompactReadings));
+    }
+
+    private IEnumerable<ProviderAccount> FileAccounts() => _settingsService.Settings.DeveloperModeEnabled
+        ? [] : _settingsService.Settings.Providers.Where(p => p.IsEnabled && p.Id == "gemini")
+            .SelectMany(p => p.AdditionalAccounts).Where(a => a.IsValid);
+
+    private void SyncAccounts()
+    {
+        var keys = FileAccounts().Select(AccountKey.For).ToHashSet();
+        foreach (var key in _additional.Keys.Except(keys).ToArray())
+        {
+            _additional.Remove(key);
+            _signInWatcher?.Cancel(key);
+        }
+        foreach (var key in keys)
+        {
+            if (_additional.ContainsKey(key) || _cacheService.GetLastKnown(key) is not { } cached) continue;
+            var data = CacheRetention.PruneExpired(cached, DateTime.UtcNow);
+            if (data != null) _additional[key] = data with { UsageIsStale = true, UsageAwaitsFirstRefresh = true };
+        }
+        _resetTracker.RetainProviders(_settingsService.Settings.Providers.Where(p => p.IsEnabled).Select(p => p.Id).Concat(keys));
+        NotifyAccounts();
+    }
+
+    private void UpdateAccount(UsageData data, DateTime now)
+    {
+        var account = FileAccounts().FirstOrDefault(a => AccountKey.For(a) == data.Provider);
+        if (account == null) return;
+        var previous = _additional.GetValueOrDefault(data.Provider) ?? new UsageData { Provider = data.Provider };
+        var reading = _resetTracker.Annotate(UsageChangeTracker.Annotate(data, previous, now), now);
+        _additional[data.Provider] = reading;
+        TrackResetStamps(reading);
+        if (reading.AuthRequired || reading.SignInExpired)
+        {
+            try
+            {
+                if (_signInWatcher?.IsPending(data.Provider) == false) _signInWatcher.Begin(account);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning("Account sign-in watch failed ({Type})", ex.GetType().Name);
+            }
+        }
+        else if (!reading.HasError) _signInWatcher?.Cancel(data.Provider);
+        NotifyAccounts();
+    }
+
     [ObservableProperty]
     private bool _isLoading;
 
@@ -166,6 +249,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         _adminKeys = adminKeys;
         if (_adminKeys != null) _adminKeys.KeyChanged += OnAdminKeyChanged;
 
+        Providers.CollectionChanged += (_, _) => NotifyAccounts();
         _settingsService.SettingsChanged += OnSettingsChanged;
         _sessionState.Locked += OnSessionLocked;
         _sessionState.Unlocked += OnSessionActivated;
@@ -186,7 +270,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
         if (_disposed || _exiting || stopVersion != _stopVersion) return;
         _stopped = false;
         ResetAdaptiveRefresh();
-        if (TryRestoreFreshCache())
+        SyncAccounts();
+        if (!FileAccounts().Any() && TryRestoreFreshCache())
         {
             RefreshApiCredits(false);
             return;
@@ -786,6 +871,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 .OrderBy(p => p.Order)
                 .ToList();
 
+            SyncAccounts();
             if (enabledProviders.Count == 0)
             {
                 _resetTracker.RetainProviders([]);
@@ -796,7 +882,6 @@ public partial class MainViewModel : ObservableObject, IDisposable
             }
 
             // Follow Settings on every refresh: add newly enabled providers, drop disabled ones, keep the order
-            _resetTracker.RetainProviders(enabledProviders.Select(p => p.Id));
             ProviderListSynchronizer.Sync(Providers, enabledProviders.Select(p => p.Id).ToList());
 
             var enabledIds = enabledProviders.Where(p => ProviderConstants.IsValidProvider(p.Id))
@@ -840,6 +925,12 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 }
                 catch (Exception ex) { _logger.LogDebug(ex, "Refresh activity could not be recorded"); }
                 if (!developerMode) _history.Record(data, DateTime.UtcNow, prune: false);
+                if (AccountKey.IsAdditional(data.Provider))
+                {
+                    UpdateAccount(data, resultAtUtc);
+                    if (!data.UsageAnsweredFromHold) _lastFetchUtc["gemini"] = resultAtUtc;
+                    continue;
+                }
                 // A reading without a sign-in problem ends any wait for a new sign-in
                 if (!data.AuthRequired && !data.HasError && ProviderConstants.IsValidProvider(data.Provider))
                     _signInWatcher?.Cancel(data.Provider);
@@ -1133,7 +1224,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 if (schedule.IsRetry ? !attempted || attempt!.RetryTriggered : attempted) return;
                 var enabled = _settingsService.Settings.Providers.Where(p => p.IsEnabled)
                     .Select(p => p.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
-                targets = Providers.Where(p => enabled.Contains(p.Provider)).SelectMany(EarlyResetDetector.Readings)
+                targets = Providers.Concat(_additional.Values).Where(p => enabled.Contains(AccountKey.Provider(p.Provider))).SelectMany(EarlyResetDetector.Readings)
                     .Where(r => r.ResetAt.HasValue && DashboardValues.Utc(r.ResetAt.Value) == reset).ToArray();
                 _resetRefreshAttempts[reset] = schedule.IsRetry
                     ? _resetRefreshAttempts[reset] with { RetryTriggered = true }
@@ -1156,8 +1247,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
             var dueNow = ProviderRefreshPlanner.SelectDue(plan, now, IsSessionLocked, DueTolerance).ToList();
             if (targets != null)
             {
-                foreach (var provider in targets.Select(t => t.Provider).Where(ProviderConstants.IsValidProvider)
-                    .Select(ProviderConstants.ValidateAndNormalize).Distinct(StringComparer.Ordinal))
+                foreach (var provider in targets.Select(t => t.Provider).Where(AccountKey.IsValidProvider)
+                    .Select(AccountKey.Provider).Distinct(StringComparer.Ordinal))
                 {
                     var index = dueNow.FindIndex(d => d.Provider == provider);
                     if (index >= 0) dueNow[index] = dueNow[index] with { Reason = RefreshReason.Reset };
@@ -1201,6 +1292,13 @@ public partial class MainViewModel : ObservableObject, IDisposable
             {
                 if (_disposed) return;
                 OnPropertyChanged(nameof(ShouldPlayResetAnimation));
+                // Logo set switched in Settings: the strip, overlay and flyout redraw their icons now, not at the next refresh
+                var classicLogos = _settingsService.Settings.ClassicProviderLogos;
+                if (Helpers.ProviderLogoPaths.Classic != classicLogos)
+                {
+                    Helpers.ProviderLogoPaths.Classic = classicLogos;
+                    NotifyAccounts();
+                }
                 HandleSettingsChangeAsync().SafeFireAndForget(
                     onError: ex => _logger.LogError(ex, "Failed to handle settings change"));
             });
@@ -1235,7 +1333,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             CancelApiCredits();
             RefreshApiCredits(false);
             _logger.LogDebug("Settings changed, recreating timer and refreshing data");
-            _resetTracker.RetainProviders(_settingsService.Settings.Providers.Where(p => p.IsEnabled).Select(p => p.Id));
+            SyncAccounts();
             ResetAdaptiveRefresh();
             _costRefreshCts?.Cancel();
             _backgroundCostRefreshCts?.Cancel();
@@ -1293,9 +1391,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
             if (lockedInterval > normalDelay) normalDelay = lockedInterval;
         }
         var resetTimes = new List<DateTime?>(Providers.Count * 4);
-        foreach (var provider in Providers)
+        foreach (var provider in Providers.Concat(_additional.Values))
         {
-            if (!IsProviderEnabled(provider.Provider)) continue;
+            if (!IsProviderEnabled(AccountKey.IsAdditional(provider.Provider) ? "gemini" : provider.Provider)) continue;
             if (provider.Session?.ResetAt is { } sessionReset) resetTimes.Add(sessionReset);
             if (provider.Weekly?.ResetAt is { } weeklyReset) resetTimes.Add(weeklyReset);
             if (provider.Tertiary?.ResetAt is { } tertiaryReset) resetTimes.Add(tertiaryReset);
@@ -1373,7 +1471,21 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>When the provider's 429 cooldown ends (UTC), or null when none lasts or it cannot be told.</summary>
     private DateTime? RateLimitedUntil(string provider)
     {
-        try { return _codexBarService.GetRateLimitedUntil(provider); }
+        try
+        {
+            // The schedule wakes the whole provider. Each reader enforces its own hold.
+            var until = _codexBarService.GetRateLimitedUntil(provider);
+            if (provider == "gemini" && until.HasValue)
+            {
+                foreach (var account in FileAccounts())
+                {
+                    var other = _codexBarService.GetRateLimitedUntil(AccountKey.For(account));
+                    if (!other.HasValue) return null;
+                    if (other < until) until = other;
+                }
+            }
+            return until;
+        }
         catch (Exception ex)
         {
             _logger.LogDebug("Rate limit state unavailable ({Type})", ex.GetType().Name);

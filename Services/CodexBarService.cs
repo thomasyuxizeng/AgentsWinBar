@@ -654,8 +654,8 @@ public class CodexBarService : ICodexBarService
 
     public DateTime? GetRateLimitedUntil(string provider)
     {
-        if (string.IsNullOrWhiteSpace(provider) || !ProviderConstants.IsValidProvider(provider.Trim())) return null;
-        var normalized = ProviderConstants.ValidateAndNormalize(provider);
+        if (string.IsNullOrWhiteSpace(provider) || !AccountKey.IsValidProvider(provider.Trim())) return null;
+        var normalized = AccountKey.ValidateAndNormalize(provider);
         return UsesNativeUsage(normalized) && _nativeUsage is Native.INativeRateLimitInfo info &&
             info.RateLimitedUntil(normalized) is { } until ? until.UtcDateTime : null;
     }
@@ -723,7 +723,7 @@ public class CodexBarService : ICodexBarService
     /// <summary>Usage deadline per provider, shared by both routes.</summary>
     private TimeSpan UsageTimeout(string provider)
     {
-        var source = ProviderConstants.GetSource(provider);
+        var source = ProviderConstants.GetSource(AccountKey.Provider(provider));
         var settings = _settingsService.Settings.Timeouts;
         var first = Volatile.Read(ref _isFirstFetch) == 1;
         var seconds = source == "cli"
@@ -737,7 +737,7 @@ public class CodexBarService : ICodexBarService
     /// (a service constructed without one, as in older tests) every provider uses the WSL route.
     /// </summary>
     private bool UsesNativeUsage(string provider) =>
-        _nativeUsage != null && _settingsService.Settings.UsesNativeUsage(provider);
+        _nativeUsage != null && (AccountKey.IsAdditional(provider) || _settingsService.Settings.UsesNativeUsage(provider));
 
     /// <summary>True when no enabled provider reads usage through WSL.</summary>
     private bool AllUsageNative() =>
@@ -771,7 +771,7 @@ public class CodexBarService : ICodexBarService
             {
                 if (_nativeUsage is INativeTypedUsageService typedUsage)
                 {
-                    typedDto = await typedUsage.FetchUsageDtoAsync(ProviderConstants.ValidateAndNormalize(provider), deadline.Token);
+                    typedDto = await typedUsage.FetchUsageDtoAsync(AccountKey.ValidateAndNormalize(provider), deadline.Token);
                 }
                 else
                 {
@@ -793,7 +793,7 @@ public class CodexBarService : ICodexBarService
             }
         }
         var answeredFromHold = error == null && holdBefore is { } before && CooldownEnd(provider) == before;
-        var status = await AwaitPrefetchedStatusAsync(provider, prefetchTasks, ct);
+        var status = await AwaitPrefetchedStatusAsync(AccountKey.Provider(provider), prefetchTasks, ct);
         ct.ThrowIfCancellationRequested();
         var data = typedDto != null
             ? InterpretNativeUsageDto(provider, typedDto, status, generation)
@@ -830,9 +830,9 @@ public class CodexBarService : ICodexBarService
             if (dto != null)
             {
                 var data = dto.ToUsageData(_timeProvider.GetUtcNow().UtcDateTime);
-                if (string.Equals(data.Provider, provider, StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(data.Provider, AccountKey.Provider(provider), StringComparison.OrdinalIgnoreCase))
                 {
-                    data = AttachProviderStatus(data, prefetchedStatus);
+                    data = AttachProviderStatus(data with { Provider = provider }, prefetchedStatus);
                     return ResolveUsage(data with { Provider = provider }, generation, prefetchedStatus != null);
                 }
             }
@@ -874,6 +874,15 @@ public class CodexBarService : ICodexBarService
         Action<UsageData>? onCompleted, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
+        // Expand only the quota batch. Cost scans and WSL commands always receive plain provider ids.
+        var settings = _settingsService.Settings;
+        if (!settings.DeveloperModeEnabled && _nativeUsage is NativeUsageService native)
+        {
+            var accounts = settings.Providers.FirstOrDefault(p => p.IsEnabled && p.Id == "gemini")?.AdditionalAccounts ?? [];
+            native.ConfigureAccounts(accounts);
+            if (providers.Contains("gemini"))
+                providers = providers.Concat(accounts.Where(a => a.IsValid).Select(AccountKey.For)).ToArray();
+        }
         var results = new UsageData?[providers.Count];
         void Complete(int index, UsageData data)
         {
@@ -1479,7 +1488,12 @@ public class CodexBarService : ICodexBarService
 
     private void ShowEarlyResetNotification(EarlyReset earlyReset, DateTime nowUtc)
     {
-        var title = EarlyResetCaption.ToastTitle(earlyReset.Provider, earlyReset.WindowTitle);
+        var accountLabel = AccountKey.IsAdditional(earlyReset.Provider)
+            ? _settingsService.Settings.Providers.SelectMany(p => p.AdditionalAccounts ?? [])
+                .FirstOrDefault(a => a != null && AccountKey.ValidId(a.Id) &&
+                    string.Equals(AccountKey.For(a), earlyReset.Provider, StringComparison.OrdinalIgnoreCase))?.Label
+            : null;
+        var title = EarlyResetCaption.ToastTitle(earlyReset.Provider, earlyReset.WindowTitle, accountLabel);
         var message = EarlyResetCaption.ToastBody(earlyReset.PreviousPercent, earlyReset.CurrentPercent, earlyReset.PreviousResetAtUtc, nowUtc);
         try { _toastNotifier?.Show(title, message); }
         catch (Exception ex) { _logger.LogWarning(ex, "Failed to show toast notification for early reset"); }

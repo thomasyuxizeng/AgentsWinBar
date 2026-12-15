@@ -51,7 +51,7 @@ public class CacheService : ICacheService
     public void Set(string provider, UsageData data)
     {
         if (DeveloperMode) return;
-        provider = ProviderConstants.ValidateAndNormalize(provider);
+        provider = AccountKey.ValidateAndNormalize(provider);
         if (!string.Equals(provider, data.Provider, StringComparison.OrdinalIgnoreCase) ||
             string.Equals(data.Status, "offline", StringComparison.OrdinalIgnoreCase) || data.HasError || data.CommandNotFound || data.IsLoading ||
             data.UsageFetchOutcome is FetchOutcome.Failed or FetchOutcome.Unavailable) return;
@@ -66,8 +66,8 @@ public class CacheService : ICacheService
         _logger.LogDebug("Cache cleared");
     }
 
-    public UsageData? GetLastKnown(string provider) => !DeveloperMode && ProviderConstants.IsValidProvider(provider) &&
-        _cache.TryGetValue(ProviderConstants.ValidateAndNormalize(provider), out var data) &&
+    public UsageData? GetLastKnown(string provider) => !DeveloperMode && AccountKey.IsValidProvider(provider) &&
+        _cache.TryGetValue(AccountKey.ValidateAndNormalize(provider), out var data) &&
         CacheRetention.IsRetained(data, DateTime.UtcNow) ? CacheRetention.PruneExpired(data, DateTime.UtcNow) : null;
 
     public IReadOnlyDictionary<string, UsageData> GetAll()
@@ -168,7 +168,7 @@ public class CacheService : ICacheService
                 if (item.Value.ValueKind != JsonValueKind.Object
                     || FindProperty(item.Value, "fetchedAt").ValueKind != JsonValueKind.String
                     || FindProperty(item.Value, "extraWindows").ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null or JsonValueKind.Array)
-                    || !ProviderConstants.IsValidProvider(item.Name)) continue;
+                    || !AccountKey.IsValidProvider(item.Name)) continue;
                 UsageData? data;
                 try
                 {
@@ -194,7 +194,7 @@ public class CacheService : ICacheService
                     || string.Equals(data.Status, "offline", StringComparison.OrdinalIgnoreCase)
                     || data.HasError || data.CommandNotFound || data.IsLoading
                     || ((data.UsageFetchOutcome is FetchOutcome.Failed or FetchOutcome.Unavailable) && data.ServiceStatus == null)) continue;
-                _cache[ProviderConstants.ValidateAndNormalize(item.Name)] = data;
+                _cache[AccountKey.ValidateAndNormalize(item.Name)] = data;
             }
 
             _logger.LogDebug("Cache loaded from {Path}", _cachePath);

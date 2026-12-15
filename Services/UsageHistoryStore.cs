@@ -103,9 +103,9 @@ public sealed class UsageHistoryStore
 
     public bool Add(UsageHistorySample sample, DateTime nowUtc)
     {
-        if (!ProviderConstants.IsValidProvider(sample.Provider) || string.IsNullOrWhiteSpace(sample.WindowKey) ||
+        if (!AccountKey.IsValidProvider(sample.Provider) || string.IsNullOrWhiteSpace(sample.WindowKey) ||
             !double.IsFinite(sample.UsedPercent) || sample.UsedPercent < 0) return false;
-        var provider = InternProvider(ProviderConstants.ValidateAndNormalize(sample.Provider));
+        var provider = InternProvider(AccountKey.ValidateAndNormalize(sample.Provider));
         var timestampUtc = Utc(sample.Timestamp);
         DateTime? resetsAtUtc = sample.ResetsAt.HasValue ? Utc(sample.ResetsAt.Value) : null;
         var utcNow = Utc(nowUtc);
@@ -118,8 +118,8 @@ public sealed class UsageHistoryStore
     public int Record(UsageData data, DateTime nowUtc, bool prune = true)
     {
         if (data.IsLoading || data.HasError || data.UsageIsStale || data.UsageIsCached) return 0;
-        if (!ProviderConstants.IsValidProvider(data.Provider)) return 0;
-        var provider = InternProvider(ProviderConstants.ValidateAndNormalize(data.Provider));
+        if (!AccountKey.IsValidProvider(data.Provider)) return 0;
+        var provider = InternProvider(AccountKey.ValidateAndNormalize(data.Provider));
         var utcNow = Utc(nowUtc);
 
         lock (_gate)
@@ -177,9 +177,9 @@ public sealed class UsageHistoryStore
             _revision++;
             foreach (var sample in samples.OfType<UsageHistorySample>().OrderBy(s => s.Timestamp))
             {
-                if (!ProviderConstants.IsValidProvider(sample.Provider) || string.IsNullOrWhiteSpace(sample.WindowKey) ||
+                if (!AccountKey.IsValidProvider(sample.Provider) || string.IsNullOrWhiteSpace(sample.WindowKey) ||
                     !double.IsFinite(sample.UsedPercent) || sample.UsedPercent < 0) continue;
-                var provider = InternProvider(ProviderConstants.ValidateAndNormalize(sample.Provider));
+                var provider = InternProvider(AccountKey.ValidateAndNormalize(sample.Provider));
                 var timestampUtc = Utc(sample.Timestamp);
                 DateTime? resetsAtUtc = sample.ResetsAt.HasValue ? Utc(sample.ResetsAt.Value) : null;
                 TryAddLocked(provider, sample.WindowKey, timestampUtc, sample.UsedPercent, resetsAtUtc, utcNow);

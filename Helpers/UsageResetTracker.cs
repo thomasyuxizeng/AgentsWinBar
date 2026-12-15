@@ -19,8 +19,8 @@ public sealed class UsageResetTracker
 
     public void RetainProviders(IEnumerable<string> providers)
     {
-        var enabled = providers.Where(ProviderConstants.IsValidProvider)
-            .Select(ProviderConstants.ValidateAndNormalize).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var enabled = providers.Where(AccountKey.IsValidProvider)
+            .Select(AccountKey.ValidateAndNormalize).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var provider in _lastObservation.Keys.Where(p => !enabled.Contains(p)).ToArray())
             _lastObservation.Remove(provider);
         foreach (var key in _baselines.Keys.Concat(_detected.Keys).Distinct().ToArray())
@@ -33,8 +33,8 @@ public sealed class UsageResetTracker
 
     public UsageData Annotate(UsageData data, DateTime nowUtc)
     {
-        if (!ProviderConstants.IsValidProvider(data.Provider)) return data;
-        var provider = ProviderConstants.ValidateAndNormalize(data.Provider);
+        if (!AccountKey.IsValidProvider(data.Provider)) return data;
+        var provider = AccountKey.ValidateAndNormalize(data.Provider);
         var readings = EarlyResetDetector.Readings(data).ToDictionary(r => r.WindowKey, StringComparer.OrdinalIgnoreCase);
         var observedAt = DashboardValues.Utc(data.DataUpdatedAt ?? data.CacheUpdatedAt ?? data.FetchedAt);
         var now = DashboardValues.Utc(nowUtc);
