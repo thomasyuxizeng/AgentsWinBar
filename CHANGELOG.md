@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- The Codex logo is now the outlined Codex mark (the cloud drawn as a line with the `>_` prompt inside) instead of the filled one. **Classic logos** in Settings still switches to the OpenAI blossom.
+
 ## [1.8.0] - 2026-12-16
 
 ### Added
