@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.8.1] - 2026-12-16
+
 ### Changed
 - The Codex logo is now the outlined Codex mark (the cloud drawn as a line with the `>_` prompt inside) instead of the filled one. **Classic logos** in Settings still switches to the OpenAI blossom.
 
@@ -415,7 +417,8 @@ Early-reset detection cannot tell an account switch from a reset; if saving earl
 - Window slide-in animation from system tray
 - Setup wizard for first-time configuration
 
-[Unreleased]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.8.0...HEAD
+[Unreleased]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.8.1...HEAD
+[1.8.1]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.8.0...v1.8.1
 [1.8.0]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.7.3...v1.8.0
 [1.7.3]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.7.2...v1.7.3
 [1.7.2]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.7.1...v1.7.2
