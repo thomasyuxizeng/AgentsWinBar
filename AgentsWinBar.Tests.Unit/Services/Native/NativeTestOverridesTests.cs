@@ -218,7 +218,8 @@ public sealed class NativeTestOverridesTests
         Directory.CreateDirectory(Path.Combine(root, ".codex"));
         var expires = DateTimeOffset.UtcNow.AddHours(5);
         var codexToken = Jwt($$"""{"exp":{{expires.ToUnixTimeSeconds()}}}""");
-        File.WriteAllText(Path.Combine(root, ".claude", ".credentials.json"),
+        const string fixture = "synthetic-claude.json";
+        File.WriteAllText(Path.Combine(root, ".claude", fixture),
             $$$"""{"claudeAiOauth": {"accessToken": "synthetic-claude-token", "expiresAt": {{{expires.ToUnixTimeMilliseconds()}}}}}""");
         File.WriteAllText(Path.Combine(root, ".codex", "auth.json"),
             $$$"""{"tokens": {"access_token": "{{{codexToken}}}", "account_id": "synthetic-account"}}""");
@@ -251,11 +252,18 @@ public sealed class NativeTestOverridesTests
             var origin = new Uri($"http://127.0.0.1:{port}/");
             using var service = new NativeUsageService(NullLoggerFactory.Instance, renewClaudeSignIn: null, new NativeTestOverrides
             {
-                ProfileRoot = root, AppDataDirectory = Path.Combine(root, "data"), AntigravityCredentialFile = antigravityFile,
+                ProfileRoot = root, ClaudeCredentialFileName = fixture,
+                AppDataDirectory = Path.Combine(root, "data"), AntigravityCredentialFile = antigravityFile,
                 ClaudeOrigin = origin, CodexOrigin = origin, AntigravityOrigin = origin
             });
 
+            // The extra folder has no sign-in. Never fall back to the main sign-in or its fresh reading.
+            service.ConfigureAccounts([new("claude", new("work", "Work", Path.Combine(root, "extra")))]);
             var claude = await service.FetchUsageJsonAsync("claude");
+            var extra = await service.FetchUsageDtoAsync("claude:work");
+            extra.AuthRequired.Should().BeTrue();
+            extra.Usage.Should().BeNull();
+            service.GetFailureLog("claude:work").Should().NotBeNull().And.NotBeSameAs(service.GetFailureLog("claude"));
             var codex = await service.FetchUsageJsonAsync("codex");
             var gemini = await service.FetchUsageJsonAsync("gemini");
 

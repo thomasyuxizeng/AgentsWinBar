@@ -446,6 +446,22 @@ public class MainViewModelActivityRefreshTests
     }
 
     [TestMethod]
+    public async Task TimerFires_MainClaudeHeld_StillSchedulesItsAvailableAccount()
+    {
+        _values.Providers[0].AdditionalAccounts = [new("work", "Work", @"C:\profiles\work")];
+        _usage.Setup(s => s.GetRateLimitedUntil("claude")).Returns(DateTime.UtcNow.AddMinutes(9));
+        _activity.Touch("claude");
+        await _viewModel.StartAsync();
+        FetchedAgo("claude", TimeSpan.FromMinutes(3));
+
+        await TimerFiresAsync();
+
+        _subsetReads.Should().ContainSingle().Which.Should().Equal("claude");
+        _usage.Verify(s => s.GetRateLimitedUntil("claude:work"), Times.AtLeastOnce);
+        _usage.Verify(s => s.GetRateLimitedUntil("gemini:work"), Times.Never);
+    }
+
+    [TestMethod]
     public async Task TimerFires_CooldownEndsWithinTheTimerTolerance_WaitsForItsRealEnd()
     {
         // Asked at any time, the cooldown ends half a second later: inside the 1 s timer tolerance, never over

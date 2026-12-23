@@ -50,6 +50,14 @@ public sealed record ClaudeNativeOptions
     /// <summary>The usage endpoint (a Debug build's test hooks point it at the fake provider server).</summary>
     public Uri UsageUri { get; init; } = ClaudeNativeClient.UsageUri;
 
+    internal string? AccountKey { get; init; }
+
+    /// <summary>The CLI using this config folder owns renewal, even when the main account enables doctor.</summary>
+    internal ClaudeNativeOptions ForAccount(FileAccount file) => this with
+    {
+        AccountKey = file.Key, CredentialsPath = file.CredentialPath, RenewExpiredSignIn = null
+    };
+
     public string ResolveCredentialsPath()
     {
         if (!string.IsNullOrWhiteSpace(CredentialsPath)) return CredentialsPath;
@@ -102,7 +110,7 @@ public sealed class ClaudeNativeClient : INativeUsageClient, IRateLimitedUsageCl
         _renewer = renewer;
         _renewal = new(_clock, _options.RenewalInterval, credential => credential.ExpiresAt, _logger, "Claude");
         ProviderId = ProviderConstants.ValidateAndNormalize("claude");
-        _failureLog = new(ProviderId, _clock);
+        _failureLog = new(_options.AccountKey ?? ProviderId, _clock);
         // A cooldown saved before a restart still applies.
         if (_cooldownStore?.Load() is { } saved)
         {
@@ -265,7 +273,7 @@ public sealed class ClaudeNativeClient : INativeUsageClient, IRateLimitedUsageCl
                     blockedUntil = _blockedUntil;
                 }
                 _logger.LogWarning("{Provider} usage endpoint answered 429; cooling down {CooldownSeconds:0} s until {Until:o}",
-                    ProviderId, Math.Max(0, (blockedUntil - callNow).TotalSeconds), blockedUntil);
+                    _options.AccountKey ?? ProviderId, Math.Max(0, (blockedUntil - callNow).TotalSeconds), blockedUntil);
                 if (_cooldownStore != null) await _cooldownStore.SaveAsync(blockedUntil, CancellationToken.None).ConfigureAwait(false);
                 return FromCacheOr(lastGood, Fail(NativeUsageStatus.RateLimited, status,
                     "Claude usage is rate limited right now; retrying shortly.") with { RetryAfter = blockedUntil, NetworkCalls = 1 });

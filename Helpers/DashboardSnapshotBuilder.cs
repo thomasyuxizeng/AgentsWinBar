@@ -169,7 +169,7 @@ public static class DashboardSnapshotBuilder
                 IncidentUpdateAtUtc = incidentUpdateAtUtc,
                 IsLoading = data.IsLoading,
                 AuthRequired = data.AuthRequired,
-                AuthHint = data.AuthRequired && AccountKey.IsValidProvider(data.Provider) ? AuthFailureDetector.GetSignInHint(data.Provider) : null,
+                AuthHint = data.AuthRequired && AccountKey.IsValidProvider(id) ? AuthFailureDetector.GetSignInHint(id) : null,
                 IsStale = data.UsageIsStale || data.StatusIsStale || cost?.IsStale == true || now - Utc(data.FetchedAt) > TimeSpan.FromMinutes(5) || oldReading != null,
                 UsageIsStale = data.UsageIsStale, StatusIsStale = data.StatusIsStale,
                 LastSuccessfulFetchUtc = lastSuccess, LastSuccessfulUsageFetchUtc = usageAt,

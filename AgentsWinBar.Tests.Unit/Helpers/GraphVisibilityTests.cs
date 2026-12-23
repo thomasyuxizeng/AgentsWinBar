@@ -21,6 +21,21 @@ public class GraphVisibilityTests
         GraphVisibility.TrySet([gemini], "gemini:other", false).Should().BeFalse();
     }
 
+    [TestMethod]
+    public void TrySet_SameIdOnClaudeAndGemini_OnlyChangesSelectedAccount()
+    {
+        var work = new ProviderAccount("work", "Work", @"C:\work");
+        var providers = new[] { new ProviderConfig { Id = "gemini", AdditionalAccounts = [work] },
+            new ProviderConfig { Id = "claude", AdditionalAccounts = [work] } };
+
+        GraphVisibility.TrySet(providers, "claude:work", false).Should().BeTrue();
+        GraphVisibility.HiddenIds(providers).Should().Equal("claude:work");
+        providers[0].AdditionalAccounts.Single().ShowGraphs.Should().BeTrue();
+        providers[1].ShowGraphs.Should().BeTrue();
+        GraphVisibility.TrySet(providers, "claude:work", true).Should().BeTrue();
+        GraphVisibility.HiddenIds(providers).Should().BeEmpty();
+    }
+
     private static List<ProviderConfig> Providers() =>
         [new() { Id = "claude" }, new() { Id = "codex", ShowGraphs = false }, new() { Id = "gemini" }];
 

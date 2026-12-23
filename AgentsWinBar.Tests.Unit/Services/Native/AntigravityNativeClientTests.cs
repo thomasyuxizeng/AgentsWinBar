@@ -85,7 +85,7 @@ public class AntigravityNativeClientTests
         var extra = Create(Blob(Now.AddHours(1)), _ => new HttpResponseMessage(HttpStatusCode.TooManyRequests)).Client;
         using var service = new NativeUsageService([main],
             Microsoft.Extensions.Logging.Abstractions.NullLogger<NativeUsageService>.Instance, _ => extra);
-        service.ConfigureAccounts([new("work", "Work", Path.GetFullPath("work"))]);
+        service.ConfigureAccounts([new("gemini", new("work", "Work", Path.GetFullPath("work")))]);
         (await main.FetchAsync()).HasUsage.Should().BeTrue();
         var limited = await extra.FetchAsync();
         limited.HasUsage.Should().BeFalse();

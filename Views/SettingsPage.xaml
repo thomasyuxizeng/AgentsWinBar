@@ -195,77 +195,8 @@
                     </StackPanel>
                 </Grid>
 
-                <!-- Additional Antigravity accounts: each one reads its own agy sign-in folder -->
-                <Grid x:Name="AccountsCard" Padding="16" Margin="0,8,0,0" CornerRadius="8"
-                      Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                      BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
-                    <StackPanel Spacing="10">
-                        <StackPanel>
-                            <TextBlock Text="Gemini accounts"/>
-                            <TextBlock Text="Add more Antigravity sign-ins, each kept in its own agy home folder. The flyout and dashboard show every account; the taskbar strip and overlay show the one you pick."
-                                       TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}"
-                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                        </StackPanel>
-
-                        <ItemsControl x:Name="AccountsItemsControl">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Grid Margin="0,2" Padding="12,8" Background="{ThemeResource SubtleFillColorSecondaryBrush}" CornerRadius="6">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
-                                        <StackPanel VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding Label}" FontWeight="SemiBold"/>
-                                            <TextBlock Text="{Binding Home}" Style="{StaticResource CaptionTextBlockStyle}"
-                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
-                                                       ToolTipService.ToolTip="{Binding Home}"/>
-                                        </StackPanel>
-                                        <Button Grid.Column="1" VerticalAlignment="Center" Padding="8,6" Background="Transparent" BorderBrush="Transparent"
-                                                Tag="{Binding}" ToolTipService.ToolTip="Remove account"
-                                                AutomationProperties.Name="Remove account" Click="OnRemoveAccountClicked">
-                                            <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE74D;" FontSize="12"/>
-                                        </Button>
-                                    </Grid>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-
-                        <!-- Add an account: a label and the folder agy was signed in with (USERPROFILE for that account).
-                             Stacked: the Settings window is narrow -->
-                        <StackPanel Spacing="8">
-                            <TextBox x:Name="AccountLabelBox" Header="Label" PlaceholderText="For example Work" MaxLength="40"
-                                     AutomationProperties.Name="Account label"/>
-                            <Grid ColumnSpacing="8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <TextBox x:Name="AccountHomeBox" Header="agy home folder" PlaceholderText="Folder agy signed in with"
-                                         AutomationProperties.Name="Account home folder"/>
-                                <Button Grid.Column="1" Content="Browse…" VerticalAlignment="Bottom" Click="OnBrowseAccountHomeClicked"/>
-                            </Grid>
-                            <Button Content="Add account" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Right"
-                                    Click="OnAddAccountClicked"/>
-                            <TextBlock x:Name="AccountErrorText" Visibility="Collapsed" TextWrapping="Wrap"
-                                       Style="{StaticResource CaptionTextBlockStyle}"
-                                       Foreground="{ThemeResource SystemFillColorCriticalBrush}"/>
-                        </StackPanel>
-
-                        <!-- Which account the compact widgets show -->
-                        <StackPanel Spacing="6" Margin="0,4,0,0">
-                            <StackPanel>
-                                <TextBlock Text="Taskbar strip and overlay show"/>
-                                <TextBlock Text="The compact widgets have room for one Gemini account" TextWrapping="Wrap"
-                                           Style="{StaticResource CaptionTextBlockStyle}"
-                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                            </StackPanel>
-                            <ComboBox x:Name="CompactAccountComboBox" HorizontalAlignment="Stretch"
-                                      AutomationProperties.Name="Account the taskbar strip and overlay show"
-                                      SelectionChanged="OnCompactAccountChanged"/>
-                        </StackPanel>
-                    </StackPanel>
-                </Grid>
+                <local:AccountsCard x:Name="ClaudeAccounts"/>
+                <local:AccountsCard x:Name="GeminiAccounts"/>
 
                 <!-- Behavior Section -->
                 <Grid Padding="16,12" Margin="0,8,0,0" CornerRadius="8"
@@ -452,7 +383,7 @@
                                         </Viewbox>
 
                                         <StackPanel Grid.Column="1">
-                                            <TextBlock Text="{x:Bind DisplayName}" Style="{StaticResource BodyTextBlockStyle}"/>
+                                            <TextBlock Text="{x:Bind DisplayName}" TextWrapping="Wrap" Style="{StaticResource BodyTextBlockStyle}"/>
                                             <TextBlock
                                                 Text="{x:Bind StateText}"
                                                 Style="{StaticResource CaptionTextBlockStyle}"

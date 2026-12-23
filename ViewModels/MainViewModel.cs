@@ -129,10 +129,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
         {
             var config = _settingsService.Settings.Providers.FirstOrDefault(p => p.Id == main.Provider);
             yield return new(main.Provider, null, config?.DisplayName ?? main.Provider, main);
-            if (config?.Id != "gemini") continue;
-            foreach (var account in FileAccounts())
+            foreach (var file in FileAccounts(main.Provider))
             {
-                var key = AccountKey.For(account);
+                var account = file.Account;
+                var key = file.Key;
                 var data = _additional.GetValueOrDefault(key) ?? new UsageData { Provider = key, IsLoading = IsLoading };
                 // Keyed by account so every surface (cards, dashboard panels, history, detail page) keeps the accounts
                 // apart; icons and names map the key back to its provider (ProviderIcons.BaseProvider)
@@ -147,13 +147,12 @@ public partial class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(CompactReadings));
     }
 
-    private IEnumerable<ProviderAccount> FileAccounts() => _settingsService.Settings.DeveloperModeEnabled
-        ? [] : _settingsService.Settings.Providers.Where(p => p.IsEnabled && p.Id == "gemini")
-            .SelectMany(p => p.AdditionalAccounts).Where(a => a.IsValid);
+    private IEnumerable<FileAccount> FileAccounts(string? provider = null) =>
+        FileAccount.Enabled(_settingsService.Settings, provider);
 
     private void SyncAccounts()
     {
-        var keys = FileAccounts().Select(AccountKey.For).ToHashSet();
+        var keys = FileAccounts().Select(a => a.Key).ToHashSet();
         foreach (var key in _additional.Keys.Except(keys).ToArray())
         {
             _additional.Remove(key);
@@ -171,8 +170,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     private void UpdateAccount(UsageData data, DateTime now)
     {
-        var account = FileAccounts().FirstOrDefault(a => AccountKey.For(a) == data.Provider);
+        var account = FileAccounts().FirstOrDefault(a => a.Key == data.Provider);
         if (account == null) return;
+        // Expiry is not a sign-out. Explain how Claude Code renews this account, even with a cached reading.
+        if (account.Provider == "claude" && data.SignInExpired)
+            data = data with { UsageIsStale = true, Error = SignInStatus.Text(data.Provider, SignInState.Expired) };
         var previous = _additional.GetValueOrDefault(data.Provider) ?? new UsageData { Provider = data.Provider };
         var reading = _resetTracker.Annotate(UsageChangeTracker.Annotate(data, previous, now), now);
         _additional[data.Provider] = reading;
@@ -438,6 +440,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
         try
         {
             if (_disposed || _stopped || _exiting) return;
+            // A file event may already be queued when Settings removes the account.
+            if (AccountKey.IsAdditional(request.Provider) && !FileAccounts().Any(a => a.Key == request.Provider)) return;
             if (!request.CredentialChanged && !IsSignedOut(request.Provider))
             {
                 _signInWatcher?.Cancel(request.Provider);
@@ -928,7 +932,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 if (AccountKey.IsAdditional(data.Provider))
                 {
                     UpdateAccount(data, resultAtUtc);
-                    if (!data.UsageAnsweredFromHold) _lastFetchUtc["gemini"] = resultAtUtc;
+                    if (!data.UsageAnsweredFromHold) _lastFetchUtc[AccountKey.Provider(data.Provider)] = resultAtUtc;
                     continue;
                 }
                 // A reading without a sign-in problem ends any wait for a new sign-in
@@ -1393,7 +1397,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         var resetTimes = new List<DateTime?>(Providers.Count * 4);
         foreach (var provider in Providers.Concat(_additional.Values))
         {
-            if (!IsProviderEnabled(AccountKey.IsAdditional(provider.Provider) ? "gemini" : provider.Provider)) continue;
+            if (!IsProviderEnabled(AccountKey.Provider(provider.Provider))) continue;
             if (provider.Session?.ResetAt is { } sessionReset) resetTimes.Add(sessionReset);
             if (provider.Weekly?.ResetAt is { } weeklyReset) resetTimes.Add(weeklyReset);
             if (provider.Tertiary?.ResetAt is { } tertiaryReset) resetTimes.Add(tertiaryReset);
@@ -1475,11 +1479,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
         {
             // The schedule wakes the whole provider. Each reader enforces its own hold.
             var until = _codexBarService.GetRateLimitedUntil(provider);
-            if (provider == "gemini" && until.HasValue)
+            if (until.HasValue)
             {
-                foreach (var account in FileAccounts())
+                foreach (var account in FileAccounts(provider))
                 {
-                    var other = _codexBarService.GetRateLimitedUntil(AccountKey.For(account));
+                    var other = _codexBarService.GetRateLimitedUntil(account.Key);
                     if (!other.HasValue) return null;
                     if (other < until) until = other;
                 }

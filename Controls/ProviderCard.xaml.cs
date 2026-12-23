@@ -239,6 +239,12 @@ public sealed partial class ProviderCard : UserControl
             // No data and error: show error panel
             SessionSection.Visibility = Visibility.Collapsed;
             WeeklySection.Visibility = Visibility.Collapsed;
+            ErrorText.Text = Data switch
+            {
+                { AuthRequired: true } when AccountKey.IsAdditional(Data.Provider) => "Sign-in needed",
+                { SignInExpired: true } when AccountKey.IsAdditional(Data.Provider) => "Sign-in expired",
+                _ => "Failed to load"
+            };
             ErrorPanel.Visibility = Visibility.Visible;
         }
         else

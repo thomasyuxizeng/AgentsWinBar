@@ -48,13 +48,13 @@ public sealed class NativeUsageService : INativeTypedUsageService, INativeRateLi
     private readonly HttpClient? _ownedHttp;
     private readonly IReadOnlyDictionary<string, INativeUsageClient> _clients;
     private readonly ILogger<NativeUsageService> _logger;
-    private readonly Func<ProviderAccount, INativeUsageClient>? _createAccount;
+    private readonly Func<FileAccount, INativeUsageClient>? _createAccount;
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, INativeUsageClient> _accounts = new();
 
-    internal void ConfigureAccounts(IEnumerable<ProviderAccount> accounts)
+    internal void ConfigureAccounts(IEnumerable<FileAccount> accounts)
     {
         if (_createAccount == null) return;
-        var enabled = accounts.Where(a => a.IsValid).ToDictionary(AccountKey.For);
+        var enabled = accounts.Where(a => a.Account.IsValid).ToDictionary(a => a.Key);
         foreach (var key in _accounts.Keys)
             if (!enabled.ContainsKey(key)) _accounts.TryRemove(key, out _);
         foreach (var (key, account) in enabled)
@@ -90,12 +90,17 @@ public sealed class NativeUsageService : INativeTypedUsageService, INativeRateLi
         var antigravity = new AntigravityNativeOptions { RenewExpiredSignIn = renewGeminiSignIn, ShutdownToken = shutdownToken };
         if (testOverrides is not null)
             (claude, codex, antigravity) = (testOverrides.Apply(claude), testOverrides.Apply(codex), testOverrides.Apply(antigravity));
-        _createAccount = account => new AntigravityNativeClient(_ownedHttp,
-            loggerFactory.CreateLogger<AntigravityNativeClient>(),
-            new FileAntigravityCredentialSource(FileAntigravityCredentialSource.PathFor(account.Home)), antigravity,
-            renewer: testOverrides == null ? new AgyModelsRunner(account.Home) : null,
-            accountKey: AccountKey.For(account),
-            usageReader: testOverrides == null ? new AgyUsageReader(account.Home) : null);
+        _createAccount = file => file.Provider switch
+        {
+            // No doctor or shared cooldown file. Only Claude Code using this folder may renew its sign-in.
+            "claude" => new ClaudeNativeClient(_ownedHttp, loggerFactory.CreateLogger<ClaudeNativeClient>(), claude.ForAccount(file)),
+            "gemini" => new AntigravityNativeClient(_ownedHttp, loggerFactory.CreateLogger<AntigravityNativeClient>(),
+                new FileAntigravityCredentialSource(file.CredentialPath), antigravity,
+                renewer: testOverrides == null ? new AgyModelsRunner(file.Account.Home) : null,
+                accountKey: file.Key,
+                usageReader: testOverrides == null ? new AgyUsageReader(file.Account.Home) : null),
+            _ => throw new NotSupportedException()
+        };
         _clients = Index([
             new ClaudeNativeClient(_ownedHttp, loggerFactory.CreateLogger<ClaudeNativeClient>(), claude,
                 cooldownStore: new ClaudeCooldownFile(loggerFactory.CreateLogger<ClaudeCooldownFile>(), testOverrides?.CooldownFilePath),
@@ -113,7 +118,7 @@ public sealed class NativeUsageService : INativeTypedUsageService, INativeRateLi
 
     /// <summary>Test constructor: the given readers, keyed by their provider id.</summary>
     public NativeUsageService(IEnumerable<INativeUsageClient> clients, ILogger<NativeUsageService> logger,
-        Func<ProviderAccount, INativeUsageClient>? createAccount = null)
+        Func<FileAccount, INativeUsageClient>? createAccount = null)
     {
         _logger = logger;
         _clients = Index(clients);

@@ -22,6 +22,18 @@ public class DashboardSnapshotBuilderTests
     }
 
     [TestMethod]
+    public void Build_AdditionalClaudeAccount_UsesItsOwnPanelAndConfigFolderHint()
+    {
+        var snapshot = DashboardSnapshotBuilder.Build(Inputs(Provider("claude"),
+            Provider("claude:work") with { AccountLabel = "Work", AuthRequired = true }));
+        snapshot.Providers.Select(p => p.DisplayName).Should().Equal("Claude", "Claude · Work");
+        var panel = snapshot.Providers.Last();
+        panel.Id.Should().Be("claude:work");
+        panel.AuthHint.Should().Contain("Claude Code").And.Contain("CLAUDE_CONFIG_DIR");
+        panel.ApiCredits.Should().BeNull();
+    }
+
+    [TestMethod]
     public void Build_StaleCost_ExposesScanFailureReason()
     {
         var snapshot = DashboardSnapshotBuilder.Build(Inputs(Provider() with

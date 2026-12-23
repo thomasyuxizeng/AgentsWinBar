@@ -14,9 +14,9 @@ public class AccountUsageTests
 {
     private static readonly ProviderAccount Work = new("work", "Work", @"C:\profiles\work");
 
-    private sealed class Reader(int percent) : INativeUsageClient, IRateLimitedUsageClient
+    private sealed class Reader(string provider, int percent) : INativeUsageClient, IRateLimitedUsageClient
     {
-        public string ProviderId => "gemini";
+        public string ProviderId => provider;
         public DateTimeOffset? RateLimitedUntil { get; set; }
         public Task<NativeUsageResult> FetchAsync(CancellationToken ct = default)
         {
@@ -32,35 +32,67 @@ public class AccountUsageTests
     }
 
     [TestMethod]
-    public async Task GetAllUsageAsync_AdditionalAccount_SeparatesWindowsCacheAndCooldown()
+    [DataRow("gemini")]
+    [DataRow("claude")]
+    public async Task GetAllUsageAsync_AdditionalAccount_SeparatesWindowsCacheAndCooldown(string provider)
     {
         var settings = new MockSettingsService();
-        settings.SetProviders([new() { Id = "gemini", AdditionalAccounts = [Work] }]);
-        settings.Settings.UsageSources["gemini"] = UsageSource.Native;
+        settings.SetProviders([new() { Id = provider, AdditionalAccounts = [Work] }]);
+        settings.Settings.UsageSources[provider] = UsageSource.Native;
         var cache = new MockCacheService();
-        var extra = new Reader(70);
-        using var native = new NativeUsageService([new Reader(10)], NullLogger<NativeUsageService>.Instance, _ => extra);
+        var extra = new Reader(provider, 70);
+        using var native = new NativeUsageService([new Reader(provider, 10)], NullLogger<NativeUsageService>.Instance, _ => extra);
         var service = new CodexBarService(new MockWslService(), cache, settings, new MockSampleDataLoader(),
             NullLogger<CodexBarService>.Instance, nativeUsage: native);
         var rows = await service.GetAllUsageAsync();
-        rows.Select(r => r.Provider).Should().Equal("gemini", "gemini:work");
+        rows.Select(r => r.Provider).Should().Equal(provider, $"{provider}:work");
         rows.Select(r => r.Session!.Percent).Should().Equal(10, 70);
         rows.Select(r => r.Weekly!.Percent).Should().Equal(11, 71);
         rows[1].ExtraWindows.Select(w => w.Window.Percent).Should().Equal(70, 71);
-        cache.Get("gemini")!.Session!.Percent.Should().Be(10);
-        cache.Get("gemini:work")!.Session!.Percent.Should().Be(70);
+        cache.Get(provider)!.Session!.Percent.Should().Be(10);
+        cache.Get($"{provider}:work")!.Session!.Percent.Should().Be(70);
         extra.RateLimitedUntil = DateTimeOffset.UtcNow.AddMinutes(5);
-        service.GetRateLimitedUntil("gemini").Should().BeNull();
-        service.GetRateLimitedUntil("gemini:work").Should().Be(extra.RateLimitedUntil.Value.UtcDateTime);
+        service.GetRateLimitedUntil(provider).Should().BeNull();
+        service.GetRateLimitedUntil($"{provider}:work").Should().Be(extra.RateLimitedUntil.Value.UtcDateTime);
         settings.Settings.Providers.Single().AdditionalAccounts.Clear();
         (await service.GetAllUsageAsync()).Should().ContainSingle();
-        native.RateLimitedUntil("gemini:work").Should().BeNull();
+        native.RateLimitedUntil($"{provider}:work").Should().BeNull();
     }
 
     [TestMethod]
-    public void Normalize_OldSettingsAndInvalidAccounts_KeepProviderValidationSeparate()
+    public async Task GetUsageStreamAsync_SameAccountIdUnderBothProviders_RefreshesOnlyRequestedAccounts()
     {
-        var settings = JsonSerializer.Deserialize("""{"providers":[{"id":"gemini"}]}""",
+        var settings = new MockSettingsService();
+        settings.SetProviders([new() { Id = "gemini", AdditionalAccounts = [Work] },
+            new() { Id = "claude", AdditionalAccounts = [Work, Work with { Id = "pro", Home = Path.GetFullPath("pro") }] }]);
+        var cache = new MockCacheService();
+        using var native = new NativeUsageService([new Reader("gemini", 10), new Reader("claude", 20)],
+            NullLogger<NativeUsageService>.Instance, file => new Reader(file.Provider, file.Key switch
+            {
+                "claude:work" => 40, "claude:pro" => 55, "gemini:work" => 70, _ => throw new AssertFailedException()
+            }));
+        var service = new CodexBarService(new MockWslService(), cache, settings, new MockSampleDataLoader(),
+            NullLogger<CodexBarService>.Instance, nativeUsage: native);
+        var rows = new List<UsageData>();
+        await foreach (var row in service.GetUsageStreamAsync(["claude"])) rows.Add(row);
+        rows.Select(r => r.Provider).Should().BeEquivalentTo("claude", "claude:work", "claude:pro");
+        cache.Get("gemini:work").Should().BeNull();
+        cache.Get("claude:work")!.Session!.Percent.Should().Be(40);
+        cache.Get("claude:pro")!.Session!.Percent.Should().Be(55);
+        (await service.GetAllUsageAsync()).Should().HaveCount(5);
+        cache.Get("gemini:work")!.Session!.Percent.Should().Be(70);
+
+        settings.Settings.Providers.Single(p => p.Id == "claude").AdditionalAccounts.Clear();
+        (await service.GetAllUsageAsync()).Select(r => r.Provider).Should().BeEquivalentTo("gemini", "claude", "gemini:work");
+        (await native.FetchUsageDtoAsync("claude:work")).Usage.Should().BeNull();
+    }
+
+    [TestMethod]
+    [DataRow("claude")]
+    [DataRow("gemini")]
+    public void Normalize_OldSettingsAndInvalidAccounts_KeepProviderValidationSeparate(string provider)
+    {
+        var settings = JsonSerializer.Deserialize($$"""{"providers":[{"id":"{{provider}}"}]}""",
             AppJsonSerializerContext.Default.AppSettings)!;
         settings.Normalize();
         var config = settings.Providers.Single();
@@ -71,8 +103,12 @@ public class AccountUsageTests
         settings.Normalize();
         settings.Providers.Single().AdditionalAccounts.Should().Equal(Work);
         settings.Providers.Single().CompactAccountId.Should().BeNull();
-        ProviderConstants.IsValidProvider("gemini:work").Should().BeFalse();
+        ProviderConstants.IsValidProvider($"{provider}:work").Should().BeFalse();
         AccountKey.IsValidProvider("codex:work").Should().BeFalse();
+        AccountKey.ValidateAndNormalize($"{provider.ToUpperInvariant()}:Work").Should().Be($"{provider}:work");
+        AccountKey.IsValidProvider($"{provider}:work:extra").Should().BeFalse();
+        AccountKey.IsValidProvider($"{provider}:").Should().BeFalse();
+        AccountKey.IsValidProvider($"{provider}:../escape").Should().BeFalse();
         var json = JsonSerializer.Serialize(settings, AppJsonSerializerContext.Default.AppSettings);
         JsonSerializer.Deserialize(json, AppJsonSerializerContext.Default.AppSettings)!
             .Providers.Single().AdditionalAccounts.Should().Equal(Work);
@@ -93,11 +129,12 @@ public class AccountUsageTests
             var persistence = Persistence();
             await persistence.LoadAsync();
             var cache = Cache();
+            static int Percent(string key) => key switch { "gemini" => 11, "gemini:work" => 33, "claude" => 52, _ => 76 };
             var now = DateTime.UtcNow;
-            foreach (var key in new[] { "gemini", "gemini:work" })
+            foreach (var key in new[] { "gemini", "gemini:work", "claude", "claude:work" })
             {
                 var data = new UsageData { Provider = key, FetchedAt = now, UsageFetchOutcome = FetchOutcome.Success,
-                    Session = new() { ReportedPercent = key == "gemini" ? 11 : 33, WindowMinutes = 300, ResetAt = now.AddHours(1) } };
+                    Session = new() { ReportedPercent = Percent(key), WindowMinutes = 300, ResetAt = now.AddHours(1) } };
                 cache.Set(key, data);
                 store.Record(data, now).Should().Be(1);
             }
@@ -107,9 +144,9 @@ public class AccountUsageTests
             await Persistence().LoadAsync();
             cache = Cache();
             await cache.LoadAsync();
-            foreach (var key in new[] { "gemini", "gemini:work" })
+            foreach (var key in new[] { "gemini", "gemini:work", "claude", "claude:work" })
             {
-                var expected = key == "gemini" ? 11 : 33;
+                var expected = Percent(key);
                 store.Get(key, "session").Single().UsedPercent.Should().Be(expected);
                 cache.GetLastKnown(key)!.Session!.Percent.Should().Be(expected);
             }

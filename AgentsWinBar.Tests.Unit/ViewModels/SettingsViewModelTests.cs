@@ -74,32 +74,40 @@ public class SettingsViewModelTests
     }
 
     [TestMethod]
-    public async Task SaveAsync_AdditionalAccount_PersistsSelectionAndRemovesIt()
+    [DataRow("gemini")]
+    [DataRow("claude")]
+    public async Task SaveAsync_AdditionalAccount_PersistsSelectionAndRemovesIt(string id)
     {
         var vm = Create();
-        var provider = vm.Providers.Single(p => p.Id == "gemini");
+        var provider = vm.Providers.Single(p => p.Id == id);
         provider.CompactAccountId.Should().BeNull();
         var account = provider.AddAccount("Work", @"C:\profiles\work");
         provider.CompactAccountId = account.Id;
-        _settings.Providers.Single(p => p.Id == "gemini").AdditionalAccounts.Should().BeEmpty();
+        provider.SetAccountGraphs(account, false);
+        account = account with { ShowGraphs = false };
+        _settings.Providers.Single(p => p.Id == id).AdditionalAccounts.Should().BeEmpty();
         await vm.SaveCommand.ExecuteAsync(null);
         vm.Load();
-        provider = vm.Providers.Single(p => p.Id == "gemini");
+        provider = vm.Providers.Single(p => p.Id == id);
         provider.AdditionalAccounts.Should().Equal(account);
         provider.CompactAccountId.Should().Be(account.Id);
         provider.RemoveAccount(account);
         await vm.SaveCommand.ExecuteAsync(null);
-        _settings.Providers.Single(p => p.Id == "gemini").CompactAccountId.Should().BeNull();
-        _settings.Providers.Single(p => p.Id == "gemini").AdditionalAccounts.Should().BeEmpty();
+        _settings.Providers.Single(p => p.Id == id).CompactAccountId.Should().BeNull();
+        _settings.Providers.Single(p => p.Id == id).AdditionalAccounts.Should().BeEmpty();
     }
 
     [TestMethod]
-    public void AddAccount_InvalidInput_RejectsIt()
+    [DataRow("gemini")]
+    [DataRow("claude")]
+    public void AddAccount_InvalidInput_RejectsIt(string id)
     {
         var vm = Create();
-        var provider = vm.Providers.Single(p => p.Id == "gemini");
+        var provider = vm.Providers.Single(p => p.Id == id);
         Assert.Throws<ArgumentException>(() => provider.AddAccount("Work", "relative"));
         Assert.Throws<ArgumentException>(() => provider.AddAccount("bad@label", @"C:\profiles\work"));
+        provider.AddAccount("Work", @"C:\profiles\work");
+        Assert.Throws<ArgumentException>(() => provider.AddAccount("Again", @"C:\Profiles\work\"));
         Assert.Throws<NotSupportedException>(() => vm.Providers.Single(p => p.Id == "codex").AddAccount("Work", @"C:\profiles\work"));
     }
 

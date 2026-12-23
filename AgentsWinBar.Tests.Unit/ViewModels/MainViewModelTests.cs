@@ -5,6 +5,7 @@ using AwesomeAssertions;
 using AgentsWinBar.Helpers;
 using AgentsWinBar.Models;
 using AgentsWinBar.Services;
+using AgentsWinBar.Services.Native;
 using AgentsWinBar.ViewModels;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
@@ -22,28 +23,68 @@ public class MainViewModelTests
     protected virtual bool ActivityRefresh => true;
 
     [TestMethod]
-    public async Task StartAsync_TwoAccounts_ExposesBothAndSelectsOneForWidgets()
+    [DataRow("gemini")]
+    [DataRow("claude")]
+    public async Task StartAsync_TwoAccounts_ExposesBothAndSelectsOneForWidgets(string provider)
     {
-        _values.Providers = [new() { Id = "gemini", DisplayName = "Gemini",
+        var name = provider == "claude" ? "Claude" : "Gemini";
+        _values.Providers = [new() { Id = provider, DisplayName = name,
             AdditionalAccounts = [new("work", "Work", @"C:\profiles\work")] }];
-        static async IAsyncEnumerable<UsageData> Accounts()
+        async IAsyncEnumerable<UsageData> Accounts()
         {
             await Task.Yield();
-            yield return Data(72) with { Provider = "gemini:work" };
-            yield return Data(15) with { Provider = "gemini" };
+            yield return Data(72) with { Provider = $"{provider}:work" };
+            yield return Data(15) with { Provider = provider };
         }
         _usage.Setup(s => s.GetAllUsageStreamAsync(It.IsAny<CancellationToken>())).Returns(Accounts());
         await _viewModel.StartAsync();
-        _viewModel.AccountReadings.Select(a => a.Label).Should().Equal("Gemini", "Work");
+        _viewModel.AccountReadings.Select(a => a.Label).Should().Equal(name, "Work");
         _viewModel.CompactReadings.Single().Reading.Session!.Percent.Should().Be(15);
         _values.Providers.Single().CompactAccountId = "work";
         var selected = _viewModel.CompactReadings.Single();
-        selected.Reading.Provider.Should().Be("gemini:work");
+        selected.Reading.Provider.Should().Be($"{provider}:work");
         selected.Reading.AccountLabel.Should().Be("Work");
         selected.Reading.Session!.Percent.Should().Be(72);
         selected.Reading.Cost.Should().BeNull();
-        _history.Get("gemini:work", "session").Single().UsedPercent.Should().Be(72);
+        _history.Get($"{provider}:work", "session").Single().UsedPercent.Should().Be(72);
         _viewModel.Providers.Should().ContainSingle();
+    }
+
+    [TestMethod]
+    public async Task SettingsChanged_RemovingExpiredClaudeAccount_StopsWatchingAndReturnsWidgetsToMain()
+    {
+        var watcher = UseSignInWatcher();
+        var config = _values.Providers.Single();
+        var account = new ProviderAccount("work", "Work", @"C:\profiles\work");
+        config.AdditionalAccounts.Add(account);
+        config.CompactAccountId = account.Id;
+        static async IAsyncEnumerable<UsageData> Accounts()
+        {
+            await Task.Yield();
+            yield return Data(11);
+            yield return Data(42) with { Provider = "claude:work", SignInExpired = true, UsageIsCached = true };
+        }
+        _usage.Setup(s => s.GetAllUsageStreamAsync(It.IsAny<CancellationToken>())).Returns(Accounts());
+        await _viewModel.StartAsync();
+        watcher.Verify(w => w.Begin(new FileAccount("claude", account)), Times.Once);
+        var extra = _viewModel.CompactReadings.Single().Reading;
+        extra.Provider.Should().Be("claude:work");
+        SignInStatus.Of(extra).Should().Be(SignInState.Expired);
+        extra.AuthRequired.Should().BeFalse();
+        extra.UsageIsStale.Should().BeTrue();
+        extra.Error.Should().Contain("CLAUDE_CONFIG_DIR");
+        SignInStatus.Of(_viewModel.Providers.Single()).Should().Be(SignInState.SignedIn);
+
+        config.AdditionalAccounts.Clear();
+        config.NormalizeAccounts();
+        SetupImmediateUsage();
+        _settings.Raise(s => s.SettingsChanged += null, EventArgs.Empty);
+        await WaitForRefreshAsync();
+        watcher.Verify(w => w.Cancel("claude:work"), Times.Once);
+        _viewModel.AccountReadings.Single().Key.Should().Be("claude");
+        _viewModel.CompactReadings.Single().Key.Should().Be("claude");
+        watcher.Raise(w => w.RefreshRequested += null, watcher.Object, new SignInRefreshRequest("claude:work", true));
+        _usage.Verify(s => s.GetAllUsageStreamAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
     }
 
     [TestMethod]

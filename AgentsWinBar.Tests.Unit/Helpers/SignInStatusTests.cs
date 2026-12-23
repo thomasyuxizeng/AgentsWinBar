@@ -13,6 +13,14 @@ public class SignInStatusTests
         SignInStatus.ToolName("gemini:work").Should().Be("Antigravity");
     }
 
+    [TestMethod]
+    public void Text_WhenAdditionalClaudeAccountNeedsSignIn_PointsToItsConfigFolder()
+    {
+        SignInStatus.ToolName("claude:work").Should().Be("Claude Code");
+        SignInStatus.Text("claude:work", SignInState.SignedOut).Should().Contain("CLAUDE_CONFIG_DIR");
+        SignInStatus.Text("claude:work", SignInState.Expired).Should().Contain("expired").And.Contain("CLAUDE_CONFIG_DIR");
+    }
+
     private static UsageData Reading(string provider = "claude") => new()
     {
         Provider = provider, UsageFetchOutcome = FetchOutcome.Success,

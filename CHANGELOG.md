@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Track more than one Claude account. In **Claude accounts** in Settings, enter a label and the Claude Code config folder (`CLAUDE_CONFIG_DIR`) for each additional sign-in. Choose which account the taskbar strip and floating overlay show. Removing the selected account switches both back to the main account on Save.
+- Each Claude account has its own flyout card, dashboard panel, graphs, usage history, reset tracking and sign-in status. Additional accounts use `claude:<account id>` in `usage-history.json`. Cost and token totals stay with the main account.
+- Additional Claude accounts are read-only. When a sign-in expires, AgentsWinBar waits for Claude Code to renew it in that folder. Removing an account stops monitoring it and leaves its sign-in untouched. Background renewal for the main account works as before.
+- The Claude and Gemini accounts cards each have a **Show graphs** checkbox for every additional account. Settings also shows each account in **Sign-ins**.
+
 ## [1.8.1] - 2026-12-16
 
 ### Changed

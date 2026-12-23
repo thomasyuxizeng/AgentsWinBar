@@ -72,6 +72,8 @@ public sealed partial class ProviderDetailPage : Page
         // Every account's reading, so a page opened for an additional account follows that account
         var latest = _viewModel?.AccountReadings.FirstOrDefault(a => a.Key == _data?.Provider)?.Reading;
         if (latest != null) { _data = latest; UpdateUI(); }
+        else if (AccountKey.IsAdditional(_data?.Provider) && ReferenceEquals(Frame?.Content, this))
+            BackRequested?.Invoke(this, EventArgs.Empty);
     }
 
     private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)

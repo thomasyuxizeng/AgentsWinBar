@@ -876,12 +876,11 @@ public class CodexBarService : ICodexBarService
         ct.ThrowIfCancellationRequested();
         // Expand only the quota batch. Cost scans and WSL commands always receive plain provider ids.
         var settings = _settingsService.Settings;
-        if (!settings.DeveloperModeEnabled && _nativeUsage is NativeUsageService native)
+        if (_nativeUsage is NativeUsageService native)
         {
-            var accounts = settings.Providers.FirstOrDefault(p => p.IsEnabled && p.Id == "gemini")?.AdditionalAccounts ?? [];
+            var accounts = FileAccount.Enabled(settings).ToList();
             native.ConfigureAccounts(accounts);
-            if (providers.Contains("gemini"))
-                providers = providers.Concat(accounts.Where(a => a.IsValid).Select(AccountKey.For)).ToArray();
+            providers = providers.Concat(accounts.Where(a => providers.Contains(a.Provider)).Select(a => a.Key)).ToArray();
         }
         var results = new UsageData?[providers.Count];
         void Complete(int index, UsageData data)
@@ -1489,10 +1488,11 @@ public class CodexBarService : ICodexBarService
     private void ShowEarlyResetNotification(EarlyReset earlyReset, DateTime nowUtc)
     {
         var accountLabel = AccountKey.IsAdditional(earlyReset.Provider)
-            ? _settingsService.Settings.Providers.SelectMany(p => p.AdditionalAccounts ?? [])
-                .FirstOrDefault(a => a != null && AccountKey.ValidId(a.Id) &&
-                    string.Equals(AccountKey.For(a), earlyReset.Provider, StringComparison.OrdinalIgnoreCase))?.Label
+            ? FileAccount.Enabled(_settingsService.Settings)
+                .FirstOrDefault(a => a.Key.Equals(earlyReset.Provider, StringComparison.OrdinalIgnoreCase))?.Account.Label
             : null;
+        // The account may have been removed while its reset was being saved.
+        if (AccountKey.IsAdditional(earlyReset.Provider) && accountLabel == null) return;
         var title = EarlyResetCaption.ToastTitle(earlyReset.Provider, earlyReset.WindowTitle, accountLabel);
         var message = EarlyResetCaption.ToastBody(earlyReset.PreviousPercent, earlyReset.CurrentPercent, earlyReset.PreviousResetAtUtc, nowUtc);
         try { _toastNotifier?.Show(title, message); }

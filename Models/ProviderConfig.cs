@@ -17,7 +17,7 @@ public record ProviderConfig
 
     internal void NormalizeAccounts()
     {
-        AdditionalAccounts = Id == "gemini"
+        AdditionalAccounts = AccountKey.SupportsAccounts(Id)
             ? (AdditionalAccounts ?? []).Where(a => a is { IsValid: true })
                 .DistinctBy(a => a.Id, StringComparer.OrdinalIgnoreCase)
                 .DistinctBy(a => a.Home, StringComparer.OrdinalIgnoreCase).ToList()
@@ -91,7 +91,7 @@ public static class ProviderConstants
     }
 }
 
-/// <summary>An additional sign-in for a provider (Gemini only). <paramref name="ShowGraphs"/> is the dashboard graphs toggle for this account.</summary>
+/// <summary>An additional sign-in for Claude Code or Antigravity. <paramref name="ShowGraphs"/> is the dashboard graphs toggle for this account.</summary>
 public sealed record ProviderAccount(string Id, string Label, string Home, bool ShowGraphs = true)
 {
     internal bool IsValid => AccountKey.ValidId(Id) && !string.IsNullOrWhiteSpace(Label) &&
@@ -103,19 +103,23 @@ public sealed record ProviderAccount(string Id, string Label, string Home, bool 
 /// <summary>Storage keys only. Never pass a composite key to a provider command.</summary>
 internal static class AccountKey
 {
-    private const string Prefix = "gemini:";
+    internal static bool SupportsAccounts(string provider) => provider is "claude" or "gemini";
+
     internal static bool ValidId(string? id) => id is { Length: > 0 and <= 64 } &&
         id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
 
-    internal static bool IsAdditional(string? key) =>
-        key?.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase) == true && ValidId(key[Prefix.Length..]);
+    internal static bool IsAdditional(string? key)
+    {
+        var separator = key?.IndexOf(':') ?? -1;
+        return separator > 0 && SupportsAccounts(key![..separator].ToLowerInvariant()) && ValidId(key[(separator + 1)..]);
+    }
 
     internal static bool IsValidProvider(string key) => ProviderConstants.IsValidProvider(key) || IsAdditional(key);
 
     internal static string ValidateAndNormalize(string key) =>
         IsAdditional(key) ? key.ToLowerInvariant() : ProviderConstants.ValidateAndNormalize(key);
 
-    internal static string For(ProviderAccount account) => ValidateAndNormalize(Prefix + account.Id);
+    internal static string For(string provider, ProviderAccount account) => ValidateAndNormalize($"{provider}:{account.Id}");
 
-    internal static string Provider(string key) => IsAdditional(key) ? "gemini" : ProviderConstants.ValidateAndNormalize(key);
+    internal static string Provider(string key) => ProviderConstants.ValidateAndNormalize(IsAdditional(key) ? key[..key.IndexOf(':')] : key);
 }

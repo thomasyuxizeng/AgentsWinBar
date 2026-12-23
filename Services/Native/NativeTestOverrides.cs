@@ -19,6 +19,9 @@ public sealed record NativeTestOverrides
     /// </summary>
     public string? ProfileRoot { get; init; }
 
+    /// <summary>Unit tests can use a named fixture in the fake profile instead of a credential file.</summary>
+    internal string ClaudeCredentialFileName { get; init; } = ".credentials.json";
+
     /// <summary>Stands in for %LOCALAPPDATA%\AgentsWinBar: settings, caches, the cost index, the cooldown file and crash.log.</summary>
     public string? AppDataDirectory { get; init; }
 
@@ -71,7 +74,7 @@ public sealed record NativeTestOverrides
     /// <summary>Claude's reader options with the sign-in file under <see cref="ProfileRoot"/> and the usage URI rebased.</summary>
     internal ClaudeNativeOptions Apply(ClaudeNativeOptions options) => options with
     {
-        CredentialsPath = ProfileRoot is { } root ? Path.Combine(root, ".claude", ".credentials.json") : options.CredentialsPath,
+        CredentialsPath = ProfileRoot is { } root ? Path.Combine(root, ".claude", ClaudeCredentialFileName) : options.CredentialsPath,
         UsageUri = Rebase(options.UsageUri, ClaudeOrigin)
     };
 

@@ -53,10 +53,10 @@ public static class AuthFailureDetector
     }
 
     /// <summary>Plain-text sign-in hint shown next to the "Sign in" button; Gemini usage is provided by Antigravity.</summary>
-    public static string GetSignInHint(string provider) => AccountKey.IsAdditional(provider)
-        ? "Sign in to Antigravity again with agy, using this account's folder as its home, to see this account's Gemini limits."
-        : ProviderConstants.ValidateAndNormalize(provider) switch
+    public static string GetSignInHint(string provider) => AccountKey.Provider(provider) switch
     {
+        "claude" when AccountKey.IsAdditional(provider) => "Sign in to Claude Code with CLAUDE_CONFIG_DIR set to this account's folder.",
+        "gemini" when AccountKey.IsAdditional(provider) => "Sign in to Antigravity again with agy, using this account's folder as its home, to see this account's Gemini limits.",
         "claude" => "Sign in to Claude Code to see your Claude limits.",
         "codex" => "Sign in to Codex to see your Codex limits.",
         "gemini" => "Sign in to Antigravity with Google to see your Gemini limits.",

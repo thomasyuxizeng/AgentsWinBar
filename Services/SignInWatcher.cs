@@ -15,7 +15,7 @@ public interface ISignInWatcher
     event EventHandler<SignInRefreshRequest>? RefreshRequested;
     /// <summary>Starts (or restarts) watching for <paramref name="provider"/>'s new sign-in.</summary>
     void Begin(string provider);
-    void Begin(ProviderAccount account);
+    void Begin(Native.FileAccount account);
     /// <summary>Stops watching <paramref name="provider"/> (it is signed in again, or the launch failed).</summary>
     void Cancel(string provider);
     bool IsPending(string provider);
@@ -85,8 +85,8 @@ public sealed class SignInWatcher(ISignInSignals signals, ILogger<SignInWatcher>
         Begin(id, CredentialFile(id));
     }
 
-    public void Begin(ProviderAccount account) =>
-        Begin(AccountKey.For(account), Native.FileAntigravityCredentialSource.PathFor(account.Home));
+    public void Begin(Native.FileAccount account) =>
+        Begin(account.Key, account.CredentialPath);
 
     private void Begin(string id, string? filePath)
     {

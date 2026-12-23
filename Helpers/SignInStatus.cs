@@ -41,7 +41,10 @@ public static class SignInStatus
     public static string Text(string provider, SignInState state) => state switch
     {
         SignInState.SignedIn => "Signed in",
+        SignInState.SignedOut when AccountKey.IsAdditional(provider) => AuthFailureDetector.GetSignInHint(provider),
         SignInState.SignedOut => "Signed out",
+        SignInState.Expired when AccountKey.IsAdditional(provider) && AccountKey.Provider(provider) == "claude" =>
+            "Sign-in expired. Run Claude Code with CLAUDE_CONFIG_DIR set to this account's folder to renew it.",
         SignInState.Expired => $"Expired, waiting for {ToolName(provider)} to renew it",
         _ => "Not checked yet"
     };

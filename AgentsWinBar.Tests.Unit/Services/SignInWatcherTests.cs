@@ -165,15 +165,21 @@ public class SignInWatcherTests
     }
 
     [TestMethod]
-    public void Poll_AdditionalAccount_TracksOnlyItsFile()
+    [DataRow("gemini", @".gemini\antigravity-cli\antigravity-oauth-token-unified")]
+    [DataRow("claude", ".credentials.json")]
+    public void Poll_AdditionalAccount_TracksOnlyItsFile(string provider, string relativePath)
     {
         _signals.FoldersExist = false;
-        _watcher.Begin(new AgentsWinBar.Models.ProviderAccount("work", "Work", @"C:\profiles\work"));
-        _signals.Files[@"C:\profiles\work\.gemini\antigravity-cli\antigravity-oauth-token-unified"] = _signals.UtcNow;
+        const string folder = @"C:\profiles\work";
+        _watcher.Begin(new AgentsWinBar.Services.Native.FileAccount(provider, new("work", "Work", folder)));
+        _signals.Files[ClaudeFile] = _signals.UtcNow;
+        _signals.Poll.Tick();
+        _requests.Should().BeEmpty();
+        _signals.Files[Path.Combine(folder, relativePath)] = _signals.UtcNow;
         _signals.Poll.Tick();
         _signals.Poll.Tick();
-        _requests.Should().Equal(new SignInRefreshRequest("gemini:work", true));
-        _watcher.Cancel("gemini:work");
+        _requests.Should().Equal(new SignInRefreshRequest($"{provider}:work", true));
+        _watcher.Cancel($"{provider}:work");
         _signals.AnyLive.Should().BeFalse();
     }
 

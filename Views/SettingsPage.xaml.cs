@@ -77,10 +77,12 @@ public sealed partial class SettingsPage : Page
         Unloaded -= OnUnloaded;
         if (_mainViewModel != null)
         {
-            _mainViewModel.Providers.CollectionChanged -= OnProvidersChanged;
+            _mainViewModel.PropertyChanged -= OnAccountReadingsChanged;
             _mainViewModel = null;
         }
         ProvidersItemsControl.ItemsSource = null;
+        ClaudeAccounts.SetProvider(null);
+        GeminiAccounts.SetProvider(null);
         SignInsItemsControl.ItemsSource = null;
         SaveErrorBar.IsOpen = false;
         // An in-flight save or removal still completes (the variable must not be left half written); its result is not shown.
@@ -99,8 +101,8 @@ public sealed partial class SettingsPage : Page
         try
         {
             _mainViewModel ??= App.Services.GetRequiredService<MainViewModel>();
-            _mainViewModel.Providers.CollectionChanged -= OnProvidersChanged;
-            _mainViewModel.Providers.CollectionChanged += OnProvidersChanged;
+            _mainViewModel.PropertyChanged -= OnAccountReadingsChanged;
+            _mainViewModel.PropertyChanged += OnAccountReadingsChanged;
             UpdateSignIns();
         }
         catch (Exception ex)
@@ -121,39 +123,35 @@ public sealed partial class SettingsPage : Page
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
-        if (_mainViewModel != null) _mainViewModel.Providers.CollectionChanged -= OnProvidersChanged;
+        if (_mainViewModel != null) _mainViewModel.PropertyChanged -= OnAccountReadingsChanged;
     }
 
-    private void OnProvidersChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+    private void OnAccountReadingsChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (!_disposed) UpdateSignIns();
+        if (!_disposed && e.PropertyName == nameof(MainViewModel.AccountReadings)) UpdateSignIns();
     }
 
-    /// <summary>Each enabled provider (saved settings, in display order) with its sign-in state from the last refresh.</summary>
+    /// <summary>Each saved account in display order with its sign-in state from the last refresh.</summary>
     private void UpdateSignIns()
     {
         if (_mainViewModel == null) return;
-        var settings = App.Services.GetRequiredService<Services.ISettingsService>().Settings;
-        var rows = settings.Providers
-            .Where(p => p.IsEnabled && Models.ProviderConstants.IsValidProvider(p.Id))
-            .OrderBy(p => p.Order)
-            .Select(p => Models.ProviderConstants.ValidateAndNormalize(p.Id))
-            .Distinct()
-            .Select(id =>
+        var rows = _mainViewModel.AccountReadings
+            .Select(account =>
             {
-                var state = Helpers.SignInStatus.Of(_mainViewModel.Providers.FirstOrDefault(
-                    d => d.Provider.Equals(id, StringComparison.OrdinalIgnoreCase)));
+                var id = account.Key;
+                var state = Helpers.SignInStatus.Of(account.Reading);
                 return new SignInRow
                 {
                     ProviderId = id,
-                    DisplayName = Helpers.ProviderIcons.GetDisplayName(id),
+                    DisplayName = Helpers.ProviderIcons.GetDisplayName(account.Reading),
                     StateText = Helpers.SignInStatus.Text(id, state),
-                    CanSignIn = Helpers.SignInStatus.CanSignIn(state)
+                    CanSignIn = account.AccountId == null && Helpers.SignInStatus.CanSignIn(state)
                 };
             })
             .ToList();
         if (SignInsItemsControl.ItemsSource is List<SignInRow> current && current.Count == rows.Count &&
             current.Zip(rows).All(pair => pair.First.ProviderId == pair.Second.ProviderId &&
+                pair.First.DisplayName == pair.Second.DisplayName &&
                 pair.First.StateText == pair.Second.StateText && pair.First.CanSignIn == pair.Second.CanSignIn)) return;
         SignInsItemsControl.ItemsSource = rows;
     }
@@ -174,7 +172,8 @@ public sealed partial class SettingsPage : Page
         ViewModel.Load();
 
         ProvidersItemsControl.ItemsSource = ViewModel.Providers;
-        LoadAccounts();
+        ClaudeAccounts.SetProvider(ViewModel.Providers.FirstOrDefault(p => p.Id == "claude"));
+        GeminiAccounts.SetProvider(ViewModel.Providers.FirstOrDefault(p => p.Id == "gemini"));
 
         // Set theme
         ThemeComboBox.SelectedIndex = ViewModel.SelectedThemeIndex;
@@ -611,103 +610,6 @@ public sealed partial class SettingsPage : Page
         if (sender is Button button && button.Tag is ProviderConfigViewModel provider)
         {
             ViewModel?.MoveDownCommand.Execute(provider);
-        }
-    }
-
-    // Additional Gemini (Antigravity) accounts. Staged on the provider's view model; written by Save like every other setting.
-
-    private ProviderConfigViewModel? Gemini => ViewModel?.Providers.FirstOrDefault(p => p.Id == "gemini");
-    private bool _loadingAccounts;
-
-    private void LoadAccounts()
-    {
-        var gemini = Gemini;
-        AccountsCard.Visibility = gemini != null ? Visibility.Visible : Visibility.Collapsed;
-        AccountErrorText.Visibility = Visibility.Collapsed;
-        if (gemini == null) return;
-        AccountsItemsControl.ItemsSource = gemini.AdditionalAccounts;
-        LoadCompactAccountChoices();
-    }
-
-    /// <summary>"Main account" plus every additional account; the saved choice selected (main when it is gone).</summary>
-    private void LoadCompactAccountChoices()
-    {
-        var gemini = Gemini;
-        if (gemini == null) return;
-        _loadingAccounts = true;
-        try
-        {
-            CompactAccountComboBox.Items.Clear();
-            var main = new ComboBoxItem { Content = "Main account", Tag = null };
-            CompactAccountComboBox.Items.Add(main);
-            CompactAccountComboBox.SelectedItem = main;
-            foreach (var account in gemini.AdditionalAccounts)
-            {
-                var item = new ComboBoxItem { Content = account.Label, Tag = account.Id };
-                CompactAccountComboBox.Items.Add(item);
-                if (account.Id == gemini.CompactAccountId) CompactAccountComboBox.SelectedItem = item;
-            }
-            CompactAccountComboBox.IsEnabled = gemini.AdditionalAccounts.Count > 0;
-        }
-        finally { _loadingAccounts = false; }
-    }
-
-    private void OnCompactAccountChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_loadingAccounts || Gemini is not { } gemini) return;
-        gemini.CompactAccountId = (CompactAccountComboBox.SelectedItem as ComboBoxItem)?.Tag as string;
-    }
-
-    private void OnAddAccountClicked(object sender, RoutedEventArgs e)
-    {
-        if (Gemini is not { } gemini) return;
-        var label = AccountLabelBox.Text.Trim();
-        var home = AccountHomeBox.Text.Trim().Trim('"');
-        string? error = null;
-        if (label.Length == 0) error = "Give the account a label.";
-        else if (label.Contains('@')) error = "Use a label, not an email address.";
-        else if (!Path.IsPathFullyQualified(home)) error = "Enter the full path of the account's agy home folder.";
-        else if (!File.Exists(Services.Native.FileAntigravityCredentialSource.PathFor(home)))
-            error = "No agy sign-in in that folder. Sign in with agy using that folder as its home first.";
-        if (error == null)
-        {
-            try
-            {
-                gemini.AddAccount(label, home);
-                AccountLabelBox.Text = string.Empty;
-                AccountHomeBox.Text = string.Empty;
-                LoadCompactAccountChoices();
-            }
-            catch (ArgumentException) { error = "That folder is already added, or the label is not allowed."; }
-        }
-        AccountErrorText.Text = error ?? string.Empty;
-        AccountErrorText.Visibility = error != null ? Visibility.Visible : Visibility.Collapsed;
-    }
-
-    private void OnRemoveAccountClicked(object sender, RoutedEventArgs e)
-    {
-        if (sender is Button { Tag: Models.ProviderAccount account } && Gemini is { } gemini)
-        {
-            gemini.RemoveAccount(account);
-            LoadCompactAccountChoices();
-        }
-    }
-
-    private async void OnBrowseAccountHomeClicked(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            var window = App.Windows.OfType<SettingsWindow>().FirstOrDefault();
-            if (window == null) return;
-            var picker = new Windows.Storage.Pickers.FolderPicker { SuggestedStartLocation = Windows.Storage.Pickers.PickerLocationId.ComputerFolder };
-            picker.FileTypeFilter.Add("*");
-            WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(window));
-            var folder = await picker.PickSingleFolderAsync();
-            if (folder != null) AccountHomeBox.Text = folder.Path;
-        }
-        catch (Exception ex)
-        {
-            App.Services.GetRequiredService<ILogger<SettingsPage>>().LogWarning("Folder picker failed ({Type})", ex.GetType().Name);
         }
     }
 }

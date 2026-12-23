@@ -91,14 +91,16 @@ public class UsageResetTrackerTests
     };
 
     [TestMethod]
-    public void Annotate_AdditionalAccount_DoesNotShareMainBaseline()
+    [DataRow("gemini")]
+    [DataRow("claude")]
+    public void Annotate_AdditionalAccount_DoesNotShareMainBaseline(string provider)
     {
         var tracker = new UsageResetTracker();
-        tracker.Annotate(Data(90, Now.AddMinutes(-2), Now) with { Provider = "gemini" }, Now.AddMinutes(-2));
+        tracker.Annotate(Data(90, Now.AddMinutes(-2), Now) with { Provider = provider }, Now.AddMinutes(-2));
         var current = Data(5, Now, Now.AddHours(5));
-        tracker.Annotate(current with { Provider = "gemini:work" }, Now).Session!.ResetDetectedAtUtc.Should().BeNull();
-        tracker.RetainProviders(["gemini", "gemini:work"]);
-        tracker.Annotate(current with { Provider = "gemini" }, Now).Session!.ResetDetectedAtUtc.Should().Be(Now);
+        tracker.Annotate(current with { Provider = $"{provider}:work" }, Now).Session!.ResetDetectedAtUtc.Should().BeNull();
+        tracker.RetainProviders([provider, $"{provider}:work"]);
+        tracker.Annotate(current with { Provider = provider }, Now).Session!.ResetDetectedAtUtc.Should().Be(Now);
     }
 
     [TestMethod]

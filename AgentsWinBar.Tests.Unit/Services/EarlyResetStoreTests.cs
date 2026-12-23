@@ -106,17 +106,19 @@ public class EarlyResetStoreTests
             DetectedAtUtc: detectedAt ?? Now.UtcDateTime);
 
     [TestMethod]
-    public async Task Persistence_AdditionalAccount_DeduplicatesWithinEachAccount()
+    [DataRow("claude")]
+    [DataRow("gemini")]
+    public async Task Persistence_AdditionalAccount_DeduplicatesWithinEachAccount(string provider)
     {
         var store = CreateStore();
-        store.Record(MakeEvent("gemini")).Should().BeTrue();
-        store.Record(MakeEvent("gemini:work")).Should().BeTrue();
-        store.Record(MakeEvent("gemini:work")).Should().BeFalse();
+        store.Record(MakeEvent(provider)).Should().BeTrue();
+        store.Record(MakeEvent($"{provider}:work")).Should().BeTrue();
+        store.Record(MakeEvent($"{provider}:work")).Should().BeFalse();
         await store.SaveAsync();
 
         var restored = CreateStore();
         await restored.LoadAsync();
-        restored.GetActive(Now.UtcDateTime).Select(e => e.Provider).Should().BeEquivalentTo("gemini", "gemini:work");
+        restored.GetActive(Now.UtcDateTime).Select(e => e.Provider).Should().BeEquivalentTo(provider, $"{provider}:work");
     }
 
     [TestMethod]

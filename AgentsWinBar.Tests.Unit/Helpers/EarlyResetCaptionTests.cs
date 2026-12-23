@@ -9,6 +9,7 @@ public class EarlyResetCaptionTests
     [TestMethod]
     public void ToastTitle_WhenAdditionalAccount_NamesProviderAndLabel()
     {
+        EarlyResetCaption.ToastTitle("claude:work", "Session", "Pro").Should().Be("Claude · Pro Session was reset early");
         EarlyResetCaption.ToastTitle("gemini:work", "5-hour", "Work").Should().Be("Gemini · Work 5-hour was reset early");
         EarlyResetCaption.ToastTitle("gemini:work", "5-hour").Should().Be("Gemini 5-hour was reset early");
     }

@@ -56,6 +56,41 @@ public class ClaudeSignInRenewalTests
     }
 
     [TestMethod]
+    public async Task FetchAsync_AdditionalAccount_WaitsForExternalRenewalEvenWhenMainRenewalIsOn()
+    {
+        var folder = Path.GetDirectoryName(_path)!;
+        var file = new FileAccount("claude", new("pro", "Pro", folder));
+        var main = NativeUsageService.CreateClaudeOptions() with { RenewExpiredSignIn = () => true };
+        var options = main.ForAccount(file);
+        options.ResolveCredentialsPath().Should().Be(Path.Combine(folder, ".credentials.json"));
+        options.AccountKey.Should().Be("claude:pro");
+        main.RenewExpiredSignIn!().Should().BeTrue();
+        var renewer = new FakeRenewer();
+        var handler = new RecordingHandler(_ => Json("""
+            {"five_hour":{"utilization":37},"seven_day":{"utilization":48},"seven_day_sonnet":{"utilization":6},
+             "limits":[{"group":"weekly","kind":"weekly_scoped","percent":18,"scope":{"model":{"display_name":"Fable"}}}]}
+            """));
+        using var http = handler.Client();
+        var client = new ClaudeNativeClient(http, new ListLogger<ClaudeNativeClient>(),
+            options with { CredentialsPath = _path }, new TestClock(Now), renewer: renewer);
+
+        (await client.FetchAsync()).Status.Should().Be(NativeUsageStatus.SignInExpired);
+        handler.Requests.Should().BeEmpty();
+        renewer.Runs.Should().Be(0);
+
+        // Simulate the job's CLI updating its own sign-in.
+        File.WriteAllText(_path, Credentials(RenewedToken, Now.AddHours(5)));
+        var result = await client.FetchAsync();
+        result.Status.Should().Be(NativeUsageStatus.Ok);
+        result.Primary!.UsedPercent.Should().Be(37);
+        result.Secondary!.UsedPercent.Should().Be(48);
+        result.Tertiary!.UsedPercent.Should().Be(6);
+        result.ExtraWindows.Single().Window.UsedPercent.Should().Be(18);
+        handler.Requests.Should().ContainSingle().Which.Method.Should().Be(HttpMethod.Get);
+        renewer.Runs.Should().Be(0);
+    }
+
+    [TestMethod]
     public async Task FetchAsync_WhenClaudeCodeIsMissing_ReturnsSignInExpiredWithoutRunningAnything()
     {
         var renewer = new FakeRenewer(executable: null);

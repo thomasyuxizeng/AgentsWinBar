@@ -266,7 +266,7 @@ public partial class ProviderConfigViewModel : ObservableObject
 
     public ProviderAccount AddAccount(string label, string home)
     {
-        if (ProviderConstants.ValidateAndNormalize(Id) != "gemini") throw new NotSupportedException();
+        if (!AccountKey.SupportsAccounts(ProviderConstants.ValidateAndNormalize(Id))) throw new NotSupportedException();
         if (!Path.IsPathFullyQualified(home)) throw new ArgumentException("Expected an absolute account home.");
         var account = new ProviderAccount(Guid.NewGuid().ToString("N"), label.Trim(),
             Path.TrimEndingDirectorySeparator(Path.GetFullPath(home)));
@@ -274,6 +274,13 @@ public partial class ProviderConfigViewModel : ObservableObject
             throw new ArgumentException("Invalid label or duplicate account home.");
         AdditionalAccounts.Add(account);
         return account;
+    }
+
+    public void SetAccountGraphs(ProviderAccount account, bool visible)
+    {
+        var index = AdditionalAccounts.IndexOf(account);
+        if (index >= 0 && account.ShowGraphs != visible)
+            AdditionalAccounts[index] = account with { ShowGraphs = visible };
     }
 
     public void RemoveAccount(ProviderAccount account)
