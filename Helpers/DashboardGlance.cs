@@ -29,7 +29,7 @@ public static class DashboardGlance
 
     /// <summary>
     /// The attention list, only what stands in the way of work now, worst first: accounts that cannot be read, outages, limits reached, then
-    /// limits that run out soon (<see cref="ChipRule"/>), the soonest first. Later forecasts, a disturbed service and old numbers are on the cards.
+    /// limits that run out and banked resets that expire soon (<see cref="ChipRule"/>), the soonest first. Later forecasts, a disturbed service and old numbers are on the cards.
     /// </summary>
     public static IReadOnlyList<AttentionItem> Attention(IReadOnlyList<DashboardProvider>? providers, DateTime nowUtc)
     {
@@ -50,6 +50,9 @@ public static class DashboardGlance
 
             foreach (var window in p.Windows)
                 Line(WindowLabel(p, window), WindowLine.For(window, nowUtc, reading), window.Pace.MinutesToLimit, p.Id);
+            foreach (var reset in BankedResetLine.For(p.BankedResets, nowUtc, reading != null).Where(r => r.Emphasis == StateEmphasis.Chip))
+                runsOut.Add((reset.MinutesLeft, new($"{p.DisplayName} {char.ToLowerInvariant(reset.Name[0])}{reset.Name[1..]}",
+                    new(reset.Emphasis, $"{char.ToUpperInvariant(reset.Expiry[0])}{reset.Expiry[1..]}"), p.Id, reset.Tip)));
             if (p.ApiCredits is { State: ApiCreditsState.Ok } api)
             {
                 if (api.IsOverBudget)
@@ -68,7 +71,7 @@ public static class DashboardGlance
     }
 
     /// <summary>
-    /// Nothing needs attention, no card has a warning of its own (old numbers, a disturbed service, a limit nearly used or out today), and at
+    /// Nothing needs attention, no card has a warning of its own (old numbers, a disturbed service, a limit nearly used or out today, a banked reset that expires today), and at
     /// least one provider has reported usage to say so about.
     /// </summary>
     public static bool IsAllClear(IReadOnlyList<DashboardProvider>? providers, DateTime nowUtc) =>
@@ -78,7 +81,9 @@ public static class DashboardGlance
         OldReadingUtc(provider) != null || ProviderStatusPresentation.IsIncident(provider.ServiceStatus) ||
         provider.Windows.Select(w => WindowLine.For(w, nowUtc))
             .Concat(provider.ApiCredits is { State: ApiCreditsState.Ok } api ? [WindowLine.For(api, nowUtc)] : [])
-            .Any(line => line.Emphasis != StateEmphasis.Plain || line.UsedPercent >= UsageThresholds.Critical);
+            .Concat(WindowLine.For(provider.SpendLimit, nowUtc) is { } limit ? [limit] : [])
+            .Any(line => line.Emphasis != StateEmphasis.Plain || line.UsedPercent >= UsageThresholds.Critical) ||
+        BankedResetLine.For(provider.BankedResets, nowUtc).Any(line => line.Emphasis != StateEmphasis.Plain);
 
     /// <summary>What a card without any usage says; empty when it has usage, is being refreshed (the header says so) or has a banner that explains it.</summary>
     public static string NoUsageText(DashboardProvider? provider) =>

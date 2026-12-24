@@ -135,6 +135,10 @@
                   Opacity="{x:Bind views:DashboardFormat.StaleNumbersOpacity(Data), Mode=OneWay}"
                   Visibility="{x:Bind views:DashboardFormat.VisCount(WindowCount), Mode=OneWay}"/>
 
+            <!-- The monthly limit, as one more row of that table, and the banked resets -->
+            <controls:AccountLimitsView x:Name="Limits" IsTable="True" Margin="0,-2,0,0"
+                  Opacity="{x:Bind views:DashboardFormat.StaleNumbersOpacity(Data), Mode=OneWay}"/>
+
             <!-- CLI credits -->
             <TextBlock x:Name="CreditsText" FontSize="13" TextWrapping="Wrap"
                        Visibility="{x:Bind views:DashboardFormat.VisNotNull(Data.Credits), Mode=OneWay}"/>

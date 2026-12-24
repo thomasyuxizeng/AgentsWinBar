@@ -52,6 +52,7 @@ public sealed partial class ProviderDetailPage : Page
         }
         WindowsHost.Children.Clear();
         foreach (var card in _cards.Values) card.Cleanup();
+        Limits.Cleanup();
         _cards.Clear();
         _cardsShown = string.Empty;
         base.OnNavigatedFrom(e);
@@ -118,11 +119,12 @@ public sealed partial class ProviderDetailPage : Page
     {
         var earlyResets = App.Services.GetService<Services.IEarlyResetStore>()?.GetActive(now) ?? [];
         var oldReading = Helpers.UsageStaleness.OldReadingUtc(data);
-        List<(string Key, string Title, UsageWindow Window)> windows = [];
-        if (data.Session != null) windows.Add(("session", data.SessionLabel, data.Session));
-        if (data.Weekly != null) windows.Add(("weekly", data.WeeklyLabel, data.Weekly));
-        if (data.Tertiary != null) windows.Add(("tertiary", data.TertiaryLabel, data.Tertiary));
-        foreach (var extra in data.ExtraWindows) windows.Add((Services.UsageHistoryStore.ExtraWindowKey(extra), extra.Title, extra.Window));
+        List<(string Key, string Title, UsageWindow Window, WindowLock? Lock)> windows = [];
+        if (data.Session != null) windows.Add(("session", data.SessionLabel, data.Session, Helpers.WindowLocks.Session(data, now)));
+        if (data.Weekly != null) windows.Add(("weekly", data.WeeklyLabel, data.Weekly, null));
+        if (data.Tertiary != null) windows.Add(("tertiary", data.TertiaryLabel, data.Tertiary, null));
+        foreach (var extra in data.ExtraWindows)
+            windows.Add((Services.UsageHistoryStore.ExtraWindowKey(extra), extra.Title, extra.Window, Helpers.WindowLocks.Extra(data, extra, now)));
         windows = windows.DistinctBy(w => w.Key).OrderBy(w => Helpers.WindowTitles.IsExternal(w.Title)).ToList();
 
         var shown = string.Join('\n', windows.Select(w => w.Key));
@@ -133,7 +135,7 @@ public sealed partial class ProviderDetailPage : Page
             foreach (var stale in _cards.Keys.Where(k => windows.All(w => w.Key != k)).ToList())
                 if (_cards.Remove(stale, out var card)) card.Cleanup();
             var grouped = false;
-            foreach (var (key, title, _) in windows)
+            foreach (var (key, title, _, _) in windows)
             {
                 if (!grouped && Helpers.WindowTitles.IsExternal(title))
                 {
@@ -144,11 +146,12 @@ public sealed partial class ProviderDetailPage : Page
                 WindowsHost.Children.Add(card);
             }
         }
-        foreach (var (key, title, window) in windows)
+        foreach (var (key, title, window, locked) in windows)
             _cards[key].Show(
-                Helpers.WindowLine.For(title, window, now, EarlyDetailFor(earlyResets, key), oldReadingUtc: oldReading) with { Title = Helpers.WindowTitles.InGroup(title) }, window,
+                Helpers.WindowLine.For(title, window, now, EarlyDetailFor(earlyResets, key), oldReadingUtc: oldReading, locked: locked) with { Title = Helpers.WindowTitles.InGroup(title) }, window,
                 Helpers.BurndownBuilder.Build(_history?.Get(data.Provider, key) ?? [], window, now, forecast: oldReading == null));
-        WindowsHost.Opacity = oldReading != null ? DashboardFormat.OldNumbersOpacity : 1;
+        DashboardFormat.SetVisible(LimitsSection, windows.Count > 0 && Limits.Show(data.SpendLimit, data.BankedResets, now, oldReading));
+        LimitsSection.Opacity = WindowsHost.Opacity = oldReading != null ? DashboardFormat.OldNumbersOpacity : 1;
         DashboardFormat.SetVisible(WindowsHost, windows.Count > 0);
         AgeText.Set(oldReading is { } read ? new(Helpers.StateEmphasis.Caution, Helpers.StaleCaption.Old(read, now)) : null);
     }

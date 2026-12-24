@@ -140,7 +140,7 @@ public sealed partial class ProviderCard : UserControl
         var extraRows = extras.OrderBy(x => Helpers.WindowTitles.IsExternal(x.Title)).Select(x => new CardExtraRow
         {
             Group = ReferenceEquals(x, firstExternal) ? Helpers.WindowTitles.ExternalGroup : string.Empty,
-            Line = Helpers.WindowLine.For(x.Title, x.Window, now, oldReadingUtc: oldReading) with { Title = Helpers.WindowTitles.InGroup(x.Title) },
+            Line = Helpers.WindowLine.For(x.Title, x.Window, now, oldReadingUtc: oldReading, locked: Helpers.WindowLocks.Extra(Data, x, now)) with { Title = Helpers.WindowTitles.InGroup(x.Title) },
             ResetDetectedAtUtc = x.Window.ResetDetectedAtUtc,
             ResetFromUsedPercent = x.Window.ResetFromUsedPercent
         }).ToList();
@@ -154,7 +154,8 @@ public sealed partial class ProviderCard : UserControl
 
         DashboardFormat.SetVisible(Captions, hasAnyData);
         StateDetailText.Set(hasAnyData ? Helpers.CardNarration.StateDetail(Data, now) : null);
-        SessionSection.Opacity = WeeklySection.Opacity = ExtraList.Opacity = oldReading != null ? DashboardFormat.OldNumbersOpacity : 1;
+        Limits.Show(hasAnyData ? Data.SpendLimit : null, hasAnyData ? Data.BankedResets : null, now, oldReading);
+        SessionSection.Opacity = WeeklySection.Opacity = ExtraList.Opacity = Limits.Opacity = oldReading != null ? DashboardFormat.OldNumbersOpacity : 1;
         if (hasAnyData)
         {
             // Show data sections
@@ -165,7 +166,7 @@ public sealed partial class ProviderCard : UserControl
             if (hasSessionData)
             {
                 SessionSection.Visibility = Visibility.Visible;
-                ShowWindow(SessionHeader, SessionMeter, Data.SessionLabel, Data.Session!, now, oldReading);
+                ShowWindow(SessionHeader, SessionMeter, Data.SessionLabel, Data.Session!, now, oldReading, Helpers.WindowLocks.Session(Data, now));
             }
             else
             {
@@ -195,9 +196,9 @@ public sealed partial class ProviderCard : UserControl
         HeaderGrid.Margin = new Thickness(0, 0, 0, hasAnyData || NoNumbersText.Text.Length > 0 ? 8 : NotesPanel.Visibility == Visibility.Visible ? -2 : 0);
     }
 
-    private static void ShowWindow(WindowHeader header, UsageMeter meter, string label, UsageWindow window, DateTime now, DateTime? oldReading)
+    private static void ShowWindow(WindowHeader header, UsageMeter meter, string label, UsageWindow window, DateTime now, DateTime? oldReading, WindowLock? locked = null)
     {
-        var line = Helpers.WindowLine.For(label, window, now, oldReadingUtc: oldReading);
+        var line = Helpers.WindowLine.For(label, window, now, oldReadingUtc: oldReading, locked: locked);
         header.Line = line;
         meter.Show(line);
         meter.ResetFromPercent = window.ResetFromUsedPercent;

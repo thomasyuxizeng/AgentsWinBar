@@ -197,4 +197,30 @@ public class WindowLineTests
     public void When_UsesTheGivenZone() =>
         WindowLine.When(new DateTime(2026, 12, 26, 20, 22, 0, DateTimeKind.Utc), TimeZoneInfo.CreateCustomTimeZone("KST", TimeSpan.FromHours(9), "KST", "KST"))
             .Should().StartWith("Sun 27 Dec, 5:22");
+
+    [TestMethod]
+    public void For_SpendLimit_IsARowWithItsAmounts()
+    {
+        var now = new DateTime(2026, 12, 25, 6, 0, 0, DateTimeKind.Utc);
+        var spend = WindowLine.For(new SpendLimit { UsedPercent = 42.1, Used = 42.1m, Limit = 100m, Currency = "USD" }, now)!;
+        var credits = WindowLine.For(new SpendLimit { Kind = SpendLimitKind.MonthlyCredits, UsedPercent = 100, Used = 5000, Limit = 5000, ResetsAtUtc = now.AddHours(51) }, now)!;
+
+        (spend.Title, spend.Percent, spend.Note, spend.Reset, spend.AtReset, spend.Mark).Should()
+            .Be(("Monthly spend", "42%", "$42.10 of $100.00", WindowLine.NoValue, WindowLine.NoValue, PaceMark.None));
+        spend.Accent.Should().Be(WindowAccent.None, "its bar follows the level of use");
+        spend.Tip.Should().Be("Monthly spend: 42% used, $42.10 of $100.00");
+        (credits.Title, credits.Note, credits.Reset, credits.AtReset, credits.Emphasis).Should()
+            .Be(("Monthly credits", "5,000 of 5,000", "2d 3h", "At limit", StateEmphasis.Critical));
+        credits.Tip.Should().StartWith("Monthly credits: 100% used, at limit, 5,000 of 5,000 credits\nResets: in 2d 3h");
+    }
+
+    [TestMethod]
+    public void For_SpendLimit_WithoutAmountsOrAfterItsReset_ShowsOnlyWhatIsKnown()
+    {
+        var now = new DateTime(2026, 12, 25, 6, 0, 0, DateTimeKind.Utc);
+
+        WindowLine.For((SpendLimit?)null, now).Should().BeNull();
+        WindowLine.For(new SpendLimit { UsedPercent = 80, ResetsAtUtc = now }, now).Should().BeNull();
+        WindowLine.For(new SpendLimit(), now)!.Should().Match<WindowLine>(l => l.Percent == "0%" && l.Note == "");
+    }
 }

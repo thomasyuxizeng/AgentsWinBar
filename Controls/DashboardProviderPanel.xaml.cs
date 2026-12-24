@@ -120,6 +120,7 @@ public sealed partial class DashboardProviderPanel : UserControl
         IncidentNotice.Cleanup();
 
         ApiMeter.Cleanup();
+        Limits.Cleanup();
         foreach (var row in _rows.Values) row.Cleanup();
         _rows.Clear();
         _captions.Clear();
@@ -327,6 +328,7 @@ public sealed partial class DashboardProviderPanel : UserControl
         {
             foreach (var row in _rows.Values) row.RefreshTimes();
         }
+        ShowLimits(data);
     }
 
     private void Refresh()
@@ -452,6 +454,8 @@ public sealed partial class DashboardProviderPanel : UserControl
                 row.Data = window;
         }
 
+        Limits.ShowDetails = ShowDetails;
+        ShowLimits(data);
         ShowWeek(data?.Week, own.FirstOrDefault(w => w.Kind == DashboardWindowKind.Weekly), oldReading);
 
         // Rows are only re-parented when the set of windows or the column split changes. The details toggle is applied in place,
@@ -528,6 +532,12 @@ public sealed partial class DashboardProviderPanel : UserControl
         }
 
         static string Keys(IEnumerable<DashboardWindow> list) => string.Join(',', list.Select(w => $"{w.Key.Length}:{w.Key}"));
+    }
+
+    private void ShowLimits(DashboardProvider? data)
+    {
+        var shown = data?.Windows.Count > 0 ? data : null;
+        Limits.Show(shown?.SpendLimit, shown?.BankedResets, DateTime.UtcNow, DashboardGlance.OldReadingUtc(data));
     }
 
     /// <summary>The headings over a list of windows: what the list is, then the columns of <see cref="WindowHeader"/>.</summary>

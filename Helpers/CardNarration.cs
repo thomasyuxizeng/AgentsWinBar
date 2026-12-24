@@ -38,9 +38,14 @@ public static class CardNarration
     {
         var parts = new List<string> { name };
         var oldReading = UsageStaleness.OldReadingUtc(data);
-        void Window(string title, UsageWindow? window)
+        void Window(string title, UsageWindow? window, WindowLock? locked = null)
         {
             if (window == null) return;
+            if (locked != null)
+            {
+                parts.Add($"{title} locked, weekly limit used up" + (WindowLine.ResetIn(locked.UntilUtc, nowUtc) is { } left ? $", unlocks in {left}" : string.Empty));
+                return;
+            }
             if (WindowLine.IsFromBeforeReset(window.ResetAt, window.WindowMinutes, nowUtc, oldReading))
             {
                 parts.Add($"{title} reset since the last reading");
@@ -52,9 +57,14 @@ public static class CardNarration
             parts.Add($"{title} {window.PercentText} used" + (reset.Length > 0 ? $", {char.ToLowerInvariant(reset[0])}{reset[1..]}" : string.Empty)
                 + (pace.Kind == PaceKind.WillRunOut ? $", runs out in {PaceCalculator.FormatDuration(pace.MinutesToLimit)}" : string.Empty));
         }
-        Window(data.SessionLabel, data.Session);
+        Window(data.SessionLabel, data.Session, WindowLocks.Session(data, nowUtc));
         Window(data.WeeklyLabel, data.Weekly);
-        if (parts.Count > 1) foreach (var extra in data.ExtraWindows) Window(extra.Title, extra.Window);
+        if (parts.Count > 1)
+        {
+            foreach (var extra in data.ExtraWindows) Window(extra.Title, extra.Window, WindowLocks.Extra(data, extra, nowUtc));
+            if (WindowLine.For(data.SpendLimit, nowUtc, oldReading) is { } limit) parts.Add(limit.Tip.Replace("\n", ", "));
+            parts.AddRange(BankedResetLine.For(data.BankedResets, nowUtc, oldReading != null).Select(l => l.Spoken));
+        }
         if (parts.Count == 1)
         {
             if (State(data, nowUtc) is { } state) parts.Add(state.Text);

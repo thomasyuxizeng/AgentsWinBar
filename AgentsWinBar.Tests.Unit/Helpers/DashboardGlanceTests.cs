@@ -209,4 +209,27 @@ public class DashboardGlanceTests
         DashboardGlance.NoUsageText(Provider("claude") with { AuthRequired = true }).Should().BeEmpty();
         DashboardGlance.NoUsageText(Provider("claude") with { Error = "Request timed out" }).Should().BeEmpty();
     }
+
+    [TestMethod]
+    public void Attention_ListsABankedResetOnlyWhenItIsAboutToExpire()
+    {
+        DashboardProvider With(double minutes) => Provider("claude", Window("5-hour", 20)) with
+        { BankedResets = new() { Items = [new(BankedResetKind.Full, 1, Now.AddMinutes(minutes))] } };
+
+        var item = DashboardGlance.Attention([With(45)], Now).Single();
+        (item.Name, item.State, item.ProviderId).Should().Be(("Claude full reset", new StateLabel(StateEmphasis.Chip, "Expires in 45m"), "claude"));
+        DashboardGlance.Attention([With(300)], Now).Should().BeEmpty();
+        DashboardGlance.Attention([With(45) with { UsageIsStale = true }], Now).Should().BeEmpty("it may be used by now");
+        DashboardGlance.IsAllClear([With(300)], Now).Should().BeFalse("the card has it in amber");
+        DashboardGlance.IsAllClear([With(3000)], Now).Should().BeTrue();
+    }
+
+    [TestMethod]
+    public void IsAllClear_WhenAMonthlyLimitIsNearlyUsed_ReturnsFalse()
+    {
+        var provider = Provider("codex", Window("5-hour", 20));
+
+        DashboardGlance.IsAllClear([provider with { SpendLimit = new() { UsedPercent = 95 } }], Now).Should().BeFalse();
+        DashboardGlance.IsAllClear([provider with { SpendLimit = new() { UsedPercent = 40 } }], Now).Should().BeTrue();
+    }
 }

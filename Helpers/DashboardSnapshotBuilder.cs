@@ -143,6 +143,7 @@ public static class DashboardSnapshotBuilder
             Add("tertiary", DashboardWindowKind.Tertiary, labeled.TertiaryLabel, data.Tertiary);
             foreach (var extra in extras)
                 Add(UsageHistoryStore.ExtraWindowKey(extra), DashboardWindowKind.Extra, extra.Title, extra.Window);
+            var lockable = WindowLocks.Apply(windows, now, UsageStaleness.OldReadingUtc(data) ?? oldReading);
             var cost = CacheRetention.RetainedCost(data.Cost, now) is { } raw
                 ? raw with { Daily = (raw.Daily ?? []).OfType<DailyCost>().ToArray() } : null;
             if (cost != null && inputs.CostLedger != null)
@@ -187,7 +188,7 @@ public static class DashboardSnapshotBuilder
                 Error = data.Error, FetchedAtUtc = Utc(data.FetchedAt), OldReadingUtc = oldReading, Credits = data.Credits,
                 ApiCredits = string.Equals(id, "claude", StringComparison.OrdinalIgnoreCase) ? inputs.ApiCredits : null,
                 GeminiApi = string.Equals(id, "gemini", StringComparison.OrdinalIgnoreCase) ? inputs.GeminiApi : null,
-                Windows = windows,
+                Windows = lockable, BankedResets = data.BankedResets, SpendLimit = data.SpendLimit,
                 Cost = settings.ShowCostTotals && cost?.HasData == true ? BuildCost(cost, today, now, rangeDays,
                     ProviderConstants.IsValidProvider(id) ? inputs.CostLedger : null, id) : null,
                 Week = WeekOutlookCalculator.Build(history, data.Session, data.Weekly, now),

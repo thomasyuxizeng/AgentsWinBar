@@ -110,10 +110,16 @@ public static class AllowanceRanking
         _ => WindowLine.NoValue
     };
 
+    /// <summary>The 5-hour column: "62%", "Locked" while the week is used up, a dash without a session.</summary>
+    public static string SessionUsed(Allowance allowance) => allowance.Session is not { } session ? WindowLine.NoValue
+        : session.Mark == PaceMark.Locked ? session.AtReset : session.Percent;
+
     /// <summary>"5-hour: 100% used, back in 2h 30m": the session in words, with what it does to the account; null without one.</summary>
     private static string? SessionTip(Allowance allowance)
     {
-        if (allowance.Session is not { } session || session.Percent == WindowLine.NoValue) return null;
+        if (allowance.Session is not { } session) return null;
+        if (session.Mark == PaceMark.Locked) return $"{WindowTitles.InGroup(session.Title)}: locked, weekly limit used up";
+        if (session.Percent == WindowLine.NoValue) return null;
         var use = $"{WindowTitles.InGroup(session.Title)}: {session.Percent} used";
         return session.Mark switch
         {

@@ -68,7 +68,7 @@ internal static class BarColours
     /// <summary>A Used number beside a bar that keeps its own colour carries the state instead: amber or red, readable in both themes.</summary>
     public static void ShowState(TextBlock number, WindowLine line)
     {
-        var level = WindowAccents.KeepsColour(line.Accent) ? UsageThresholds.Level(line.UsedPercent, line.Emphasis != StateEmphasis.Plain) : 0;
+        var level = WindowAccents.KeepsColour(line.Accent) ? UsageThresholds.Level(line.UsedPercent, line.Mark != PaceMark.Locked && line.Emphasis != StateEmphasis.Plain) : 0;
         Emphasise(number, Emphasis(level));
     }
 

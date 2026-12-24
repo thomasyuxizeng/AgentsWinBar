@@ -7,14 +7,15 @@ public enum StateEmphasis { Plain, Caution, Critical, Chip }
 public sealed record StateLabel(StateEmphasis Emphasis, string Text);
 
 /// <summary>
-/// The one place that decides what gets a filled chip on the dashboard and in the flyout. A chip says where to take the work in hand, and only two do:
+/// The one place that decides what gets a filled chip on the dashboard and in the flyout. A chip says what to do now, and only three do:
 /// <list type="bullet">
 /// <item>"Use next": the one account to go to (<see cref="AllowanceRanking.CanUseNext"/>).</item>
 /// <item>"Out in 32m": a limit that stops the work within <see cref="SoonMinutes"/>.</item>
+/// <item>"expires in 32m": a banked reset that is lost unless it is used within <see cref="SoonMinutes"/>.</item>
 /// </list>
-/// Everything else is text in its own column: red when it has stopped (at a limit, signed out, a failed refresh), amber when it runs out
-/// within <see cref="TodayMinutes"/> or the numbers are old, ordinary text otherwise. On the dashboard the "Out in" chip is in Needs attention only,
-/// and the card has the same words in amber.
+/// Everything else is text in its own column: red when it has stopped (at a limit, locked by one, signed out, a failed refresh), amber when it runs
+/// out or expires within <see cref="TodayMinutes"/> or the numbers are old, ordinary text otherwise. On the dashboard the chips with a time are in Needs
+/// attention only, and the card has the same words in amber.
 /// </summary>
 public static class ChipRule
 {
@@ -27,11 +28,15 @@ public static class ChipRule
     /// <param name="minutesToLimit">Until the limit at this pace; only read when it comes before the reset.</param>
     public static StateEmphasis For(PaceMark mark, double minutesToLimit) => mark switch
     {
-        PaceMark.AtLimit => StateEmphasis.Critical,
+        PaceMark.AtLimit or PaceMark.Locked => StateEmphasis.Critical,
         PaceMark.RunsOut when IsSoon(minutesToLimit) => StateEmphasis.Chip,
         PaceMark.RunsOut when minutesToLimit <= TodayMinutes => StateEmphasis.Caution,
         _ => StateEmphasis.Plain
     };
+
+    /// <summary>For a banked reset that is lost in <paramref name="minutesLeft"/> minutes.</summary>
+    public static StateEmphasis ForExpiry(double minutesLeft) =>
+        IsSoon(minutesLeft) ? StateEmphasis.Chip : minutesLeft <= TodayMinutes ? StateEmphasis.Caution : StateEmphasis.Plain;
 
     /// <summary>A window that will not last the piece of work being started.</summary>
     public static bool RunsOutSoon(PaceProjection pace) => pace.Kind == PaceKind.WillRunOut && IsSoon(pace.MinutesToLimit);

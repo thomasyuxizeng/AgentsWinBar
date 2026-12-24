@@ -80,6 +80,13 @@
                 <!-- One card a window (ShowWindows) -->
                 <StackPanel x:Name="WindowsHost" Spacing="12"/>
 
+                <!-- The monthly limit and the banked resets -->
+                <Border x:Name="LimitsSection" Visibility="Collapsed" Padding="10,8,10,10" CornerRadius="6"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                    <controls:AccountLimitsView x:Name="Limits"/>
+                </Border>
+
                 <Border x:Name="CostSection" Visibility="Collapsed" Padding="12" CornerRadius="6"
                         Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                         BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">

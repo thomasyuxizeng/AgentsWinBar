@@ -108,6 +108,8 @@
     <Compile Include="..\Helpers\WindowTitles.cs" Link="Linked\WindowTitles.cs" />
     <Compile Include="..\Helpers\PaceCalculator.cs" Link="Linked\PaceCalculator.cs" />
     <Compile Include="..\Helpers\WindowLine.cs" Link="Linked\WindowLine.cs" />
+    <Compile Include="..\Helpers\WindowLocks.cs" Link="Linked\WindowLocks.cs" />
+    <Compile Include="..\Helpers\BankedResetLine.cs" Link="Linked\BankedResetLine.cs" />
     <Compile Include="..\Helpers\RefreshFailure.cs" Link="Linked\RefreshFailure.cs" />
     <Compile Include="..\Helpers\WidgetBarSelector.cs" Link="Linked\WidgetBarSelector.cs" />
     <Compile Include="..\Helpers\WidgetSignature.cs" Link="Linked\WidgetSignature.cs" />

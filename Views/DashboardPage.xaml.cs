@@ -608,6 +608,8 @@ public sealed partial class DashboardPage : Page
               + (DashboardGlance.IsSignedOut(provider) || !string.IsNullOrWhiteSpace(provider.Error) ? 56 : 0)
               + (DashboardFormat.HasIncident(provider) ? 64 : 0)
               + (provider.Credits != null ? 30 : 0)
+              + (provider.SpendLimit != null ? 62 : 0)
+              + 18 * (provider.BankedResets?.Items.Select(r => r.Kind).Distinct().Count() ?? 0)
               + (provider.Week != null ? 28 : 0)
               + (provider.Cost != null ? 165 : 0)
               + ApiSectionHeight(provider.ApiCredits)

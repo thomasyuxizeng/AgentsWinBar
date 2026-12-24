@@ -104,7 +104,9 @@ public sealed partial class WindowHeader : UserControl
         var matters = line.Emphasis != StateEmphasis.Plain;
         AtReset.Set(_table || matters ? new(line.Emphasis, line.AtReset) : null);
         // A narrow row has room for one of them, and the warning matters more
-        DashboardFormat.SetVisible(EarlyText, line.ResetEarly && (_table || !matters));
+        var note = !_table && line.Note.Length > 0;
+        DashboardFormat.SetText(EarlyText, note ? line.Note : "Reset early");
+        DashboardFormat.SetVisible(EarlyText, (line.ResetEarly || note) && (_table || !matters));
         ToolTipService.SetToolTip(Root, line.Tip.Length > 0 ? line.Tip : null);
         AutomationProperties.SetName(this, line.Tip.Replace("\n", ". "));
     }

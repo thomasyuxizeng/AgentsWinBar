@@ -33,7 +33,7 @@ public sealed partial class AllowanceRow : UserControl
     {
         grid.ColumnSpacing = compact ? 8 : 12;
         grid.ColumnDefinitions.Clear();
-        foreach (var width in compact ? new double[] { 16, 164, 0, 42, 46, 40, 46, 38 } : [16, 210, 0, 66, 54, 66, 84, 66])
+        foreach (var width in compact ? new double[] { 16, 160, 0, 42, 46, 40, 46, 42 } : [16, 210, 0, 66, 54, 66, 84, 66])
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = width > 0 ? new GridLength(width) : new GridLength(1, GridUnitType.Star) });
     }
 
@@ -55,8 +55,9 @@ public sealed partial class AllowanceRow : UserControl
             Meter.Show(allowance.Line);
             BarColours.ShowState(UsedText, allowance.Line);
         }
-        DashboardFormat.SetText(SessionText, allowance.Session?.Percent ?? WindowLine.NoValue);
-        BarColours.Emphasise(SessionText, BarColours.Emphasis(UsageThresholds.Level(allowance.Session?.UsedPercent ?? 0)), quiet: true);
+        DashboardFormat.SetText(SessionText, AllowanceRanking.SessionUsed(allowance));
+        BarColours.Emphasise(SessionText, allowance.Session?.Mark == PaceMark.Locked ? StateEmphasis.Critical
+            : BarColours.Emphasis(UsageThresholds.Level(allowance.Session?.UsedPercent ?? 0)), quiet: true);
         AgeText.Set(allowance.OldReadingUtc is { } read ? new(StateEmphasis.Caution, StaleCaption.Old(read, nowUtc)) : null);
         DashboardFormat.SetVisible(NextPill, useNext);
         var opacity = allowance.OldReadingUtc != null ? DashboardFormat.OldNumbersOpacity : 1;

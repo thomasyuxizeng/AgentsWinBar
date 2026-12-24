@@ -83,4 +83,18 @@ public class CardNarrationTests
         var data = Empty with { Session = Window(5), ServiceStatus = new() { Indicator = ProviderStatusIndicator.Major, Description = "Partial System Outage" } };
         CardNarration.Card("Codex", data, Now).Should().EndWith("resets soon. Partial System Outage");
     }
+
+    [TestMethod]
+    public void Card_WithAMonthlyLimitAndBankedResets_SaysBoth()
+    {
+        var now = new DateTime(2026, 12, 25, 6, 0, 0, DateTimeKind.Utc);
+        var data = new UsageData
+        {
+            Provider = "claude", FetchedAt = now, LastSuccessfulFetch = now, Session = new UsageWindow { ReportedPercent = 20 },
+            SpendLimit = new() { UsedPercent = 25 }, BankedResets = new() { Items = [new(BankedResetKind.Full, 1, now.AddHours(76))] }
+        };
+
+        CardNarration.Card("Claude", data, now).Should().Be("Claude. 5-hour 20% used. Monthly spend: 25% used. Full reset 1 banked, expires in 3d 4h");
+        CardNarration.Card("Claude", data with { SpendLimit = null, BankedResets = new() }, now).Should().Be("Claude. 5-hour 20% used");
+    }
 }
