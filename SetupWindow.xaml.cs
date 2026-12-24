@@ -33,7 +33,8 @@ public sealed partial class SetupWindow : Window
 
         // Set window size
         _appWindow = AppWindow;
-        _appWindow.Resize(new Windows.Graphics.SizeInt32(500, 600));
+        var scale = Helpers.WindowZOrder.GetScale(WindowNative.GetWindowHandle(this));
+        _appWindow.Resize(new Windows.Graphics.SizeInt32(Helpers.WindowPixels.For(500, scale), Helpers.WindowPixels.For(600, scale)));
 
         // Apply theme first, then set icon based on theme
         App.ApplyTheme();
@@ -138,6 +139,7 @@ public sealed partial class SetupWindow : Window
         var isLight = IsAppLightTheme();
         var iconName = isLight ? "app-dark.ico" : "app.ico";
         _appWindow.SetIcon($"Assets/{iconName}");
+        Helpers.CaptionButtons.Colour(_appWindow.TitleBar, isLight);
     }
 
     private bool IsAppLightTheme()

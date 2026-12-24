@@ -99,7 +99,8 @@ public sealed partial class MainWindow : Window
     private readonly ISettingsService _settingsService;
     private readonly UISettings _uiSettings;
     private TaskbarIcon? _trayIcon;
-    private const int WindowWidth = 400;
+    private const int BaseWindowWidth = 400;
+    private int WindowWidth => WindowPixels.For(BaseWindowWidth, CurrentScale());
     /// <summary>The flyout's original fixed height, now its minimum: it grows to fit every provider card (FitFlyoutHeight).</summary>
     private const int WindowHeight = 480;
     private const int WindowMarginRight = 7;  // Adjusted for window shadow (target: 15px from edge)
@@ -729,7 +730,7 @@ public sealed partial class MainWindow : Window
             if (workArea.Height <= 0) return;
             var scale = CurrentScale();
             var chrome = AppWindow.Size.Height - AppWindow.ClientSize.Height;
-            var height = FlyoutHeight.Fit(page.FullHeight(), scale, chrome, WindowHeight,
+            var height = FlyoutHeight.Fit(page.FullHeight(), scale, chrome, WindowPixels.For(WindowHeight, scale),
                 FlyoutHeight.Max(workArea.Height, WindowMarginBottom, WindowTopGapDip, scale));
             _windowHeight = height;
             if (Math.Abs(height - AppWindow.Size.Height) <= 1) return;

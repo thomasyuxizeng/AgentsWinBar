@@ -31,7 +31,8 @@ public sealed partial class SettingsWindow : Window
 
         // Set window size
         _appWindow = AppWindow;
-        _appWindow.Resize(new Windows.Graphics.SizeInt32(520, 680));
+        var scale = Helpers.WindowZOrder.GetScale(WindowNative.GetWindowHandle(this));
+        _appWindow.Resize(new Windows.Graphics.SizeInt32(Helpers.WindowPixels.For(520, scale), Helpers.WindowPixels.For(680, scale)));
 
         // Track window
         App.Windows.Add(this);
@@ -140,6 +141,7 @@ public sealed partial class SettingsWindow : Window
         var isLight = IsAppLightTheme();
         var iconName = isLight ? "app-dark.ico" : "app.ico";
         _appWindow.SetIcon($"Assets/{iconName}");
+        Helpers.CaptionButtons.Colour(_appWindow.TitleBar, isLight);
     }
 
     private bool IsAppLightTheme()

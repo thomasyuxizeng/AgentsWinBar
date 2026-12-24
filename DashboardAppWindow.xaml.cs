@@ -478,14 +478,7 @@ public sealed partial class DashboardAppWindow : Window
         var icon = light ? "app-dark.ico" : "app.ico";
         _appWindow.SetIcon($"Assets/{icon}");
         TitleIcon.Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri($"ms-appx:///Assets/{icon}")) { DecodePixelWidth = 32 };
-        if (_appWindow.TitleBar is not { } titleBar) return;
-        // Left to itself Windows colours these for the system's theme, not the window's
-        var ink = light ? Colors.Black : Colors.White;
-        titleBar.ButtonForegroundColor = ink;
-        titleBar.ButtonHoverForegroundColor = ink;
-        titleBar.ButtonPressedForegroundColor = ink;
-        titleBar.ButtonHoverBackgroundColor = Windows.UI.Color.FromArgb(24, ink.R, ink.G, ink.B);
-        titleBar.ButtonPressedBackgroundColor = Windows.UI.Color.FromArgb(16, ink.R, ink.G, ink.B);
+        Helpers.CaptionButtons.Colour(_appWindow.TitleBar, light);
     }
 
     /// <summary>
