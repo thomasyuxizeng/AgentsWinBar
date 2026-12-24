@@ -40,6 +40,7 @@ public sealed partial class WindowHeader : UserControl
             PaceColumn.Width = value ? new GridLength(PaceWidth) : GridLength.Auto;
             ResetColumn.Width = value ? new GridLength(ResetWidth) : GridLength.Auto;
             UsedColumn.Width = value ? new GridLength(UsedWidth) : GridLength.Auto;
+            Root.ColumnSpacing = value ? Gap : 6;
             TitleText.FontSize = UsedText.FontSize = value ? 14 : 12;
             TitleText.FontWeight = value ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
             Apply();
@@ -51,10 +52,11 @@ public sealed partial class WindowHeader : UserControl
     private void Apply()
     {
         var line = Line ?? WindowLine.Empty;
-        DashboardFormat.SetText(TitleText, line.Title);
         DashboardFormat.SetText(UsedText, line.Percent);
         DashboardFormat.SetText(ResetText, _table || line.Reset.Length == 0 ? line.Reset : $"↻ {line.Reset}");
         var warn = !_table && line.Mark == PaceMark.RunsOut;
+        // Beside a warning there is no room for the whole word, and the end of the name ("5h") is what tells the rows apart
+        DashboardFormat.SetText(TitleText, warn ? line.Title.Replace("External ", "Ext. ") : line.Title);
         // The full red bar and "100%" already say it in the narrow row
         Chip.Set(warn || !_table && line.Mark == PaceMark.AtLimit ? PaceMark.None : line.Mark, _table ? line.Pace : line.Pace.Replace("Reset early", "Early"));
         DashboardFormat.SetVisible(Warning, warn);

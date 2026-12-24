@@ -6,7 +6,7 @@
     xmlns:controls="using:AgentsWinBar.Controls"
     IsTabStop="False" HorizontalContentAlignment="Stretch">
     <!-- Name, pace, time to the reset, percent used -->
-    <Grid x:Name="Root" ColumnSpacing="8" Background="Transparent">
+    <Grid x:Name="Root" ColumnSpacing="6" Background="Transparent">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*"/>
             <ColumnDefinition x:Name="PaceColumn" Width="Auto"/>
