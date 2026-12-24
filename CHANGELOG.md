@@ -7,11 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-25
+
 ### Added
-- Track more than one Claude account. In **Claude accounts** in Settings, enter a label and the Claude Code config folder (`CLAUDE_CONFIG_DIR`) for each additional sign-in. Choose which account the taskbar strip and floating overlay show. Removing the selected account switches both back to the main account on Save.
-- Each Claude account has its own flyout card, dashboard panel, graphs, usage history, reset tracking and sign-in status. Additional accounts use `claude:<account id>` in `usage-history.json`. Cost and token totals stay with the main account.
-- Additional Claude accounts are read-only. When a sign-in expires, AgentsWinBar waits for Claude Code to renew it in that folder. Removing an account stops monitoring it and leaves its sign-in untouched. Background renewal for the main account works as before.
-- The Claude and Gemini accounts cards each have a **Show graphs** checkbox for every additional account. Settings also shows each account in **Sign-ins**.
+- Track more than one Claude account. In **Claude accounts** in Settings, add a label and the Claude Code config folder (`CLAUDE_CONFIG_DIR`) for each extra sign-in. Each account gets its own flyout card, dashboard panel, graphs (with a **Show graphs** checkbox per extra account on the Claude and Gemini accounts cards), usage history (`claude:<account id>` in `usage-history.json`), reset tracking and sign-in status, and appears in **Sign-ins**. Cost and token totals stay with the main account.
+- Additional Claude accounts are read-only: AgentsWinBar waits for Claude Code to renew expired sign-ins in that folder and leaves them untouched when you remove an account (main-account background renewal works as before). Clicking **Sign in** on an extra Claude or Gemini account opens that account's sign-in in its own folder.
+- **Where to work next** on the dashboard compares every account's weekly limit in one table (Weekly used, Resets in, Left per day, Unused at reset, 5-hour used) and marks one account "Use next", skipping accounts running out within the hour, accounts with old readings, and accounts whose 5-hour window is locked.
+- **Arrange** mode on the dashboard toolbar lets you reorder cards by mouse, touch or arrow buttons, choose 1 to 4 columns, hide cards or sections (**Where to work next**, spend card, graphs), and save or reset your layout.
+- **At list prices** spend card and dashboard period picker (Today, 7 days, 30 days, 90 days) show total list-price usage, the change from the previous period, and splits by provider, model or day. Set each account's plan price from pre-filled December 2026 list prices (with monthly or annual billing and nonprofit discounts for Claude Team Standard, Claude Team Premium and ChatGPT Business Standard) or enter a custom price to see how many times your plan price your usage is worth ("vs plan").
+- **Mini displays** in Settings lets you choose which account appears in the taskbar strip and which appears in the floating overlay separately, or choose none (old settings carry over). Extra accounts starting with the same letter get two-letter labels (such as "Ui" and "Uo").
+- Banked resets for Claude (Full, 5-hour, Weekly and Fable resets) and Codex appear as a quiet line under each provider's limits with the count and next expiry, hidden when none are banked. AgentsWinBar only shows them and never uses one; if reading Codex's list fails, usage readings are unaffected.
+- Provider cards now include rows for Claude's monthly extra-usage spend (against its monthly limit) and Codex's monthly credit limit.
+
+### Changed
+- Dashboard cards now sit in provider columns by default (Claude left, Codex middle, Gemini right, extra accounts under their provider). On the dashboard and tray flyout, each usage window is a single row with column headings above its bar (Used, At reset, Resets in on the dashboard; Resets in and Used in the flyout) instead of lines of text. Window names match everywhere: "5-hour" and "Weekly", Gemini's Claude and GPT limits sit under "Claude and GPT models", and "Fable only" is now "Fable".
+- Dashboard and flyout usage bars keep their 1.8.1 colours and lavender time layer and gain a magenta marker showing where usage is heading at reset (at the end of the bar if it will run out early). The taskbar strip and floating overlay do not get the marker and otherwise look and behave as in 1.8.1.
+- Highlighting is quieter. Coloured chips appear only for "Use next" and limits running out within an hour; capped limits, sign-outs and failed refreshes use red text, limits running out within 12 hours or old readings use amber text, and later forecasts are plain values. **Needs attention** now lists only urgent items (capped limits, limits running out within an hour, sign-outs, failed refreshes, major outages and expiring banked resets).
+- Provider status dots appear only during an incident with its text, and error rows are shorter (such as "Signed out" with **Sign in**, or "Refresh failed · HTTP 503" with **Retry**). Full messages, dates and explanations are in tooltips and screen-reader names.
+- When a weekly limit is used up, its 5-hour row shows "Locked" and counts down to the weekly reset instead of looking available. Old readings are dimmed, drop their forecast, and show a dash once their window has reset since the reading.
+- Dashboard graphs now split into **Since last reset** and **Day by day** tabs with directly labelled lines.
+- Tray flyout cards are now real buttons reachable by keyboard, and loading, signed-out and no-provider states show text.
+- Lower memory and redraw work: refreshes use about half as much memory, closing the dashboard frees its copy of usage history, the daily cost chart redraws only changed bars, and the strip, overlay and flyout rebuild once per batch of changes.
+
+### Fixed
+- The taskbar strip no longer freezes for minutes after launch on a busy PC. The tray icon library's efficiency mode had lowered the app to Windows' lowest (Idle) process priority; power saving (EcoQoS) stays on and now starts after the strip is first drawn.
+- Cost-log scans no longer run in Windows background mode, which could stall other threads.
+- Codex usage forecasts still work when a window's length is omitted, falling back to the usual duration (5 hours, or 30 days on Free and Go plans, and 7 days for weekly).
+- Settings and Setup title bar buttons now match the window's theme (fixing white-on-white buttons in a light window on a dark system), and small windows stay roomy above 150% display scale.
 
 ## [1.8.1] - 2026-12-16
 
@@ -423,7 +445,8 @@ Early-reset detection cannot tell an account switch from a reset; if saving earl
 - Window slide-in animation from system tray
 - Setup wizard for first-time configuration
 
-[Unreleased]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.8.1...HEAD
+[Unreleased]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.9.0...HEAD
+[1.9.0]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.8.1...v1.9.0
 [1.8.1]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.8.0...v1.8.1
 [1.8.0]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.7.3...v1.8.0
 [1.7.3]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.7.2...v1.7.3
