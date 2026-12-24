@@ -197,6 +197,7 @@ public sealed partial class DashboardAppWindow : Window
                 App.LogHandled("Dashboard page cleanup", ex);
             }
         }
+        _dashboardService.ReleaseHistory();
         try { PageHost.Content = null; }
         catch (Exception ex) { _logger.LogError(ex, "Dashboard page host detach failed"); }
     }

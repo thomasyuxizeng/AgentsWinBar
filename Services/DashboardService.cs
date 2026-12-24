@@ -82,6 +82,15 @@ public sealed class DashboardService : IDashboardService
         });
     }
 
+    public void ReleaseHistory()
+    {
+        lock (_gate)
+        {
+            _cachedHistoryRevision = -1;
+            _cachedHistorySamples = [];
+        }
+    }
+
     private GeminiApiSpendInfo? CurrentGeminiSpend()
     {
         lock (_gate)

@@ -246,6 +246,26 @@ public class DashboardServiceTests
     }
 
     [TestMethod]
+    public void ReleaseHistory_AfterASnapshot_FreesTheSamplesAndTheNextSnapshotReadsThemAgain()
+    {
+        var now = _clock.Now.UtcDateTime;
+        _history.Add(new() { Timestamp = now, Provider = "claude", WindowKey = "session", UsedPercent = 20 }, now);
+        IReadOnlyList<UsageData> providers = [new() { Provider = "claude", FetchedAt = now }];
+        var before = _service.GetSnapshot(providers, null);
+        CachedSamples().Should().ContainSingle();
+
+        _service.ReleaseHistory();
+
+        CachedSamples().Should().BeEmpty();
+        _service.GetSnapshot(providers, null).Should().BeEquivalentTo(before);
+        CachedSamples().Should().ContainSingle();
+    }
+
+    private IReadOnlyList<UsageHistorySample> CachedSamples() =>
+        (IReadOnlyList<UsageHistorySample>)typeof(DashboardService)
+            .GetField("_cachedHistorySamples", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(_service)!;
+
+    [TestMethod]
     public void GetSnapshot_HistoryFileExists_ReturnsFileSize()
     {
         Directory.CreateDirectory(_directory);
