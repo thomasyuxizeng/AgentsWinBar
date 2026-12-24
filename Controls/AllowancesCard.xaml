@@ -26,7 +26,7 @@
         <StackPanel Spacing="4">
             <!-- The same columns as AllowanceRow, so the captions sit over their numbers -->
             <Grid ColumnSpacing="12" Background="Transparent"
-                  ToolTipService.ToolTip="Best used first: unused allowance is lost at its reset, so the one with the most left for the time left comes first. Each percentage is of that account's own plan. Filled bar: what is left. Line: how much of the window's time is left.">
+                  ToolTipService.ToolTip="Order: best used first. What is unused at a reset is lost, so the most left for the time left comes first&#x0a;Left: of that account's own plan&#x0a;Budget: the use that finishes it exactly at the reset&#x0a;Bar: what is left&#x0a;Line on the bar: the time left">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
@@ -36,15 +36,15 @@
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="16"/>
                         <ColumnDefinition x:Name="NameCaptionColumn" Width="148"/>
-                        <ColumnDefinition Width="1.1*" MinWidth="48"/>
+                        <ColumnDefinition Width="*" MinWidth="48"/>
                         <ColumnDefinition Width="40"/>
                         <ColumnDefinition Width="56"/>
                         <ColumnDefinition Width="68"/>
-                        <ColumnDefinition x:Name="NoteCaptionColumn" Width="2*"/>
+                        <ColumnDefinition x:Name="NoteCaptionColumn" Width="156"/>
                     </Grid.ColumnDefinitions>
                     <TextBlock Grid.Column="3" Text="Left" Style="{StaticResource ColumnCaption}"/>
                     <TextBlock Grid.Column="4" Text="Resets in" Style="{StaticResource ColumnCaption}"/>
-                    <TextBlock Grid.Column="5" Text="To use it all" Style="{StaticResource ColumnCaption}"/>
+                    <TextBlock Grid.Column="5" Text="Budget" Style="{StaticResource ColumnCaption}"/>
                 </Grid>
             </Grid>
             <StackPanel x:Name="Rows" Spacing="0"/>

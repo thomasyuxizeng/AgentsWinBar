@@ -53,8 +53,8 @@
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock Text="ESTIMATED SPEND" Style="{StaticResource SectionCaption}" VerticalAlignment="Center" Margin="0,0,0,3" TextTrimming="CharacterEllipsis"
-                               ToolTipService.ToolTip="List-price estimate from the session logs on this PC, not your bill"/>
+                    <TextBlock Text="EST. SPEND" AutomationProperties.Name="Estimated spend" Style="{StaticResource SectionCaption}" VerticalAlignment="Center" Margin="0,0,0,3" TextTrimming="CharacterEllipsis"
+                               ToolTipService.ToolTip="Estimated from the session logs on this PC at list prices. Not your bill."/>
                     <SelectorBar x:Name="GroupBar" Grid.Column="1" Padding="0" SelectionChanged="OnGroupChanged"
                                  AutomationProperties.Name="Split the spend by">
                         <SelectorBarItem Text="Provider" Style="{StaticResource GroupItem}" AutomationProperties.Name="Spend by provider"/>
@@ -67,10 +67,11 @@
                     <TextBlock FontSize="24" FontWeight="SemiBold" LineHeight="30" TextTrimming="CharacterEllipsis">
                         <Run x:Name="Total"/><Run x:Name="Period" FontSize="13" FontWeight="Normal" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                     </TextBlock>
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <FontIcon x:Name="TrendIcon" FontFamily="Segoe Fluent Icons" FontSize="11" VerticalAlignment="Center"
-                                  Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                        <TextBlock x:Name="Trend" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                    <!-- The change against the period before (in words in the tooltip), then the tokens -->
+                    <StackPanel x:Name="TrendPanel" Orientation="Horizontal" Spacing="4" Background="Transparent">
+                        <FontIcon x:Name="TrendIcon" FontFamily="Segoe Fluent Icons" FontSize="11" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="Trend" FontSize="12" FontWeight="SemiBold" Margin="0,0,10,0" Typography.NumeralAlignment="Tabular"/>
+                        <TextBlock x:Name="Tokens" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                     </StackPanel>
                 </StackPanel>
 
@@ -98,10 +99,12 @@
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <TextBlock x:Name="ValueText" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                <TextBlock x:Name="ValueText" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+                    <Run x:Name="ValueMultiple" FontWeight="SemiBold"/><Run x:Name="ValueNote" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                </TextBlock>
                 <Button x:Name="PricesButton" Grid.Column="1" Padding="8,3" Margin="0,0,-8,0" FontSize="12" VerticalAlignment="Center"
                         Background="Transparent" BorderThickness="0" Click="OnPricesClicked"
-                        ToolTipService.ToolTip="Enter what you pay a month to see what your use is worth against it"/>
+                        ToolTipService.ToolTip="Is it worth it? Enter what you pay a month to compare it with your use at list prices"/>
             </Grid>
         </Grid>
     </Border>

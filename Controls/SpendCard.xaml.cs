@@ -70,9 +70,20 @@ public sealed partial class SpendCard : UserControl
         DashboardFormat.SetText(Total, DashboardFormat.Money(s.TotalCostRange, s.CostCurrency));
         // A period reaching back before the cost data says from when it counts, like the provider cards
         var coveredFrom = snapshot.Providers.Select(p => p.Cost?.RangeCoveredFrom).Max();
-        DashboardFormat.SetText(Period, s.CostRangeDays <= 1 ? "  today so far" : coveredFrom is { } from ? $"  since {from:d MMM}" : $"  in {s.CostRangeDays} days");
+        DashboardFormat.SetText(Period, s.CostRangeDays <= 1 ? "  today" : coveredFrom is { } from ? $"  since {from:d MMM}" : $"  {s.CostRangeDays} days");
         var trend = DashboardInsights.TrendText(s.TotalCostRange, s.TotalCostPreviousRange, s.CostRangeDays, s.CostCurrency);
-        DashboardFormat.SetText(Trend, trend is null ? DashboardFormat.TokenCount(s.TotalTokensRange) : $"{trend} · {DashboardFormat.TokenCount(s.TotalTokensRange)}");
+        // With Today picked the period before is yesterday, a whole day against part of one: an amount, not a change
+        var change = s.CostRangeDays <= 1 ? trend ?? string.Empty : DashboardInsights.TrendShort(s.TotalCostRange, s.TotalCostPreviousRange, s.CostRangeDays);
+        var tokens = DashboardFormat.TokenCount(s.TotalTokensRange);
+        DashboardFormat.SetText(Trend, change);
+        DashboardFormat.SetVisible(Trend, change.Length > 0);
+        DashboardFormat.SetText(Tokens, tokens);
+        var trendTip = trend is null ? tokens : $"{trend}\n{tokens}";
+        if (ToolTipService.GetToolTip(TrendPanel) as string != trendTip)
+        {
+            ToolTipService.SetToolTip(TrendPanel, trendTip);
+            AutomationProperties.SetName(Trend, trend ?? string.Empty);
+        }
         DashboardFormat.SetVisible(TrendIcon, trend != null);
         var glyph = DashboardFormat.TrendGlyph(DashboardInsights.TrendDirection(s.TotalCostRange, s.TotalCostPreviousRange, s.CostRangeDays));
         if (TrendIcon.Glyph != glyph) TrendIcon.Glyph = glyph;
@@ -85,14 +96,20 @@ public sealed partial class SpendCard : UserControl
             : DashboardInsights.SpendByProvider(snapshot.Providers, _view.PlanPrices, Today), s.CostCurrency);
 
         var value = DashboardInsights.Value(snapshot.Providers, _view.PlanPrices, Today);
-        DashboardFormat.SetText(ValueText, value is { } v
-            ? $"Worth {DashboardInsights.MultipleText(v.Multiple)} what you pay ({DashboardFormat.Money(v.MonthlyTotal, s.CostCurrency)} a month)"
-            : _view.PlanPrices.Count > 0 ? "Add the missing plan prices to compare" : string.Empty);
-        ToolTipService.SetToolTip(ValueText, value == null ? null : "This period's use at list prices against your plans' prices for the same days. Use of accounts without logs on this PC is not included.");
-        var button = _view.PlanPrices.Count > 0 ? "Plan prices" : "Is it worth it? Add plan prices";
+        DashboardFormat.SetText(ValueMultiple, value is { } v ? DashboardInsights.MultipleText(v.Multiple) : string.Empty);
+        DashboardFormat.SetText(ValueNote, value is { } w ? $" plan price  {CostFormatter.Money(w.MonthlyTotal, s.CostCurrency).Replace(".00", string.Empty)}/mo" : string.Empty);
+        var worth = value is { } x ? $"Worth {DashboardInsights.MultipleText(x.Multiple)} what you pay ({DashboardFormat.Money(x.MonthlyTotal, s.CostCurrency)} a month)\n" +
+            "This period's use at list prices against your plans' prices for the same days.\nUse of accounts without logs on this PC is not included." : null;
+        if (ToolTipService.GetToolTip(ValueText) as string != worth)
+        {
+            ToolTipService.SetToolTip(ValueText, worth);
+            AutomationProperties.SetName(ValueText, worth?.Replace("\n", ". ") ?? string.Empty);
+        }
+        // "+" while a price is missing, so there is nothing to compare with yet
+        var button = value != null ? "Plan prices" : "+ Plan prices";
         if (PricesButton.Content as string != button) PricesButton.Content = button;
-        Grid.SetColumn(PricesButton, ValueText.Text.Length > 0 ? 1 : 0);
-        PricesButton.Margin = ValueText.Text.Length > 0 ? new Thickness(0, 0, -8, 0) : new Thickness(-8, 0, 0, 0);
+        Grid.SetColumn(PricesButton, value != null ? 1 : 0);
+        PricesButton.Margin = value != null ? new Thickness(0, 0, -8, 0) : new Thickness(-8, 0, 0, 0);
     }
 
     // ---- By provider or model ----
@@ -249,7 +266,7 @@ public sealed partial class SpendCard : UserControl
         {
             if (_snapshot is not { } snapshot) return;
             var panel = new StackPanel { Spacing = 8, Width = 340 };
-            panel.Children.Add(new TextBlock { Text = "What you pay a month", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+            panel.Children.Add(new TextBlock { Text = $"Plan prices, {snapshot.Summary.CostCurrency} a month", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
             var boxes = new List<(string Id, NumberBox Box)>();
             foreach (var provider in snapshot.Providers)
             {
@@ -271,7 +288,7 @@ public sealed partial class SpendCard : UserControl
             }
             panel.Children.Add(new TextBlock
             {
-                Text = $"In {snapshot.Summary.CostCurrency}. Compared with your use at list prices, from the session logs on this PC.", TextWrapping = TextWrapping.Wrap, FontSize = 12, Opacity = 0.7
+                Text = "Compared with your use at list prices.", TextWrapping = TextWrapping.Wrap, FontSize = 12, Opacity = 0.7
             });
             var flyout = new Flyout { Content = panel, Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight };
             void Closed(object? s, object args)

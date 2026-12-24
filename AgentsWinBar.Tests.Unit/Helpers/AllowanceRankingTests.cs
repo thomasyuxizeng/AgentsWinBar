@@ -113,10 +113,10 @@ public class AllowanceRankingTests
     [TestMethod]
     public void BudgetText_SaysHowMuchADayFinishesIt()
     {
-        AllowanceRanking.BudgetText(Rank(Provider("a", Weekly(55, 30))).Single()).Should().Be("36% a day");
+        AllowanceRanking.BudgetText(Rank(Provider("a", Weekly(55, 30))).Single()).Should().Be("36%/day");
         // Under a day to go there is no daily amount
-        AllowanceRanking.BudgetText(Rank(Provider("a", Weekly(55, 10))).Single()).Should().Be("all of it");
-        AllowanceRanking.BudgetText(Rank(Provider("a", Weekly(98, 150))).Single()).Should().Be("<1% a day");
+        AllowanceRanking.BudgetText(Rank(Provider("a", Weekly(55, 10))).Single()).Should().Be("all");
+        AllowanceRanking.BudgetText(Rank(Provider("a", Weekly(98, 150))).Single()).Should().Be("<1%/day");
         AllowanceRanking.BudgetText(Rank(Provider("a", Weekly(100, 50))).Single()).Should().BeEmpty();
     }
 
@@ -145,5 +145,24 @@ public class AllowanceRankingTests
 
         allowance.IsStale.Should().BeTrue();
         AllowanceRanking.NoteText(allowance, Now).Should().Be("On pace · stale");
+    }
+
+    [TestMethod]
+    public void Mark_ChipsWhatHoldsItBackAndSaysWhenItIsBack()
+    {
+        AllowanceRanking.Mark(Rank(Provider("a", Session(100, 2.5), Weekly(10, 40))).Single(), Now).Should().Be((PaceMark.AtLimit, "Session 100%", "↻ 2h 30m"));
+        AllowanceRanking.Mark(Rank(Provider("a", Session(96.7, 1.5), Weekly(10, 40))).Single(), Now).Should().Be((PaceMark.AtLimit, "Session 96%", "↻ 1h 30m"));
+        AllowanceRanking.Mark(Rank(Provider("a", Session(10), Weekly(100, 40))).Single(), Now).Should().Be((PaceMark.AtLimit, "At limit", ""));
+        AllowanceRanking.Mark(Rank(Provider("a", Session(10), Weekly(93, 40))).Single(), Now).Should().Be((PaceMark.AtLimit, "Nearly out", ""));
+    }
+
+    [TestMethod]
+    public void Mark_ForAnOpenAllowance_IsItsPace()
+    {
+        // Half the week gone
+        AllowanceRanking.Mark(Rank(Provider("a", Weekly(75, 84))).Single(), Now).Should().Be((PaceMark.RunsOut, "Out in 1d 4h", ""));
+        AllowanceRanking.Mark(Rank(Provider("a", Weekly(30, 84))).Single(), Now).Should().Be((PaceMark.None, "", "40% spare"));
+        AllowanceRanking.Mark(Rank(Provider("a", Weekly(48, 84))).Single(), Now).Should().Be((PaceMark.None, "", "On pace"));
+        AllowanceRanking.Mark(Rank(Provider("a", Weekly(0, 167.9))).Single(), Now).Should().Be((PaceMark.None, "", ""));
     }
 }
