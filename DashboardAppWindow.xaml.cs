@@ -470,7 +470,17 @@ public sealed partial class DashboardAppWindow : Window
     private void UpdateWindowIcon()
     {
         var light = Content is FrameworkElement { ActualTheme: ElementTheme.Light };
-        _appWindow.SetIcon($"Assets/{(light ? "app-dark.ico" : "app.ico")}");
+        var icon = light ? "app-dark.ico" : "app.ico";
+        _appWindow.SetIcon($"Assets/{icon}");
+        TitleIcon.Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri($"ms-appx:///Assets/{icon}")) { DecodePixelWidth = 32 };
+        if (_appWindow.TitleBar is not { } titleBar) return;
+        // Left to itself Windows colours these for the system's theme, not the window's
+        var ink = light ? Colors.Black : Colors.White;
+        titleBar.ButtonForegroundColor = ink;
+        titleBar.ButtonHoverForegroundColor = ink;
+        titleBar.ButtonPressedForegroundColor = ink;
+        titleBar.ButtonHoverBackgroundColor = Windows.UI.Color.FromArgb(24, ink.R, ink.G, ink.B);
+        titleBar.ButtonPressedBackgroundColor = Windows.UI.Color.FromArgb(16, ink.R, ink.G, ink.B);
     }
 
     /// <summary>

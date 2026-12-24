@@ -17,7 +17,7 @@
         <!-- Custom title bar (Mica shows through) -->
         <Grid x:Name="AppTitleBar" Grid.Row="0" Height="40" Background="Transparent">
             <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" Margin="16,0,0,0">
-                <Image Source="ms-appx:///Assets/Square44x44Logo.targetsize-24_altform-unplated.png" Width="16" Height="16"/>
+                <Image x:Name="TitleIcon" Width="16" Height="16"/>
                 <TextBlock Text="AgentsWinBar Dashboard" Style="{StaticResource CaptionTextBlockStyle}"
                            VerticalAlignment="Center"/>
             </StackPanel>
