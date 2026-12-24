@@ -4,7 +4,7 @@ namespace AgentsWinBar.Helpers;
 
 /// <summary>
 /// One row of the spend breakdown: a provider or a model, its cost in the period and its share of all of it.
-/// <paramref name="PlanMultiple"/>: how many times the plan's price (for the same days) that use is worth, when the owner entered a price.
+/// <paramref name="PlanMultiple"/>: how many times the plan's price (for the same days) that use is worth, when that price is known.
 /// </summary>
 public sealed record SpendRow(string Key, string ProviderId, string Name, decimal Cost, double Percent, double? PlanMultiple = null);
 
@@ -19,7 +19,7 @@ public sealed record SpendDay(DateOnly Date, IReadOnlyList<decimal> Costs)
 
 /// <summary>
 /// The dashboard's spend answers, computed only from what the snapshot already holds: where the period's spend went, how it compares
-/// with the period before and what it is worth against the plans' prices. No WinUI types, so it is unit tested; the page
+/// with the period before and what it is worth against the plans' prices (<see cref="AccountPricing"/>). No WinUI types, so it is unit tested; the page
 /// only formats the results.
 /// </summary>
 public static class DashboardInsights
@@ -72,8 +72,8 @@ public static class DashboardInsights
 
     /// <summary>
     /// The period's use at list prices against what the plans cost for the same days. Null until every account that reports cost
-    /// has a price: a total that leaves one out would flatter the rest. Accounts with a price but no local logs (an
-    /// additional account) count towards what is paid.
+    /// has a price: a total that leaves one out would flatter the rest. Every account's price counts towards what is paid, also without
+    /// local logs (an additional account), and a price of 0 is a price.
     /// </summary>
     public static PlanValue? Value(IReadOnlyList<DashboardProvider>? providers, IReadOnlyDictionary<string, decimal>? planPrices, DateOnly today)
     {
@@ -94,7 +94,7 @@ public static class DashboardInsights
         (multiple >= 10 ? multiple.ToString("#,0", Invariant) : multiple.ToString("0.0", Invariant)) + "x";
 
     private static decimal? Price(IReadOnlyDictionary<string, decimal>? prices, string id) =>
-        prices != null && prices.TryGetValue(id, out var price) && price > 0 ? price : null;
+        prices != null && prices.TryGetValue(id, out var price) && price >= 0 ? price : null;
 
     /// <summary>A month's price is spread over 30 days, so the last 30 days compare with exactly one month.</summary>
     private static double? Multiple(decimal cost, decimal monthly, int days) =>

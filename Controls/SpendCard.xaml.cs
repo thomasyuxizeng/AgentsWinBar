@@ -11,7 +11,7 @@ namespace AgentsWinBar.Controls;
 
 /// <summary>
 /// The period's estimated spend across providers: the total and how it compares with the period before, where it went (by provider,
-/// model or day) and what it is worth against the plans' prices the owner entered. Changes are made on the live
+/// model or day) and what it is worth against the plans' prices. Changes are made on the live
 /// <see cref="DashboardViewSettings"/> and announced with <see cref="ViewChanged"/>.
 /// </summary>
 public sealed partial class SpendCard : UserControl
@@ -92,24 +92,27 @@ public sealed partial class SpendCard : UserControl
         if (TrendIcon.Glyph != glyph) TrendIcon.Glyph = glyph;
         DashboardFormat.SetVisible(TrendIcon, glyph.Length > 0);
 
+        var prices = AccountPricing.Prices(snapshot.Providers, _view);
         var byDay = _view.SpendBy == SpendGrouping.Day;
         DashboardFormat.SetVisible(Rows, !byDay);
         DashboardFormat.SetVisible(DaysPanel, byDay);
         if (byDay) UpdateDays(snapshot);
         else UpdateRows(_view.SpendBy == SpendGrouping.Model ? DashboardInsights.SpendByModel(snapshot.Providers, MaxModels)
-            : DashboardInsights.SpendByProvider(snapshot.Providers, _view.PlanPrices, Today), s.CostCurrency);
+            : DashboardInsights.SpendByProvider(snapshot.Providers, prices, Today), s.CostCurrency);
 
-        var value = DashboardInsights.Value(snapshot.Providers, _view.PlanPrices, Today);
+        var value = DashboardInsights.Value(snapshot.Providers, prices, Today);
         DashboardFormat.SetText(ValueMultiple, value is { } v ? DashboardInsights.MultipleText(v.Multiple) : string.Empty);
         DashboardFormat.SetText(ValueNote, value is { } w ? $" plan price  {CostFormatter.Money(w.MonthlyTotal, s.CostCurrency).Replace(".00", string.Empty)}/mo" : string.Empty);
         var worth = value is { } x ? $"Worth {DashboardInsights.MultipleText(x.Multiple)} what you pay ({DashboardFormat.Money(x.MonthlyTotal, s.CostCurrency)} a month)\n" +
+            string.Concat(snapshot.Providers.Select(p => AccountPricing.For(p, _view) is { Price: { } paid } account
+                ? $"{p.DisplayName}: {account.Description}, {DashboardFormat.Money(paid, s.CostCurrency)}\n" : $"{p.DisplayName}: not set\n")) +
             "This period's use at list prices against your plans' prices for the same days.\nUse of accounts without logs on this PC is not included." : null;
         if (ToolTipService.GetToolTip(ValueText) as string != worth)
         {
             ToolTipService.SetToolTip(ValueText, worth);
             AutomationProperties.SetName(ValueText, worth?.Replace("\n", ". ") ?? string.Empty);
         }
-        // "+" while a price is missing, so there is nothing to compare with yet
+        // "+" while the price of an account with cost is missing, so there is nothing to compare with yet
         var button = value != null ? "Plan prices" : "+ Plan prices";
         if (PricesButton.Content as string != button) PricesButton.Content = button;
         Grid.SetColumn(PricesButton, value != null ? 1 : 0);
@@ -281,62 +284,27 @@ public sealed partial class SpendCard : UserControl
         catch (Exception ex) { App.LogHandled("Dashboard spend split failed", ex); }
     }
 
-    /// <summary>A small form with one price per account. Saved when it closes, so a half-typed number is never used.</summary>
+    /// <summary>The prices account by account, in a flyout. Every change counts at once, so the card behind it shows what it does.</summary>
     private void OnPricesClicked(object sender, RoutedEventArgs e)
     {
         try
         {
             if (_snapshot is not { } snapshot) return;
-            var panel = new StackPanel { Spacing = 8, Width = 340 };
-            panel.Children.Add(new TextBlock { Text = $"Plan prices, {snapshot.Summary.CostCurrency} a month", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
-            var boxes = new List<(string Id, NumberBox Box)>();
-            foreach (var provider in snapshot.Providers)
+            // The flyout stays inside the window: less its own padding and a little distance from the window's edges
+            var editor = new PlanPricesEditor(snapshot.Providers, _view, XamlRoot.Size.Width - 60);
+            editor.PriceChanged += OnPriceChanged;
+            var flyout = new Flyout
             {
-                var row = new Grid { ColumnSpacing = 12 };
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(110) });
-                var label = string.IsNullOrWhiteSpace(provider.Plan) ? provider.DisplayName : $"{provider.DisplayName} ({provider.Plan})";
-                row.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
-                var box = new NumberBox
-                {
-                    Minimum = 0, Maximum = (double)DashboardViewSettings.MaxPlanPrice, PlaceholderText = "Not set",
-                    Value = _view.PlanPrices.TryGetValue(provider.Id, out var price) ? (double)price : double.NaN
-                };
-                AutomationProperties.SetName(box, $"{label}, price a month");
-                Grid.SetColumn(box, 1);
-                row.Children.Add(box);
-                panel.Children.Add(row);
-                boxes.Add((provider.Id, box));
-            }
-            panel.Children.Add(new TextBlock
-            {
-                Text = "Compared with your use at list prices.", TextWrapping = TextWrapping.Wrap, FontSize = 12, Opacity = 0.7
-            });
-            var flyout = new Flyout { Content = panel, Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight };
-            void Closed(object? s, object args)
-            {
-                flyout.Closed -= Closed;
-                try { SavePrices(boxes); }
-                catch (Exception ex) { App.LogHandled("Saving the plan prices failed", ex); }
-            }
-            flyout.Closed += Closed;
+                Content = editor, FlyoutPresenterStyle = (Style)Resources["PricesPresenter"], Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight
+            };
             flyout.ShowAt(PricesButton);
         }
         catch (Exception ex) { App.LogHandled("Dashboard plan prices failed", ex); }
     }
 
-    private void SavePrices(IReadOnlyList<(string Id, NumberBox Box)> boxes)
+    private void OnPriceChanged(DashboardProvider account, AccountPrice price)
     {
-        if (_disposed) return;
-        var changed = false;
-        foreach (var (id, box) in boxes)
-        {
-            var price = double.IsFinite(box.Value) ? Math.Round((decimal)box.Value, 2) : 0;
-            if (price == _view.PlanPrices.GetValueOrDefault(id)) continue;
-            if (price > 0) _view.PlanPrices[id] = price; else _view.PlanPrices.Remove(id);
-            changed = true;
-        }
-        if (!changed) return;
+        if (_disposed || !AccountPricing.Save(account, _view, price)) return;
         Render();
         ViewChanged?.Invoke(this, EventArgs.Empty);
     }

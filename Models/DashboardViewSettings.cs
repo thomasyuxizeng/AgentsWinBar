@@ -41,10 +41,13 @@ public sealed class DashboardViewSettings
     public bool GraphsByDay { get; set; }
 
     /// <summary>
-    /// What the owner pays a month for a plan, in the cost currency, by card key. Entered by the owner: providers report a plan's
-    /// name, not its price. Missing: unknown.
+    /// What the owner changed about an account's plan price, by card key. A missing account pays the list price of the plan its provider reports.
     /// </summary>
-    public Dictionary<string, decimal> PlanPrices { get; set; } = [];
+    public Dictionary<string, AccountPlan> AccountPlans { get; set; } = [];
+
+    /// <summary>A typed price a month for each provider, from files written before <see cref="AccountPlans"/>, which <see cref="Normalize"/> moves it to.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, decimal>? PlanPrices { get; set; }
 
     /// <summary>The "Where to work next" card, the spend card and the graphs can each be switched off while arranging.</summary>
     public bool ShowAllowances { get; set; } = true;
@@ -61,8 +64,12 @@ public sealed class DashboardViewSettings
         if (Columns is < AutoColumns or > MaxColumns) Columns = AutoColumns;
         if (!RangeChoices.Contains(CostRangeDays)) CostRangeDays = DefaultRangeDays;
         if (!Enum.IsDefined(SpendBy)) SpendBy = SpendGrouping.Provider;
-        PlanPrices = (PlanPrices ?? []).Where(p => p.Value is > 0 and <= MaxPlanPrice && AccountKey.IsValidProvider(p.Key.Trim()))
-            .GroupBy(p => AccountKey.ValidateAndNormalize(p.Key.Trim())).Take(MaxCards).ToDictionary(g => g.Key, g => g.First().Value);
+        // A provider's old price goes to its main account, which has the same key; what was already chosen for an account wins
+        AccountPlans = (AccountPlans ?? []).Concat((PlanPrices ?? []).Where(p => p.Value > 0)
+                .Select(p => new KeyValuePair<string, AccountPlan>(p.Key, new AccountPlan { CustomPrice = p.Value })))
+            .Select(p => (Key: p.Key.Trim(), Plan: p.Value?.Normalized())).Where(p => p.Plan != null && AccountKey.IsValidProvider(p.Key))
+            .GroupBy(p => AccountKey.ValidateAndNormalize(p.Key)).Take(MaxCards).ToDictionary(g => g.Key, g => g.First().Plan!);
+        PlanPrices = null;
         Cards = (Cards ?? []).Where(c => c != null && !string.IsNullOrWhiteSpace(c.Id) && AccountKey.IsValidProvider(c.Id.Trim()))
             .Select(c => new DashboardCardPlacement
             {
@@ -73,6 +80,34 @@ public sealed class DashboardViewSettings
             .DistinctBy(c => c.Id, StringComparer.OrdinalIgnoreCase)
             .Take(MaxCards)
             .ToList();
+    }
+}
+
+/// <summary>What the owner set about one account's plan price; what is left out comes from the reported plan and <see cref="PlanPriceList"/>.</summary>
+public sealed record AccountPlan
+{
+    /// <summary>A <see cref="ListedPlan.Id"/>; null: the plan the provider reports.</summary>
+    public string? Plan { get; init; }
+
+    /// <summary>Billed by the year where the plan also has monthly billing.</summary>
+    public bool Annual { get; init; }
+
+    /// <summary>A <see cref="PlanDiscount.Id"/>; null: none.</summary>
+    public string? Discount { get; init; }
+
+    /// <summary>The owner's own price a month in US dollars, in place of the list's.</summary>
+    public decimal? CustomPrice { get; init; }
+
+    /// <summary>Without a price that cannot be one and with ids in their stored form; null when nothing is left.</summary>
+    internal AccountPlan? Normalized()
+    {
+        static string? Id(string? id) => string.IsNullOrWhiteSpace(id) ? null : id.Trim().ToLowerInvariant();
+        var plan = this with
+        {
+            Plan = Id(Plan), Discount = Id(Discount),
+            CustomPrice = CustomPrice is >= 0 and <= DashboardViewSettings.MaxPlanPrice ? Math.Round(CustomPrice.Value, 2) : null
+        };
+        return plan == new AccountPlan() ? null : plan;
     }
 }
 

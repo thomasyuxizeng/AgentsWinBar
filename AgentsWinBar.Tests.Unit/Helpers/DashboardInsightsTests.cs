@@ -97,6 +97,17 @@ public class DashboardInsightsTests
     }
 
     [TestMethod]
+    public void Value_AFreeAccountHasAPriceButNoMultipleOfItsOwn()
+    {
+        DashboardProvider[] providers = [Provider("claude", 900), Provider("gemini", 100)];
+        var prices = Prices(("claude", 100), ("gemini", 0));
+
+        DashboardInsights.Value(providers, prices, Today)!.Multiple.Should().BeApproximately(10, 1e-9);
+        DashboardInsights.SpendByProvider(providers, prices, Today).Select(r => r.PlanMultiple).Should().Equal(9d, null);
+        DashboardInsights.Value(providers, Prices(("claude", 0), ("gemini", 0)), Today).Should().BeNull();
+    }
+
+    [TestMethod]
     [DataRow(0.74, "0.7x")]
     [DataRow(5.94, "5.9x")]
     [DataRow(12.4, "12x")]

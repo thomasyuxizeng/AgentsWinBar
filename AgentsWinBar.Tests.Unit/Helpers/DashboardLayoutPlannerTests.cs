@@ -269,7 +269,7 @@ public class DashboardLayoutPlannerTests
     {
         var view = new DashboardViewSettings
         {
-            CostRangeDays = 7, SpendBy = SpendGrouping.Model, PlanPrices = { ["claude"] = 200 }, ShowSpend = false, ShowGraphs = false, ShowAllowances = false
+            CostRangeDays = 7, SpendBy = SpendGrouping.Model, AccountPlans = { ["claude"] = new() { CustomPrice = 200 } }, ShowSpend = false, ShowGraphs = false, ShowAllowances = false
         };
         DashboardLayoutPlanner.SetHidden(view, Cards, "codex", true);
 
@@ -279,7 +279,7 @@ public class DashboardLayoutPlannerTests
         (view.ShowAllowances, view.ShowSpend, view.ShowGraphs).Should().Be((true, true, true));
         view.CostRangeDays.Should().Be(7);
         view.SpendBy.Should().Be(SpendGrouping.Model);
-        view.PlanPrices.Should().ContainKey("claude");
+        view.AccountPlans.Should().ContainKey("claude");
         DashboardLayoutPlanner.Reset(view).Should().BeFalse();
     }
 

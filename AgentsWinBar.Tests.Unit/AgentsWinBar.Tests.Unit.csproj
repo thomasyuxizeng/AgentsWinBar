@@ -77,6 +77,7 @@
     <Compile Include="..\Helpers\DashboardGlance.cs" Link="Linked\DashboardGlance.cs" />
     <Compile Include="..\Helpers\DashboardLayoutPlanner.cs" Link="Linked\DashboardLayoutPlanner.cs" />
     <Compile Include="..\Helpers\DashboardInsights.cs" Link="Linked\DashboardInsights.cs" />
+    <Compile Include="..\Helpers\AccountPricing.cs" Link="Linked\AccountPricing.cs" />
     <Compile Include="..\Helpers\AllowanceRanking.cs" Link="Linked\AllowanceRanking.cs" />
     <Compile Include="..\Helpers\WeekOutlookCalculator.cs" Link="Linked\WeekOutlookCalculator.cs" />
     <Compile Include="..\Helpers\CardDropMath.cs" Link="Linked\CardDropMath.cs" />

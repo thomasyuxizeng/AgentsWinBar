@@ -1,5 +1,6 @@
 using System.Text.Json;
 using AwesomeAssertions;
+using AgentsWinBar.Helpers;
 using AgentsWinBar.Models;
 
 namespace AgentsWinBar.Tests.Unit.Models;
@@ -59,17 +60,17 @@ public class DashboardViewSettingsTests
         (settings.Dashboard.ShowAllowances, settings.Dashboard.ShowSpend, settings.Dashboard.ShowGraphs).Should().Be((true, true, true));
         settings.Dashboard.SpendBy.Should().Be(SpendGrouping.Provider);
         settings.Dashboard.GraphsByDay.Should().BeFalse();
-        settings.Dashboard.PlanPrices.Should().BeEmpty();
+        settings.Dashboard.AccountPlans.Should().BeEmpty();
     }
 
     [TestMethod]
-    public void SaveAndLoad_KeepsSectionsSplitGraphModeAndPlanPrices()
+    public void SaveAndLoad_KeepsSectionsSplitGraphModeAndAccountPlans()
     {
         var settings = AppSettings.GetDefaults();
         settings.Dashboard = new DashboardViewSettings
         {
             ShowSpend = false, ShowGraphs = false, GraphsByDay = true, SpendBy = SpendGrouping.Day,
-            PlanPrices = new() { ["claude"] = 200m, ["claude:extra"] = 19.99m }
+            AccountPlans = new() { ["claude"] = new() { Plan = "team-premium", Annual = true, Discount = "nonprofit" }, ["claude:extra"] = new() { CustomPrice = 19.99m } }
         };
 
         var json = JsonSerializer.Serialize(settings, AppJsonSerializerContext.Default.AppSettings);
@@ -79,12 +80,50 @@ public class DashboardViewSettingsTests
         (loaded.Dashboard.ShowAllowances, loaded.Dashboard.ShowSpend, loaded.Dashboard.ShowGraphs).Should().Be((true, false, false));
         loaded.Dashboard.GraphsByDay.Should().BeTrue();
         loaded.Dashboard.SpendBy.Should().Be(SpendGrouping.Day);
-        loaded.Dashboard.PlanPrices.Should().BeEquivalentTo(new Dictionary<string, decimal> { ["claude"] = 200m, ["claude:extra"] = 19.99m });
+        loaded.Dashboard.AccountPlans.Should().BeEquivalentTo(settings.Dashboard.AccountPlans);
+        json.Should().NotContain("planPrices", "the old form is only read");
         loaded.Dashboard.IsDefaultLayout.Should().BeFalse("two sections are hidden");
     }
 
     [TestMethod]
-    public void Normalize_KeepsOnlyUsablePlanPrices()
+    public void Load_PricesFromBeforeAccountsHadPlans_MoveToTheMainAccountAsTypedPrices()
+    {
+        var settings = JsonSerializer.Deserialize(
+            """{ "dashboard": { "planPrices": { "claude": 200, "codex": 25, "claude:extra": 19.99 }, "accountPlans": { "codex": { "discount": "nonprofit" } } } }""",
+            AppJsonSerializerContext.Default.AppSettings)!;
+        settings.Normalize();
+
+        settings.Dashboard.AccountPlans.Should().BeEquivalentTo(new Dictionary<string, AccountPlan>
+        {
+            ["claude"] = new() { CustomPrice = 200 }, ["claude:extra"] = new() { CustomPrice = 19.99m },
+            ["codex"] = new() { Discount = "nonprofit" }
+        });
+        settings.Dashboard.PlanPrices.Should().BeNull();
+        AccountPricing.Resolve("claude", "Claude Team", settings.Dashboard.AccountPlans["claude"]).Price.Should().Be(200);
+    }
+
+    [TestMethod]
+    public void Normalize_KeepsOnlyUsableAccountPlans()
+    {
+        var view = new DashboardViewSettings
+        {
+            AccountPlans = new()
+            {
+                ["Claude"] = new() { Plan = " Team-Premium ", CustomPrice = -1 }, ["codex"] = new() { CustomPrice = 5_000_000 }, ["gemini"] = null!,
+                ["openai"] = new() { CustomPrice = 20 }, ["gemini:work"] = new() { CustomPrice = 0 }
+            }
+        };
+
+        view.Normalize();
+
+        view.AccountPlans.Should().BeEquivalentTo(new Dictionary<string, AccountPlan>
+        {
+            ["claude"] = new() { Plan = "team-premium" }, ["gemini:work"] = new() { CustomPrice = 0 }
+        });
+    }
+
+    [TestMethod]
+    public void Normalize_KeepsOnlyUsableOldPlanPrices()
     {
         var view = new DashboardViewSettings
         {
@@ -95,16 +134,16 @@ public class DashboardViewSettingsTests
         view.Normalize();
 
         view.SpendBy.Should().Be(SpendGrouping.Provider);
-        view.PlanPrices.Should().ContainSingle().Which.Should().Be(new KeyValuePair<string, decimal>("claude", 200));
+        view.AccountPlans.Should().ContainSingle().Which.Should().Be(new KeyValuePair<string, AccountPlan>("claude", new AccountPlan { CustomPrice = 200 }));
     }
 
     [TestMethod]
-    public void Normalize_WhenPlanPricesAreNull_RepairsThem()
+    public void Normalize_WhenAccountPlansAreNull_RepairsThem()
     {
-        var settings = JsonSerializer.Deserialize("""{ "dashboard": { "planPrices": null, "cards": null } }""", AppJsonSerializerContext.Default.AppSettings)!;
+        var settings = JsonSerializer.Deserialize("""{ "dashboard": { "planPrices": null, "accountPlans": null, "cards": null } }""", AppJsonSerializerContext.Default.AppSettings)!;
         settings.Normalize();
 
-        settings.Dashboard.PlanPrices.Should().BeEmpty();
+        settings.Dashboard.AccountPlans.Should().BeEmpty();
         settings.Dashboard.Cards.Should().BeEmpty();
     }
 
