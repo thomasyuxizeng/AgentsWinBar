@@ -37,8 +37,7 @@ public sealed partial class DailyCostChart : UserControl
         if (_disposed) return;
         _disposed = true;
         Plot.SizeChanged -= OnPlotSizeChanged;
-        foreach (var child in Plot.Children) ToolTipService.SetToolTip(child, null);
-        Plot.Children.Clear();
+        ClearBars();
         _baselineBrush = null;
         _barBrush = null;
         _series = [];
@@ -74,6 +73,16 @@ public sealed partial class DailyCostChart : UserControl
     private string? _drawnCurrency;
     private double _drawnWidth = -1;
     private double _drawnHeight = -1;
+    private Rectangle? _baseline;
+    private readonly List<(Rectangle Bar, string Tip)> _bars = [];   // oldest day first
+
+    private void ClearBars()
+    {
+        foreach (var (bar, _) in _bars) ToolTipService.SetToolTip(bar, null);
+        _bars.Clear();
+        _baseline = null;
+        Plot.Children.Clear();
+    }
 
     private void Draw()
     {
@@ -84,33 +93,64 @@ public sealed partial class DailyCostChart : UserControl
         _drawnCurrency = _currency;
         _drawnWidth = Plot.ActualWidth;
         _drawnHeight = Plot.Height;
-        foreach (var child in Plot.Children) ToolTipService.SetToolTip(child, null);
-        Plot.Children.Clear();
         if (_series.Count == 0)
         {
+            ClearBars();
             StartLabel.Text = EndLabel.Text = string.Empty;
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(this, string.Empty);
             return;
         }
-        if (Plot.ActualWidth <= 0) return;
+        if (Plot.ActualWidth <= 0)
+        {
+            ClearBars();
+            return;
+        }
         var max = Math.Max(0.01m, _series.Max(d => d.TotalCost));
         var slot = Plot.ActualWidth / _series.Count;
         _baselineBrush ??= new SolidColorBrush(Windows.UI.Color.FromArgb(90, 128, 128, 128));
         _barBrush ??= new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0, 120, 212));
-        var baseline = new Rectangle { Width = Plot.ActualWidth, Height = 1, Fill = _baselineBrush };
-        Canvas.SetTop(baseline, Plot.Height - 1);
-        Plot.Children.Add(baseline);
+        if (_baseline == null)
+        {
+            _baseline = new Rectangle { Height = 1, Fill = _baselineBrush };
+            Plot.Children.Add(_baseline);
+        }
+        _baseline.Width = Plot.ActualWidth;
+        Canvas.SetTop(_baseline, Plot.Height - 1);
+
+        // The bars already shown stay, counted from the newest day: a new figure for today or another period changes few
+        // tooltips, which are the expensive part of a bar
+        var kept = Math.Min(_bars.Count, _series.Count);
+        for (var extra = _bars.Count - kept; extra > 0; extra--)
+        {
+            ToolTipService.SetToolTip(_bars[extra - 1].Bar, null);
+            Plot.Children.Remove(_bars[extra - 1].Bar);
+        }
+        _bars.RemoveRange(0, _bars.Count - kept);
+        var added = new List<(Rectangle Bar, string Tip)>(_series.Count - kept);
+        for (var i = kept; i < _series.Count; i++)
+        {
+            var bar = new Rectangle { Fill = _barBrush };
+            Plot.Children.Add(bar);
+            added.Add((bar, string.Empty));
+        }
+        _bars.InsertRange(0, added);
+
         for (var i = 0; i < _series.Count; i++)
         {
             var day = _series[i];
+            var (bar, shownTip) = _bars[i];
             var height = Math.Max(2, (double)(day.TotalCost / max) * (Plot.Height - 8));
             // 90 bars in a narrow card leave no room for a 3 DIP gap; keep about a quarter of the slot as the gap there
             var gap = Math.Min(3, slot / 4);
-            var bar = new Rectangle { Width = Math.Max(1, slot - gap), Height = height, RadiusX = Math.Min(2, slot / 4), RadiusY = Math.Min(2, slot / 4), Fill = _barBrush };
+            bar.Width = Math.Max(1, slot - gap);
+            bar.Height = height;
+            bar.RadiusX = bar.RadiusY = Math.Min(2, slot / 4);
             Canvas.SetLeft(bar, i * slot + gap / 2);
             Canvas.SetTop(bar, Plot.Height - height);
-            ToolTipService.SetToolTip(bar, $"{day.Date:d MMM}: {CostFormatter.Money(day.TotalCost, _currency)} estimated · {CostFormatter.Tokens(day.TotalTokens)} tokens");
-            Plot.Children.Add(bar);
+            var tip = $"{day.Date:d MMM}: {CostFormatter.Money(day.TotalCost, _currency)} estimated · {CostFormatter.Tokens(day.TotalTokens)} tokens";
+            if (tip == shownTip) continue;
+            ToolTipService.SetToolTip(bar, tip);
+            _bars[i] = (bar, tip);
         }
         StartLabel.Text = _series[0].Date.ToString("d MMM");
         EndLabel.Text = _series[^1].Date.ToString("d MMM");
