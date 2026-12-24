@@ -25,6 +25,9 @@ namespace AgentsWinBar;
 public sealed class TaskbarItem : InPlaceRow
 {
     public string Name { get; set; } = string.Empty;
+    /// <summary>An additional account's initial, shown on the logo; empty for the main account.</summary>
+    [KeepOnUpdate] public string AccountMark { get; set; } = string.Empty;
+    public Visibility AccountMarkVisibility => AccountMark.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public Microsoft.UI.Xaml.Media.Brush StatusBrush { get; set; } = null!;
     public Visibility IncidentVisibility { get; set; }
     public string StatusDescription { get; set; } = string.Empty;
@@ -673,10 +676,10 @@ public sealed partial class TaskbarWindow : Window
         DispatcherQueue.TryEnqueue(Rebuild);
     }
 
-    /// <summary>The compact account's reading (or the choice of account) changed without touching Providers.</summary>
+    /// <summary>The shown account's reading (or the choice of account) changed without touching Providers.</summary>
     private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(MainViewModel.CompactReadings)) DispatcherQueue.TryEnqueue(Rebuild);
+        if (e.PropertyName == nameof(MainViewModel.StripReadings)) DispatcherQueue.TryEnqueue(Rebuild);
     }
 
     internal static int RoundTimePercent(double? elapsed) => WidgetSignature.RoundTimePercent(elapsed);
@@ -716,8 +719,8 @@ public sealed partial class TaskbarWindow : Window
         if (DeferRebuildWhileResetPlays()) return;
         var isLight = RootGrid.ActualTheme == ElementTheme.Light;
         var nowUtc = DateTime.UtcNow;
-        // One account per provider: the main one unless Settings picks an additional account for the compact widgets
-        var providers = _viewModel.CompactReadings.Select(a => a.Reading).ToList();
+        // At most one account per provider: the one Settings picks for this display (main by default), none when set to None
+        var providers = _viewModel.StripReadings.Select(a => a.Reading).ToList();
         var signature = ComputeSignature(providers, isLight, nowUtc, (bar, stamp) => _resetGate.Resolve(bar, stamp, nowUtc));
         if (_lastSignature != null && _lastSignature == signature)
         {
@@ -756,6 +759,7 @@ public sealed partial class TaskbarWindow : Window
             next.Add(new TaskbarItem
             {
                 Name = name,
+                AccountMark = MiniDisplaySelection.AccountMark(data),
                 Icon = inPlace ? Items[next.Count].Icon : ProviderIcons.GetGeometry(data.Provider),
                 StatusBrush = Controls.ProviderStatusVisuals.Brush(data.ServiceStatus),
                 IncidentVisibility = ProviderStatusPresentation.IsIncident(data.ServiceStatus) ? Visibility.Visible : Visibility.Collapsed,

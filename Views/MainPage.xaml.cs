@@ -137,7 +137,7 @@ public sealed partial class MainPage : Page
             OnProvidersChanged(sender, new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
             return;
         }
-        if (e.PropertyName == nameof(MainViewModel.CompactReadings)) return;
+        if (e.PropertyName is nameof(MainViewModel.StripReadings) or nameof(MainViewModel.OverlayReadings)) return;
         if (!_isFlyoutVisible)
         {
             Volatile.Write(ref _uiDirty, 1);

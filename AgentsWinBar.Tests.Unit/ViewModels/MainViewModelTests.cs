@@ -39,9 +39,10 @@ public class MainViewModelTests
         _usage.Setup(s => s.GetAllUsageStreamAsync(It.IsAny<CancellationToken>())).Returns(Accounts());
         await _viewModel.StartAsync();
         _viewModel.AccountReadings.Select(a => a.Label).Should().Equal(name, "Work");
-        _viewModel.CompactReadings.Single().Reading.Session!.Percent.Should().Be(15);
-        _values.Providers.Single().CompactAccountId = "work";
-        var selected = _viewModel.CompactReadings.Single();
+        _viewModel.StripReadings.Single().Reading.Session!.Percent.Should().Be(15);
+        _values.Providers.Single().StripAccountId = "work";
+        _viewModel.OverlayReadings.Single().Reading.Provider.Should().Be(provider);
+        var selected = _viewModel.StripReadings.Single();
         selected.Reading.Provider.Should().Be($"{provider}:work");
         selected.Reading.AccountLabel.Should().Be("Work");
         selected.Reading.Session!.Percent.Should().Be(72);
@@ -57,7 +58,7 @@ public class MainViewModelTests
         var config = _values.Providers.Single();
         var account = new ProviderAccount("work", "Work", @"C:\profiles\work");
         config.AdditionalAccounts.Add(account);
-        config.CompactAccountId = account.Id;
+        config.StripAccountId = account.Id;
         static async IAsyncEnumerable<UsageData> Accounts()
         {
             await Task.Yield();
@@ -67,7 +68,7 @@ public class MainViewModelTests
         _usage.Setup(s => s.GetAllUsageStreamAsync(It.IsAny<CancellationToken>())).Returns(Accounts());
         await _viewModel.StartAsync();
         watcher.Verify(w => w.Begin(new FileAccount("claude", account)), Times.Once);
-        var extra = _viewModel.CompactReadings.Single().Reading;
+        var extra = _viewModel.StripReadings.Single().Reading;
         extra.Provider.Should().Be("claude:work");
         SignInStatus.Of(extra).Should().Be(SignInState.Expired);
         extra.AuthRequired.Should().BeFalse();
@@ -82,7 +83,7 @@ public class MainViewModelTests
         await WaitForRefreshAsync();
         watcher.Verify(w => w.Cancel("claude:work"), Times.Once);
         _viewModel.AccountReadings.Single().Key.Should().Be("claude");
-        _viewModel.CompactReadings.Single().Key.Should().Be("claude");
+        _viewModel.StripReadings.Single().Key.Should().Be("claude");
         watcher.Raise(w => w.RefreshRequested += null, watcher.Object, new SignInRefreshRequest("claude:work", true));
         _usage.Verify(s => s.GetAllUsageStreamAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
     }

@@ -12,7 +12,6 @@ namespace AgentsWinBar.Views;
 public sealed partial class AccountsCard : UserControl
 {
     private ProviderConfigViewModel? _provider;
-    private bool _loadingAccounts;
 
     public AccountsCard() => InitializeComponent();
 
@@ -32,36 +31,6 @@ public sealed partial class AccountsCard : UserControl
             : "Add an agy home folder for each Antigravity sign-in. The flyout and dashboard show every account.";
         AccountHomeBox.Header = claude ? "Claude Code config folder" : "agy home folder";
         AccountHomeBox.PlaceholderText = "Full folder path";
-        CompactHint.Text = $"The compact widgets have room for one {name} account";
-        LoadCompactAccountChoices();
-    }
-
-    /// <summary>"Main account" plus every additional account; the saved choice selected (main when it is gone).</summary>
-    private void LoadCompactAccountChoices()
-    {
-        if (_provider is not { } provider) return;
-        _loadingAccounts = true;
-        try
-        {
-            CompactAccountComboBox.Items.Clear();
-            var main = new ComboBoxItem { Content = "Main account", Tag = null };
-            CompactAccountComboBox.Items.Add(main);
-            CompactAccountComboBox.SelectedItem = main;
-            foreach (var account in provider.AdditionalAccounts)
-            {
-                var item = new ComboBoxItem { Content = account.Label, Tag = account.Id };
-                CompactAccountComboBox.Items.Add(item);
-                if (account.Id == provider.CompactAccountId) CompactAccountComboBox.SelectedItem = item;
-            }
-            CompactAccountComboBox.IsEnabled = provider.AdditionalAccounts.Count > 0;
-        }
-        finally { _loadingAccounts = false; }
-    }
-
-    private void OnCompactAccountChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_loadingAccounts || _provider is not { } provider) return;
-        provider.CompactAccountId = (CompactAccountComboBox.SelectedItem as ComboBoxItem)?.Tag as string;
     }
 
     private void OnAddAccountClicked(object sender, RoutedEventArgs e)
@@ -84,7 +53,6 @@ public sealed partial class AccountsCard : UserControl
                 provider.AddAccount(label, home);
                 AccountLabelBox.Text = string.Empty;
                 AccountHomeBox.Text = string.Empty;
-                LoadCompactAccountChoices();
             }
             catch (ArgumentException) { error = "That folder is already added, or the label is not allowed."; }
         }
@@ -101,10 +69,7 @@ public sealed partial class AccountsCard : UserControl
     private void OnRemoveAccountClicked(object sender, RoutedEventArgs e)
     {
         if (sender is Button { Tag: ProviderAccount account } && _provider is { } provider)
-        {
             provider.RemoveAccount(account);
-            LoadCompactAccountChoices();
-        }
     }
 
     private async void OnBrowseAccountHomeClicked(object sender, RoutedEventArgs e)

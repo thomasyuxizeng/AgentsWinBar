@@ -413,11 +413,13 @@ public sealed partial class MainWindow : Window
 
     /// <summary>
     /// Creates or closes the taskbar strip so it matches the saved setting, and moves a shown strip to the saved
-    /// position (a new strip reads the position itself).
+    /// position (a new strip reads the position itself). With every provider set to None for the strip there is nothing
+    /// to show, so the strip stays closed (the setting itself is kept) instead of leaving an empty box on the taskbar.
     /// </summary>
     private void ApplyTaskbarSetting()
     {
-        var enabled = _settingsService.Settings.TaskbarDisplayEnabled;
+        var settings = _settingsService.Settings;
+        var enabled = settings.TaskbarDisplayEnabled && MiniDisplaySelection.HasContent(settings, MiniDisplay.Strip);
 
         if (enabled && _taskbarWindow != null)
         {
@@ -446,16 +448,21 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Creates or closes the overlay so it matches the saved setting.
+    /// Creates or closes the overlay so it matches the saved setting. Like the strip, it stays closed while every provider
+    /// is set to None for it; the menu item keeps the setting's tick and says why nothing is on screen.
     /// </summary>
     private void ApplyOverlaySetting()
     {
-        var enabled = _settingsService.Settings.AlwaysOnOverlayEnabled;
+        var settings = _settingsService.Settings;
+        var hasContent = MiniDisplaySelection.HasContent(settings, MiniDisplay.Overlay);
 
         if (_overlayMenuItem != null)
         {
-            _overlayMenuItem.IsChecked = enabled;
+            _overlayMenuItem.IsChecked = settings.AlwaysOnOverlayEnabled;
+            _overlayMenuItem.Text = hasContent ? "Always-on overlay" : "Always-on overlay (nothing picked in Settings)";
         }
+
+        var enabled = settings.AlwaysOnOverlayEnabled && hasContent;
 
         if (enabled && _overlay == null)
         {
