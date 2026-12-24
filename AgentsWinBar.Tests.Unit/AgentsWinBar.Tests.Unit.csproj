@@ -133,6 +133,7 @@
     <Compile Include="..\Helpers\ProviderListSynchronizer.cs" Link="Linked\ProviderListSynchronizer.cs" />
     <Compile Include="..\Models\AppSettings.cs" Link="Linked\AppSettings.cs" />
     <Compile Include="..\Models\DashboardViewSettings.cs" Link="Linked\DashboardViewSettings.cs" />
+    <Compile Include="..\Models\PlanPriceList.cs" Link="Linked\PlanPriceList.cs" />
     <Compile Include="..\Models\UsageSource.cs" Link="Linked\UsageSource.cs" />
     <Compile Include="..\Models\UsageData.cs" Link="Linked\UsageData.cs" />
     <Compile Include="..\Models\AccountLimits.cs" Link="Linked\AccountLimits.cs" />
