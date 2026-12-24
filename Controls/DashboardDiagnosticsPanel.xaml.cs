@@ -101,7 +101,7 @@ public sealed partial class DashboardDiagnosticsPanel : UserControl
             new("Refresh every", d.EffectiveRefreshIntervalSeconds > d.RefreshIntervalSeconds
                 ? $"{DashboardFormat.Seconds(d.RefreshIntervalSeconds)} (now {DashboardFormat.Seconds(d.EffectiveRefreshIntervalSeconds)}, usage idle)"
                 : DashboardFormat.Seconds(d.RefreshIntervalSeconds)),
-            new("Cache expires after", DashboardFormat.Plural(d.CacheExpiryMinutes, "minute")),
+            new("Cache expires after", $"{d.CacheExpiryMinutes} min"),
             new("WSL command limit", DashboardFormat.Seconds(d.WslCommandTimeoutSeconds)),
             new("CLI provider limit", DashboardFormat.Seconds(d.CliProviderTimeoutSeconds)),
             new("Other provider limit", DashboardFormat.Seconds(d.StandardProviderTimeoutSeconds)),

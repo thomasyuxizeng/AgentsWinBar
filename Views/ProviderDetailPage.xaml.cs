@@ -167,8 +167,8 @@ public sealed partial class ProviderDetailPage : Page
         ServiceStatusLink.Visibility = ServiceStatusLink.NavigateUri != null ? Visibility.Visible : Visibility.Collapsed;
 
         // Update section titles based on provider (e.g., "Session/Weekly" for Claude/Codex, "Pro/Flash" for Gemini)
-        SessionSectionTitle.Text = $"{_data.SessionLabel} Usage";
-        WeeklySectionTitle.Text = $"{_data.WeeklyLabel} Usage";
+        SessionSectionTitle.Text = $"{_data.SessionLabel} usage";
+        WeeklySectionTitle.Text = $"{_data.WeeklyLabel} usage";
         TertiarySectionTitle.Text = _data.TertiaryLabel;
 
         var earlyResets = App.Services.GetService<Services.IEarlyResetStore>()?.GetActive(DateTime.UtcNow) ?? [];

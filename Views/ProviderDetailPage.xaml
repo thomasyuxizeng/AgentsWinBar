@@ -113,7 +113,7 @@
 
                     <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="8" Margin="0,0,0,6">
                         <TextBlock x:Name="SessionSectionTitle"
-                        Text="Session Usage"
+                        Text="Session usage"
                         Style="{StaticResource CaptionTextBlockStyle}"
                         FontWeight="SemiBold"
                         />
@@ -174,7 +174,7 @@
 
                     <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="8" Margin="0,0,0,6">
                         <TextBlock x:Name="WeeklySectionTitle"
-                        Text="Weekly Usage"
+                        Text="Weekly usage"
                         Style="{StaticResource CaptionTextBlockStyle}"
                         FontWeight="SemiBold"
                         />
@@ -235,7 +235,7 @@
 
                     <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="8" Margin="0,0,0,6">
                         <TextBlock x:Name="TertiarySectionTitle"
-                        Text="Tertiary Usage"
+                        Text="Additional usage"
                         Style="{StaticResource CaptionTextBlockStyle}"
                         FontWeight="SemiBold"
                         />
