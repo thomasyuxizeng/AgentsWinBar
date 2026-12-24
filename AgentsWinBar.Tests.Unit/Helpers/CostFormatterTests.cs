@@ -47,4 +47,11 @@ public class CostFormatterTests
         var text = CostFormatter.CardSummary(new CostData { CurrencyCode = "EUR", TodayTokens = 15000, Last30DaysCostUSD = 12m });
         text.Should().Be("Today EUR 0.00 · 15K tokens\n30 days EUR 12.00 · 0 tokens");
     }
+
+    [TestMethod]
+    public void Coverage_LeavesOutZeroPartsAndGroupsDigits()
+    {
+        CostFormatter.Coverage(new CostCoverage { Priced = 1200, Estimated = 12 }).Should().Be("1,200 priced · 12 estimated");
+        CostFormatter.Coverage(new CostCoverage()).Should().Be("—");
+    }
 }

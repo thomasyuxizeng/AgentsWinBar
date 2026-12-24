@@ -91,7 +91,7 @@ public static class DashboardInsights
 
     /// <summary>"5.9x plan price", or "12x" from ten up.</summary>
     public static string MultipleText(double multiple) =>
-        (multiple >= 10 ? multiple.ToString("0", Invariant) : multiple.ToString("0.0", Invariant)) + "x";
+        (multiple >= 10 ? multiple.ToString("#,0", Invariant) : multiple.ToString("0.0", Invariant)) + "x";
 
     private static decimal? Price(IReadOnlyDictionary<string, decimal>? prices, string id) =>
         prices != null && prices.TryGetValue(id, out var price) && price > 0 ? price : null;

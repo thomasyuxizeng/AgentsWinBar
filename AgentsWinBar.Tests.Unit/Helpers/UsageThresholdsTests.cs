@@ -43,4 +43,15 @@ public class UsageThresholdsTests
         snapshot.Summary.WindowsNearLimit.Should().Be(near);
         snapshot.Summary.WindowsAtLimit.Should().Be(critical);
     }
+
+    [TestMethod]
+    [DataRow(74.99, "")]
+    [DataRow(75, "Near limit")]
+    [DataRow(90, "Nearly out")]
+    [DataRow(96, "Nearly out")]
+    [DataRow(99, "Nearly out")]
+    [DataRow(99.5, "At limit")]
+    [DataRow(105, "At limit")]
+    public void Label_SaysAtLimitOnlyWhenUsedUp(double percent, string expected) =>
+        UsageThresholds.Label(percent).Should().Be(expected);
 }

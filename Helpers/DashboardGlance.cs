@@ -34,8 +34,8 @@ public static class DashboardGlance
         string.IsNullOrWhiteSpace(window.Title) ? provider.DisplayName : $"{provider.DisplayName} {window.Title}";
 
     /// <summary>
-    /// The attention list, most severe first. Each window appears at most once (at limit, then runs out before reset,
-    /// then near limit); providers with the same kind of problem share one entry. Empty when everything is fine.
+    /// The attention list, most severe first. Each window appears at most once (at limit, then nearly out,
+    /// then runs out before reset, then near limit); providers with the same kind of problem share one entry. Empty when everything is fine.
     /// </summary>
     public static IReadOnlyList<AttentionItem> Attention(IReadOnlyList<DashboardProvider>? providers)
     {
@@ -55,9 +55,10 @@ public static class DashboardGlance
         var failed = providers.Where(p => !string.IsNullOrWhiteSpace(p.Error)).Select(p => (p.Id, p.DisplayName)).ToList();
         var incidents = providers.Where(p => ProviderStatusPresentation.IsIncident(p.ServiceStatus)).ToList();
         var windows = providers.SelectMany(p => p.Windows.Select(w => (Provider: p, Window: w))).ToList();
-        var atLimit = windows.Where(x => x.Window.UsedPercent >= UsageThresholds.Critical).ToList();
-        var runsOut = windows.Except(atLimit).Where(x => x.Window.Pace.Kind == PaceKind.WillRunOut).ToList();
-        var nearLimit = windows.Except(atLimit).Except(runsOut)
+        var atLimit = windows.Where(x => UsageThresholds.IsAtLimit(x.Window.UsedPercent)).ToList();
+        var nearlyOut = windows.Except(atLimit).Where(x => x.Window.UsedPercent >= UsageThresholds.Critical).ToList();
+        var runsOut = windows.Except(atLimit).Except(nearlyOut).Where(x => x.Window.Pace.Kind == PaceKind.WillRunOut).ToList();
+        var nearLimit = windows.Except(atLimit).Except(nearlyOut).Except(runsOut)
             .Where(x => x.Window.UsedPercent >= UsageThresholds.Warning).ToList();
         var api = providers.Select(p => (Provider: p, Api: p.ApiCredits)).FirstOrDefault(x => x.Api is { State: ApiCreditsState.Ok });
 
@@ -65,6 +66,7 @@ public static class DashboardGlance
         foreach (var p in incidents.Where(p => ProviderStatusPresentation.Severity(p.ServiceStatus) == ProviderStatusSeverity.Error))
             items.Add(new($"{p.DisplayName} service", ProviderStatusPresentation.Description(p.ServiceStatus), AttentionSeverity.Critical, p.Id));
         Group("At limit", AttentionSeverity.Critical, atLimit.Select(x => (x.Provider.Id, WindowLabel(x.Provider, x.Window))).ToList());
+        Group("Nearly out", AttentionSeverity.Critical, nearlyOut.Select(x => (x.Provider.Id, WindowLabel(x.Provider, x.Window))).ToList());
         if (api.Api is { } overBudget && (overBudget.IsOverBudget || overBudget.PercentUsed >= UsageThresholds.Critical))
             items.Add(new("API credits", overBudget.IsOverBudget ? "over budget" : "nearly used up", AttentionSeverity.Critical, api.Provider.Id));
 
@@ -78,6 +80,15 @@ public static class DashboardGlance
             providers.Where(p => string.IsNullOrWhiteSpace(p.Error) && IsStale(p)).Select(p => (p.Id, p.DisplayName)).ToList());
         return items;
     }
+
+    /// <summary>Nothing needs attention, and at least one provider has reported usage to say so about.</summary>
+    public static bool IsAllClear(IReadOnlyList<DashboardProvider>? providers) =>
+        providers != null && providers.Any(p => p.Windows.Count > 0) && Attention(providers).Count == 0;
+
+    /// <summary>What a card without any usage says; empty when it has usage, is being refreshed (the header says so) or has a banner that explains it.</summary>
+    public static string NoUsageText(DashboardProvider? provider) =>
+        provider == null || provider.Windows.Count > 0 || provider.IsLoading || provider.AuthRequired || !string.IsNullOrWhiteSpace(provider.Error)
+            ? string.Empty : "No usage reported yet.";
 
     /// <summary>
     /// Group index per window, in order: consecutive windows that reset at the same moment share a group.

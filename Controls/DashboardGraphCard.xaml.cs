@@ -146,6 +146,8 @@ public sealed partial class DashboardGraphCard : UserControl
                 WindowsChartsHost.Children.Add(_slots[window.Key].Root);
         }
 
+        // An empty host would still take the card's spacing
+        DashboardFormat.SetVisible(WindowsChartsHost, data.Windows.Count > 0);
         var hasCost = HasCostChart;
         var costVis = DashboardFormat.Vis(hasCost);
         if (CostChartSection.Visibility != costVis)

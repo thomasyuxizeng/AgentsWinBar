@@ -41,52 +41,59 @@
 
     <Border Padding="20,14,20,12" CornerRadius="8" BorderThickness="1"
             Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
-        <StackPanel Spacing="8">
-            <Grid ColumnSpacing="8" Margin="0,-4,-8,-6">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <TextBlock Text="ESTIMATED SPEND" Style="{StaticResource SectionCaption}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                           ToolTipService.ToolTip="List-price estimate from the session logs on this PC, not your bill"/>
-                <SelectorBar x:Name="GroupBar" Grid.Column="1" Padding="0" SelectionChanged="OnGroupChanged"
-                             AutomationProperties.Name="Split the spend by">
-                    <SelectorBarItem Text="Provider" Style="{StaticResource GroupItem}" AutomationProperties.Name="Spend by provider"/>
-                    <SelectorBarItem Text="Model" Style="{StaticResource GroupItem}" AutomationProperties.Name="Spend by model"/>
-                    <SelectorBarItem Text="Day" Style="{StaticResource GroupItem}" AutomationProperties.Name="Spend by day"/>
-                </SelectorBar>
-            </Grid>
-
-            <StackPanel Spacing="1">
-                <TextBlock FontSize="24" FontWeight="SemiBold" LineHeight="30" TextTrimming="CharacterEllipsis">
-                    <Run x:Name="Total"/><Run x:Name="Period" FontSize="13" FontWeight="Normal" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                </TextBlock>
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                    <FontIcon x:Name="TrendIcon" FontFamily="Segoe Fluent Icons" FontSize="11" VerticalAlignment="Center"
-                              Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                    <TextBlock x:Name="Trend" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                </StackPanel>
-            </StackPanel>
-
-            <StackPanel x:Name="Rows" Spacing="5"/>
-
-            <!-- By day: one bar a day, stacked by provider, with a legend -->
-            <StackPanel x:Name="DaysPanel" Spacing="4" Visibility="Collapsed">
-                <Canvas x:Name="Days" Height="64" SizeChanged="OnDaysSizeChanged"/>
-                <Grid ColumnSpacing="8">
+        <!-- Two rows, so the value line stays at the bottom when the card beside this one is taller -->
+        <Grid RowSpacing="8">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <StackPanel Spacing="8">
+                <Grid ColumnSpacing="8" Margin="0,-4,-8,-6">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock x:Name="DaysFrom" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                    <StackPanel x:Name="Legend" Grid.Column="1" Orientation="Horizontal" Spacing="12" HorizontalAlignment="Center"/>
-                    <TextBlock x:Name="DaysTo" Grid.Column="2" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                    <TextBlock Text="ESTIMATED SPEND" Style="{StaticResource SectionCaption}" VerticalAlignment="Center" Margin="0,0,0,3" TextTrimming="CharacterEllipsis"
+                               ToolTipService.ToolTip="List-price estimate from the session logs on this PC, not your bill"/>
+                    <SelectorBar x:Name="GroupBar" Grid.Column="1" Padding="0" SelectionChanged="OnGroupChanged"
+                                 AutomationProperties.Name="Split the spend by">
+                        <SelectorBarItem Text="Provider" Style="{StaticResource GroupItem}" AutomationProperties.Name="Spend by provider"/>
+                        <SelectorBarItem Text="Model" Style="{StaticResource GroupItem}" AutomationProperties.Name="Spend by model"/>
+                        <SelectorBarItem Text="Day" Style="{StaticResource GroupItem}" AutomationProperties.Name="Spend by day"/>
+                    </SelectorBar>
                 </Grid>
+
+                <StackPanel Spacing="1">
+                    <TextBlock FontSize="24" FontWeight="SemiBold" LineHeight="30" TextTrimming="CharacterEllipsis">
+                        <Run x:Name="Total"/><Run x:Name="Period" FontSize="13" FontWeight="Normal" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                    </TextBlock>
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon x:Name="TrendIcon" FontFamily="Segoe Fluent Icons" FontSize="11" VerticalAlignment="Center"
+                                  Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                        <TextBlock x:Name="Trend" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                    </StackPanel>
+                </StackPanel>
+
+                <StackPanel x:Name="Rows" Spacing="5"/>
+
+                <!-- By day: one bar a day, stacked by provider, with a legend -->
+                <StackPanel x:Name="DaysPanel" Spacing="4" Visibility="Collapsed">
+                    <Canvas x:Name="Days" Height="64" SizeChanged="OnDaysSizeChanged"/>
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="DaysFrom" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                        <StackPanel x:Name="Legend" Grid.Column="1" Orientation="Horizontal" Spacing="12" HorizontalAlignment="Center"/>
+                        <TextBlock x:Name="DaysTo" Grid.Column="2" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                    </Grid>
+                </StackPanel>
             </StackPanel>
 
             <!-- Is it worth it: the use at list prices against what the plans cost, once the owner has said what they pay -->
-            <Grid ColumnSpacing="8">
+            <Grid Grid.Row="1" ColumnSpacing="8" VerticalAlignment="Bottom">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
@@ -96,6 +103,6 @@
                         Background="Transparent" BorderThickness="0" Click="OnPricesClicked"
                         ToolTipService.ToolTip="Enter what you pay a month to see what your use is worth against it"/>
             </Grid>
-        </StackPanel>
+        </Grid>
     </Border>
 </UserControl>

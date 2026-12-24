@@ -144,6 +144,6 @@ public class AllowanceRankingTests
         var allowance = Rank(Provider("a", Weekly(78, 30)) with { UsageIsStale = true }).Single();
 
         allowance.IsStale.Should().BeTrue();
-        AllowanceRanking.NoteText(allowance, Now).Should().Be("On pace · last known reading");
+        AllowanceRanking.NoteText(allowance, Now).Should().Be("On pace · stale");
     }
 }

@@ -145,6 +145,7 @@ public sealed partial class DashboardPage : Page
         _drawn = [];
 
         DiagnosticsExpander.Expanding -= OnDiagnosticsExpanding;
+        DiagnosticsExpander.Loaded -= OnDiagnosticsLoaded;
         DiagnosticsExpander.IsExpanded = false;
         _pendingDiagnostics = null;
         Diagnostics.Cleanup();
@@ -219,6 +220,26 @@ public sealed partial class DashboardPage : Page
         if (DiagnosticsExpander.IsExpanded) Diagnostics.RefreshTimes();
     }
 
+    /// <summary>The expander's name is not on its button, which is what a screen reader lands on.</summary>
+    private void OnDiagnosticsLoaded(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (FindButton(DiagnosticsExpander) is { } header) Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(header, "Diagnostics");
+        }
+        catch (Exception ex) { App.LogHandled("Naming the diagnostics header failed", ex); }
+
+        static ToggleButton? FindButton(DependencyObject root)
+        {
+            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+            {
+                var child = VisualTreeHelper.GetChild(root, i);
+                if ((child as ToggleButton ?? FindButton(child)) is { } found) return found;
+            }
+            return null;
+        }
+    }
+
     private void OnDiagnosticsExpanding(Expander sender, ExpanderExpandingEventArgs args)
     {
         if (_disposed) return;
@@ -263,7 +284,7 @@ public sealed partial class DashboardPage : Page
         var parts = new List<string>(3);
         if (summary.LastRefreshUtc is { } last)
         {
-            parts.Add($"Updated {DashboardFormat.LocalTime(last)} ({DashboardFormat.Ago(last)})");
+            parts.Add($"Updated {DashboardFormat.LocalClock(last)} ({DashboardFormat.Ago(last)})");
             if (summary.NextRefreshUtc.HasValue) parts.Add($"next refresh {DashboardFormat.In(summary.NextRefreshUtc)}");
             // "faster while Claude is in use" replaces the interval while the per-provider schedule speeds a provider up.
             // Claude alone at a 1-minute interval is held to its floor: that is its interval, not an idle back-off.
@@ -296,7 +317,7 @@ public sealed partial class DashboardPage : Page
             AttentionRepeater.ItemsSource = attention.ToList();
         }
         DashboardFormat.SetVisible(AttentionCard, attention.Count > 0);
-        DashboardFormat.SetVisible(AllClear, attention.Count == 0 && snapshot.Providers.Count > 0 && snapshot.Summary.LastRefreshUtc.HasValue);
+        DashboardFormat.SetVisible(AllClear, DashboardGlance.IsAllClear(snapshot.Providers) && snapshot.Summary.LastRefreshUtc.HasValue);
 
         var hidden = HiddenCards();
         var allowances = _view.ShowAllowances
@@ -552,7 +573,7 @@ public sealed partial class DashboardPage : Page
         var ids = (_snapshot?.Providers.Select(p => p.Id) ?? _panels.Keys).ToList();
         var layout = DashboardLayoutPlanner.Columns(_view, ids);
         var shownColumns = layout.Count(c => c.Any(slot => !slot.Hidden && _panels.ContainsKey(slot.Id)));
-        var available = Math.Max(0, MainScroll.ActualWidth - 12);
+        var available = Math.Max(0, MainScroll.ActualWidth - 12);   // the content's right margin
         var fit = ColumnLayoutMath.Columns(available, MinPanelWidth, ColumnGap, Math.Max(1, shownColumns));
         var key = $"{fit}#{string.Join('/', layout.Select(c => string.Join('|', c.Where(slot => _panels.ContainsKey(slot.Id)).Select(slot => slot.Id))))}";
         if (!force && key == _arrangedKey) return;

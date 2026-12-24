@@ -100,7 +100,7 @@ public sealed partial class ProviderDetailPage : Page
         CostChart.SetSeries(Helpers.CostSeriesBuilder.Daily(cost, today, days), cost.CurrencyCode);
         CostModelsList.ItemsSource = Helpers.CostSeriesBuilder.TopModels(cost, today).Select(m =>
             $"{m.ModelName}: {(m.Cost.HasValue ? Helpers.CostFormatter.Money(m.Cost.Value, cost.CurrencyCode) : "Unpriced")} · {Helpers.CostFormatter.Tokens(m.TotalTokens)} tokens").ToList();
-        CostNote.Text = $"Local logs · list-price estimates, not billing · captured {Helpers.TimestampFormatter.FormatLocal(cost.FetchedAt)}." +
+        CostNote.Text = $"Local logs · list-price estimates, not billing · captured {DashboardFormat.Local(cost.FetchedAt)}." +
             (cost.Coverage.Unpriced > 0 || cost.Coverage.Unmetered > 0 ? " Some models or sessions are unpriced or unmetered." : "") +
             (cost.IsStale ? " " + Helpers.StaleCaption.Text(true, cost.LastSuccessfulFetch, DateTime.UtcNow) + "." : "");
     }
@@ -270,7 +270,7 @@ public sealed partial class ProviderDetailPage : Page
         FetchedAtText.Text = _data.UsageIsStale
             ? Helpers.StatusDetailCaption.FetchedWhenStale(DashboardFormat.Local(_data.FetchedAt), _data.FetchedAt,
                 true, _data.LastSuccessfulFetch, now)
-            : Helpers.TimestampFormatter.FormatLocal(_data.FetchedAt);
+            : DashboardFormat.Local(_data.FetchedAt);
 
         // Signed out: one banner on top, last-known bars dimmed, and no second "error log" for the same problem
         var signedOut = _data.AuthRequired;

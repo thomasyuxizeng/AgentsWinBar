@@ -28,7 +28,7 @@
 
         <!-- Toolbar: when the data is from (the title bar already names the window), the cost period and the actions. The period has its
              own row in a narrow window (ArrangeTop) -->
-        <Grid Grid.Row="0" ColumnSpacing="16" RowSpacing="4">
+        <Grid Grid.Row="0" ColumnSpacing="16" RowSpacing="4" Margin="0,0,12,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
@@ -62,35 +62,37 @@
             </StackPanel>
             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                 <Button x:Name="RefreshButton" Click="OnRefreshClicked" AutomationProperties.Name="Refresh now"
-                        ToolTipService.ToolTip="Refresh now" Padding="12,6">
+                        ToolTipService.ToolTip="Refresh now" Padding="12,0" Height="32">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <FontIcon x:Name="RefreshIcon" FontFamily="Segoe Fluent Icons" Glyph="&#xE72C;" FontSize="14"/>
                         <ProgressRing x:Name="RefreshRing" Width="14" Height="14" IsActive="False" Visibility="Collapsed"/>
                         <TextBlock Text="Refresh" FontSize="13"/>
                     </StackPanel>
                 </Button>
-                <ToggleButton x:Name="ArrangeToggle" Click="OnArrangeClicked" Padding="10,6" AutomationProperties.Name="Arrange cards"
+                <ToggleButton x:Name="ArrangeToggle" Click="OnArrangeClicked" Padding="10,0" Height="32" AutomationProperties.Name="Arrange cards"
                               ToolTipService.ToolTip="Arrange: move and hide cards, pick the columns">
                     <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xF246;" FontSize="14"/>
                 </ToggleButton>
                 <ToggleButton x:Name="TopmostToggle" Click="OnTopmostClicked" AutomationProperties.Name="Keep on top"
-                              ToolTipService.ToolTip="Keep this window above others" Padding="10,6">
+                              ToolTipService.ToolTip="Keep this window above others" Padding="10,0" Height="32">
                     <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE840;" FontSize="14"/>
                 </ToggleButton>
                 <ToggleButton x:Name="FullScreenToggle" Click="OnFullScreenClicked" AutomationProperties.Name="Full screen"
-                              ToolTipService.ToolTip="Full screen (F11)" Padding="10,6">
+                              ToolTipService.ToolTip="Full screen (F11)" Padding="10,0" Height="32">
                     <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE740;" FontSize="14"/>
                 </ToggleButton>
                 <Button x:Name="SettingsButton" Click="OnSettingsClicked" AutomationProperties.Name="Settings" ToolTipService.ToolTip="Settings"
-                        Padding="10,6">
+                        Padding="10,0" Height="32">
                     <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE713;" FontSize="14"/>
                 </Button>
             </StackPanel>
         </Grid>
 
-        <ScrollViewer Grid.Row="1" x:Name="MainScroll" VerticalScrollBarVisibility="Auto" Padding="0,0,12,24"
+        <ScrollViewer Grid.Row="1" x:Name="MainScroll" VerticalScrollBarVisibility="Auto"
                       SizeChanged="OnScrollSizeChanged">
-            <Grid>
+            <!-- A margin here, not padding on the scroller: padding shrinks what is visible, which cut the cards off above the window's edge.
+                 The right 12 is the scroll bar's; the toolbar keeps it too, so the right edges line up -->
+            <Grid Margin="0,0,12,24">
             <Border x:Name="ArrangeHost" Visibility="Collapsed"/>
             <StackPanel x:Name="ContentStack" Spacing="16">
 
@@ -195,9 +197,10 @@
 
                 <!-- Diagnostics: collapsed by default, a one-line summary in the header -->
                 <Expander x:Name="DiagnosticsExpander" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                          AutomationProperties.Name="Diagnostics">
+                          CornerRadius="8" Padding="20,16" AutomationProperties.Name="Diagnostics" Loaded="OnDiagnosticsLoaded">
                     <Expander.Header>
-                        <StackPanel Padding="0,10" Spacing="2">
+                        <!-- 4 more than the header's own 16: the cards' side padding -->
+                        <StackPanel Padding="4,10,0,10" Spacing="2">
                             <TextBlock Text="Diagnostics" FontSize="14" FontWeight="SemiBold"/>
                             <TextBlock x:Name="DiagnosticsSummary" FontSize="12" TextTrimming="CharacterEllipsis"
                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>

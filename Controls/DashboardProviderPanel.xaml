@@ -54,7 +54,7 @@
 
         <StackPanel Spacing="16">
 
-            <!-- Header: identity, then one freshness line; on the right one status indicator and the details toggle -->
+            <!-- Header: identity over the whole width, then the freshness line with the service status at its right -->
             <Grid ColumnSpacing="12" RowSpacing="2">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
@@ -66,54 +66,63 @@
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
                 <!-- Behind the icon and name: drag it to move the card to another place or column -->
-                <controls:DragHandle x:Name="Handle" Grid.RowSpan="2" Grid.ColumnSpan="2" ToolTipService.ToolTip="Drag to move this card"/>
+                <controls:DragHandle x:Name="Handle" Grid.RowSpan="2" Grid.ColumnSpan="3"/>
                 <Viewbox Grid.RowSpan="2" Width="24" Height="24" VerticalAlignment="Center" IsHitTestVisible="False">
                     <PathIcon x:Name="ProviderIcon"
                               Foreground="{ThemeResource TextFillColorPrimaryBrush}"/>
                 </Viewbox>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" IsHitTestVisible="False">
+                <!-- Left-aligned with the name in the star column: the plan follows the name, and a long name gives way with an ellipsis.
+                     The handle's tooltip has both in full -->
+                <Grid Grid.Column="1" Grid.ColumnSpan="2" ColumnSpacing="8" HorizontalAlignment="Left" IsHitTestVisible="False">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
                     <TextBlock Text="{x:Bind Data.DisplayName, Mode=OneWay}" FontSize="20" FontWeight="SemiBold"
                                TextTrimming="CharacterEllipsis"/>
-                    <Border Style="{StaticResource Chip}" VerticalAlignment="Center"
+                    <Border Grid.Column="1" Style="{StaticResource Chip}" VerticalAlignment="Center" MaxWidth="160"
                             Visibility="{x:Bind views:DashboardFormat.VisText(Data.Plan), Mode=OneWay}">
-                        <TextBlock Text="{x:Bind Data.Plan, Mode=OneWay}" FontSize="12"/>
+                        <TextBlock Text="{x:Bind Data.Plan, Mode=OneWay}" FontSize="12" TextTrimming="CharacterEllipsis"/>
                     </Border>
-                </StackPanel>
+                </Grid>
 
                 <!-- Freshness and source, said once; amber with a warning glyph when the numbers are last-known -->
-                <Grid x:Name="FreshnessGrid" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" HorizontalAlignment="Left" Background="Transparent">
+                <Grid x:Name="FreshnessGrid" Grid.Row="1" Grid.Column="1" HorizontalAlignment="Left" VerticalAlignment="Center" Background="Transparent">
                     <TextBlock x:Name="FreshnessFreshText" Style="{StaticResource Caption}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
                                Text="{x:Bind views:DashboardFormat.FreshnessLine(Data), Mode=OneWay}"
                                Visibility="{x:Bind views:DashboardFormat.VisFresh(Data), Mode=OneWay}"/>
-                    <StackPanel Orientation="Horizontal" Spacing="6"
-                                Visibility="{x:Bind views:DashboardFormat.VisStale(Data), Mode=OneWay}">
+                    <Grid ColumnSpacing="6" Visibility="{x:Bind views:DashboardFormat.VisStale(Data), Mode=OneWay}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
                         <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE7BA;" FontSize="12" VerticalAlignment="Center"
                                   Foreground="{ThemeResource SystemFillColorCautionBrush}"/>
-                        <TextBlock x:Name="FreshnessStaleText" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                        <TextBlock x:Name="FreshnessStaleText" Grid.Column="1" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
                                    Foreground="{ThemeResource SystemFillColorCautionBrush}"
                                    Text="{x:Bind views:DashboardFormat.FreshnessLine(Data), Mode=OneWay}"/>
-                    </StackPanel>
+                    </Grid>
                 </Grid>
 
-                <!-- One service status indicator: dot and description, a link to the status page when there is one -->
-                <StackPanel x:Name="StatusHeaderPanel" Grid.Column="2" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" VerticalAlignment="Center"
+                <!-- One service status indicator: dot and a short description (the full one is in the tooltip), a link to the status page when there is one -->
+                <StackPanel x:Name="StatusHeaderPanel" Grid.Row="1" Grid.Column="2" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" VerticalAlignment="Center"
                             Visibility="{x:Bind views:DashboardFormat.VisStatus(Data.ServiceStatus), Mode=OneWay}">
                     <Ellipse x:Name="StatusDot" Width="8" Height="8" VerticalAlignment="Center"/>
-                    <HyperlinkButton Padding="0" FontSize="12" MaxWidth="240"
+                    <HyperlinkButton Padding="0" FontSize="12" VerticalAlignment="Center"
                                      Foreground="{ThemeResource TextFillColorPrimaryBrush}"
-                                     ToolTipService.ToolTip="Open the status page"
                                      NavigateUri="{x:Bind views:DashboardFormat.StatusUri(Data.ServiceStatus), Mode=OneWay}"
                                      AutomationProperties.Name="{x:Bind views:DashboardFormat.StatusText(Data.ServiceStatus), Mode=OneWay}"
+                                     AutomationProperties.HelpText="Opens the status page"
                                      Visibility="{x:Bind views:DashboardFormat.VisStatusLink(Data.ServiceStatus), Mode=OneWay}">
                         <StackPanel Orientation="Horizontal" Spacing="4">
-                            <TextBlock Text="{x:Bind views:DashboardFormat.StatusText(Data.ServiceStatus), Mode=OneWay}"
-                                       TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Text="{x:Bind views:DashboardFormat.StatusShort(Data.ServiceStatus), Mode=OneWay}"
+                                       MaxWidth="150" TextTrimming="CharacterEllipsis"/>
                             <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE8A7;" FontSize="10" VerticalAlignment="Center"
                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                         </StackPanel>
                     </HyperlinkButton>
-                    <TextBlock FontSize="12" MaxWidth="220" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
-                               Text="{x:Bind views:DashboardFormat.StatusText(Data.ServiceStatus), Mode=OneWay}"
+                    <TextBlock FontSize="12" MaxWidth="164" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                               Text="{x:Bind views:DashboardFormat.StatusShort(Data.ServiceStatus), Mode=OneWay}"
                                Visibility="{x:Bind views:DashboardFormat.VisStatusPlain(Data.ServiceStatus), Mode=OneWay}"/>
                 </StackPanel>
             </Grid>
@@ -122,15 +131,12 @@
             <InfoBar x:Name="SignedOutBar" IsOpen="{x:Bind views:DashboardFormat.IsSignedOut(Data), Mode=OneWay}" IsClosable="False"
                      Visibility="{x:Bind views:DashboardFormat.VisSignedOut(Data), Mode=OneWay}"
                      Severity="Error" Title="Signed out" AutomationProperties.Name="Signed out">
-                <!-- InfoBar's compact action size (24 high) keeps the title row's height; the hint starts below the button -->
-                <InfoBar.ActionButton>
-                    <Button x:Name="SignInButton" Content="Sign in" Click="OnSignInClicked" MinHeight="24" Padding="8,0,8,1"
-                            Visibility="{x:Bind views:DashboardFormat.VisSignInButton(Data), Mode=OneWay}"
-                            AutomationProperties.Name="{x:Bind views:DashboardFormat.SignInButtonName(Data), Mode=OneWay}"/>
-                </InfoBar.ActionButton>
-                <StackPanel Spacing="4" Margin="0,0,0,12">
+                <StackPanel Spacing="8" Margin="0,-8,12,12">
                     <TextBlock Text="{x:Bind views:DashboardFormat.SignedOutHint(Data), Mode=OneWay}" TextWrapping="Wrap" FontSize="12"
                                IsTextSelectionEnabled="True"/>
+                    <Button x:Name="SignInButton" Content="Sign in" FontSize="12" Padding="10,4" Click="OnSignInClicked"
+                            Visibility="{x:Bind views:DashboardFormat.VisSignInButton(Data), Mode=OneWay}"
+                            AutomationProperties.Name="{x:Bind views:DashboardFormat.SignInButtonName(Data), Mode=OneWay}"/>
                 </StackPanel>
             </InfoBar>
 
@@ -139,7 +145,7 @@
                      Visibility="{x:Bind views:DashboardFormat.VisIncident(Data), Mode=OneWay}"
                      Severity="{x:Bind views:DashboardFormat.IncidentSeverity(Data.ServiceStatus), Mode=OneWay}"
                      Title="{x:Bind views:DashboardFormat.IncidentHeading(Data), Mode=OneWay}">
-                <StackPanel Spacing="4" Margin="0,-8,0,12">
+                <StackPanel Spacing="4" Margin="0,-8,12,12">
                     <TextBlock Text="{x:Bind views:DashboardFormat.IncidentBody(Data), Mode=OneWay}"
                                TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" FontSize="12"
                                ToolTipService.ToolTip="{x:Bind views:DashboardFormat.IncidentBody(Data), Mode=OneWay}"
@@ -159,12 +165,16 @@
             <InfoBar x:Name="FetchErrorBar" IsOpen="{x:Bind views:DashboardFormat.HasFetchError(Data), Mode=OneWay}" IsClosable="False"
                      Visibility="{x:Bind views:DashboardFormat.VisFetchError(Data), Mode=OneWay}"
                      Severity="Error" Title="Last fetch failed">
-                <StackPanel Spacing="4" Margin="0,-8,0,12">
+                <StackPanel Spacing="4" Margin="0,-8,12,12">
                     <TextBlock Text="{x:Bind Data.Error, Mode=OneWay}" TextWrapping="Wrap" FontSize="12" IsTextSelectionEnabled="True"/>
                     <TextBlock x:Name="LastKnownDataText" Style="{StaticResource Caption}" Text="{x:Bind views:DashboardFormat.LastKnownData(Data), Mode=OneWay}"
                                Visibility="{x:Bind views:DashboardFormat.VisLastKnownData(Data), Mode=OneWay}"/>
                 </StackPanel>
             </InfoBar>
+
+            <!-- Nothing to show and no banner to say why -->
+            <TextBlock Style="{StaticResource Caption}" Text="{x:Bind views:DashboardFormat.NoUsageText(Data), Mode=OneWay}"
+                       Visibility="{x:Bind views:DashboardFormat.VisNoUsage(Data), Mode=OneWay}"/>
 
             <!-- Usage windows: one list, or two side by side in a wide panel (Gemini models | External) -->
             <Grid x:Name="WindowsHost" ColumnSpacing="28" SizeChanged="OnWindowsHostSizeChanged"
@@ -461,11 +471,12 @@
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="2*" MinWidth="80"/>
                                         <ColumnDefinition Width="3*"/>
-                                        <ColumnDefinition Width="Auto"/>
+                                        <!-- A fixed width, so every bar is the same length -->
+                                        <ColumnDefinition Width="92"/>
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Text="{x:Bind Label}" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                                     <ProgressBar Grid.Column="1" Minimum="0" Maximum="100" Value="{x:Bind Percent}" VerticalAlignment="Center"/>
-                                    <TextBlock Grid.Column="2" Text="{x:Bind Value}" FontSize="12" VerticalAlignment="Center"
+                                    <TextBlock Grid.Column="2" Text="{x:Bind Value}" FontSize="12" VerticalAlignment="Center" TextAlignment="Right"
                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                                 </Grid>
                             </DataTemplate>

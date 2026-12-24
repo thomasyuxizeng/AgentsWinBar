@@ -74,7 +74,7 @@ public static class AllowanceRanking
         var budget = windows.OrderByDescending(w => w.WindowMinutes).ThenByDescending(w => w.UsedPercent).First();
         var left = Math.Clamp(100 - budget.UsedPercent, 0, 100);
         // Of several windows out at once, the last to reset is the one that decides when work can go on
-        var holding = windows.Where(w => Left(w) < 1).OrderByDescending(w => w.ResetsAtUtc ?? DateTime.MaxValue).FirstOrDefault();
+        var holding = windows.Where(w => UsageThresholds.IsAtLimit(w.UsedPercent)).OrderByDescending(w => w.ResetsAtUtc ?? DateTime.MaxValue).FirstOrDefault();
         var state = holding != null ? AllowanceState.AtLimit : AllowanceState.Open;
         if (holding == null)
         {
@@ -95,8 +95,6 @@ public static class AllowanceRanking
             PerHour = hours is { } h ? left / Math.Max(h, 0.25) : null
         };
     }
-
-    private static double Left(DashboardWindow window) => 100 - window.UsedPercent;
 
     /// <summary>"45%", rounded down so room is never overstated.</summary>
     public static string LeftText(Allowance allowance) => $"{Math.Floor(allowance.LeftPercent):0}%";
@@ -128,7 +126,7 @@ public static class AllowanceRanking
                 _ => allowance.LeftPercent > 99 ? "Not used yet" : allowance.Projection.Kind == PaceKind.NotStarted ? "Only just started" : string.Empty
             }
         };
-        return !allowance.IsStale ? note : note.Length > 0 ? $"{note} · last known reading" : "Last known reading";
+        return !allowance.IsStale ? note : note.Length > 0 ? $"{note} · stale" : "Stale reading";
     }
 
     private static string Title(DashboardWindow? window) => string.IsNullOrWhiteSpace(window?.Title) ? "A window" : window.Title;

@@ -21,6 +21,14 @@ public static class CostFormatter
     public static string Money(decimal value, string currency = "USD") =>
         (currency == "USD" ? "$" : currency + " ") + Math.Max(0, value).ToString("#,0.00", CultureInfo.InvariantCulture);
 
+    /// <summary>How many log entries had a known price, without the parts that are zero: "1,200 priced · 12 estimated".</summary>
+    public static string Coverage(CostCoverage coverage)
+    {
+        var parts = new[] { (coverage.Priced, "priced"), (coverage.Unpriced, "unpriced"), (coverage.Estimated, "estimated"), (coverage.Unmetered, "unmetered") }
+            .Where(p => p.Item1 > 0).Select(p => $"{p.Item1.ToString("#,0", CultureInfo.InvariantCulture)} {p.Item2}").ToList();
+        return parts.Count == 0 ? "—" : string.Join(" · ", parts);
+    }
+
     public static string Summary(CostData data) =>
         $"Est. today {Money(data.TodayCostUSD, data.CurrencyCode)}, {Tokens(data.TodayTokens)} tokens · 30 days {Money(data.Last30DaysCostUSD, data.CurrencyCode)}, {Tokens(data.Last30DaysTokens)} tokens";
 

@@ -60,6 +60,7 @@ public sealed partial class DashboardProviderPanel : UserControl
     private bool _disposed;
     private bool _suppressFullRefresh;
     private string? _iconProviderId;
+    private string? _handleTip;
     private string? _statusColorHex;
     private string? _freshnessTip;
     private string? _statusHeaderTip;
@@ -92,7 +93,6 @@ public sealed partial class DashboardProviderPanel : UserControl
 
         SignedOutBar.IsOpen = false;
         SignedOutBar.Visibility = Visibility.Collapsed;
-        SignedOutBar.ActionButton = null;
         SignedOutBar.Content = null;
         IncidentBar.IsOpen = false;
         IncidentBar.Visibility = Visibility.Collapsed;
@@ -124,10 +124,12 @@ public sealed partial class DashboardProviderPanel : UserControl
         _costRowsBuilt = false;
         ProviderIcon.Data = null;
         StatusDot.Fill = null;
+        ToolTipService.SetToolTip(Handle, null);
         ToolTipService.SetToolTip(FreshnessGrid, null);
         ToolTipService.SetToolTip(StatusHeaderPanel, null);
         ToolTipService.SetToolTip(ApiOkPanel, null);
         _iconProviderId = null;
+        _handleTip = null;
         _statusColorHex = null;
         _freshnessTip = null;
         _statusHeaderTip = null;
@@ -366,6 +368,12 @@ public sealed partial class DashboardProviderPanel : UserControl
         {
             _iconProviderId = data.Id;
             ProviderIcon.Data = DashboardFormat.Icon(data.Id);
+        }
+        var handleTip = string.IsNullOrWhiteSpace(data?.Plan) ? $"{data?.DisplayName}\nDrag to move this card" : $"{data.DisplayName} · {data.Plan}\nDrag to move this card";
+        if (!string.Equals(_handleTip, handleTip, StringComparison.Ordinal))
+        {
+            _handleTip = handleTip;
+            ToolTipService.SetToolTip(Handle, handleTip);
         }
         var hex = ProviderStatusPresentation.ColorHex(data?.ServiceStatus);
         if (!string.Equals(_statusColorHex, hex, StringComparison.Ordinal))
@@ -625,7 +633,6 @@ public sealed partial class DashboardProviderPanel : UserControl
             $"{(m.Cost.HasValue ? CostFormatter.Money(m.Cost.Value, cost.Currency) : "Unpriced")} · {CostFormatter.Tokens(m.TotalTokens)}",
             maxCost > 0 && m.Cost.HasValue ? (double)(m.Cost.Value / maxCost) * 100 : m.TotalTokens * 100.0 / maxTokens)).ToList();
 
-        var coverage = cost.Coverage;
         var facts = new List<DashboardFact>
         {
             new("Average per day", cost.AverageDailyCost.HasValue
@@ -633,7 +640,7 @@ public sealed partial class DashboardProviderPanel : UserControl
             new("Busiest day", cost.PeakDay is { } peak
                 ? $"{peak.Date:ddd d MMM} · {CostFormatter.Money(peak.TotalCost, cost.Currency)} · {CostFormatter.Tokens(peak.TotalTokens)} tokens" : "—"),
             new("How it's priced", ProvenanceText(cost.Provenance)),
-            new("Coverage", $"{coverage.Priced} priced · {coverage.Unpriced} unpriced · {coverage.Estimated} estimated · {coverage.Unmetered} unmetered"),
+            new("Coverage", CostFormatter.Coverage(cost.Coverage)),
             new("Scanned", $"{DashboardFormat.Local(cost.CapturedAtUtc)} · {DashboardFormat.Ago(cost.CapturedAtUtc)}")
         };
         if (!TokenRows.SequenceEqual(tokenRows)) TokenRows = tokenRows;

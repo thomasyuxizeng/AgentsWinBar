@@ -33,8 +33,8 @@ internal static class DashboardFormat
     private static double FormatPercent(double value) => double.IsFinite(value) ? Math.Max(0, value) : 0;
     public static double Time(double? elapsedPercent) => elapsedPercent is { } value && double.IsFinite(value) ? DashboardValues.Percent(value) : -1;
 
-    /// <summary>"Near limit" / "At limit" chip (75% / 90%, UsageThresholds, the same as the bars); hidden below 75%.</summary>
-    public static string LimitLabel(double percent) => percent >= UsageThresholds.Critical ? "At limit" : percent >= UsageThresholds.Warning ? "Near limit" : string.Empty;
+    /// <summary>"Near limit" / "Nearly out" / "At limit" chip (UsageThresholds, the same as the bars); hidden below 75%.</summary>
+    public static string LimitLabel(double percent) => UsageThresholds.Label(percent);
     public static Visibility LimitVis(double percent) => Vis(percent >= UsageThresholds.Warning);
     /// <summary>Chip text colour: white on the red chip, near-black on the amber one (both readable in either theme).</summary>
     public static Brush LimitForeground(double percent) => new SolidColorBrush(percent >= UsageThresholds.Critical ? WhiteColor : NearBlackColor);
@@ -64,6 +64,11 @@ internal static class DashboardFormat
     public static string LocalTime(DateTime utc) =>
         TimeZoneInfo.ConvertTimeFromUtc(DashboardValues.Utc(utc), TimeZoneInfo.Local)
             .ToString("h:mm:ss tt", CultureInfo.CurrentCulture);
+
+    /// <summary>"12:42 AM": the toolbar's time, where seconds are noise.</summary>
+    public static string LocalClock(DateTime utc) =>
+        TimeZoneInfo.ConvertTimeFromUtc(DashboardValues.Utc(utc), TimeZoneInfo.Local)
+            .ToString("h:mm tt", CultureInfo.CurrentCulture);
 
     public static string LocalDate(DateTime? utc)
     {
@@ -107,6 +112,7 @@ internal static class DashboardFormat
     // Provider service status
     public static Brush StatusBrush(ProviderStatus? status) => Controls.ProviderStatusVisuals.CreateBrush(status);
     public static string StatusText(ProviderStatus? status) => ProviderStatusPresentation.Description(status);
+    public static string StatusShort(ProviderStatus? status) => ProviderStatusPresentation.ShortDescription(status);
     public static string StatusChecked(ProviderStatus? status) => status?.UpdatedAt is { } at
         ? $"Status page updated {Ago(at)}" : status == null ? "No status reported" : string.Empty;
     /// <summary>The "status page updated" line, replaced by the stale caption when the status is last-known-good.</summary>
@@ -236,6 +242,9 @@ internal static class DashboardFormat
         ProviderStatusPresentation.Severity(status) == ProviderStatusSeverity.Error
             ? Microsoft.UI.Xaml.Controls.InfoBarSeverity.Error : Microsoft.UI.Xaml.Controls.InfoBarSeverity.Warning;
     public static bool HasText(string? text) => !string.IsNullOrWhiteSpace(text);
+
+    public static string NoUsageText(DashboardProvider? provider) => DashboardGlance.NoUsageText(provider);
+    public static Visibility VisNoUsage(DashboardProvider? provider) => VisText(NoUsageText(provider));
 
     // Usage window rows
     /// <summary>The reset caption for a window, or for the last window of a group sharing one reset ("Both reset in 7h 3m · Thu 15 Oct, 9:00 PM").</summary>
@@ -417,5 +426,5 @@ internal static class DashboardFormat
     public static string Seconds(int seconds) => seconds % 60 == 0 && seconds >= 60 ? $"{seconds / 60} min" : $"{seconds} s";
     public static string Unknown(string? text) => string.IsNullOrWhiteSpace(text) ? "Unknown" : text!;
     public static string Plural(int count, string singular, string? plural = null) =>
-        $"{count} {(count == 1 ? singular : plural ?? singular + "s")}";
+        $"{count.ToString("#,0", CultureInfo.InvariantCulture)} {(count == 1 ? singular : plural ?? singular + "s")}";
 }

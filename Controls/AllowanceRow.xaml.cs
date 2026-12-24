@@ -46,10 +46,11 @@ public sealed partial class AllowanceRow : UserControl
         DashboardFormat.SetText(NoteText, note);
         DashboardFormat.SetVisible(NextPill, useNext);
 
-        // Half a point is under a pixel here: smaller changes are not worth a layout pass
-        if (Math.Abs(_fill - allowance.LeftPercent) >= 0.5)
+        // Half a point is under a pixel here: smaller changes are not worth a layout pass. What reads "0%" draws nothing
+        var fill = allowance.LeftPercent < 1 ? 0 : allowance.LeftPercent;
+        if (Math.Abs(_fill - fill) >= 0.5 || fill == 0 && _fill != 0)
         {
-            _fill = allowance.LeftPercent;
+            _fill = fill;
             FillOn.Width = new GridLength(_fill, GridUnitType.Star);
             FillOff.Width = new GridLength(100 - _fill, GridUnitType.Star);
         }

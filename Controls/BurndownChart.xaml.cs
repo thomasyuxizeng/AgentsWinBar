@@ -129,13 +129,13 @@ public sealed partial class BurndownChart : UserControl
         // The legend keys are drawn like the lines; the legend text itself stays neutral so it reads in any colour state
         UsageKey.Stroke = ProjectionKey.Stroke = usageBrush;
         GuideKey.Stroke = guideBrush;
-        var sampleText = $"{series.SampleCount} sample{(series.SampleCount == 1 ? "" : "s")}";
+        var sampleText = Views.DashboardFormat.Plural(series.SampleCount, "sample");
         Placeholder.Text = series.IsReady ? string.Empty : $"{series.Message} · {sampleText}";
         CaptureText.Text = series.CapturedAt.HasValue
-            ? $"Captured {TimestampFormatter.FormatLocal(series.CapturedAt.Value)} · {sampleText}" : "No samples in this window yet";
+            ? $"{sampleText}, last {Views.DashboardFormat.Local(series.CapturedAt.Value)}" : "No samples in this window yet";
         if (series.ProjectedAtReset is double projected)
-            CaptureText.Text += projected > 100 ? " · Observed pace would exhaust the window before reset"
-                : $" · Observed pace: {projected:F0}% by reset";
+            CaptureText.Text = (projected > 100 ? "At this pace it runs out before the reset"
+                : $"At this pace {projected:F0}% by the reset") + $" · {CaptureText.Text}";
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(this, $"Usage history. {Placeholder.Text} {CaptureText.Text}");
         if (width <= 0 || !series.IsReady) return;
         // The even-use guide is only a reference: keep it faint so the observed usage line reads first.

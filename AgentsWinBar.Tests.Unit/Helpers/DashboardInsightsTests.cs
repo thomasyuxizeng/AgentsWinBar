@@ -100,6 +100,7 @@ public class DashboardInsightsTests
     [DataRow(0.74, "0.7x")]
     [DataRow(5.94, "5.9x")]
     [DataRow(12.4, "12x")]
+    [DataRow(4143, "4,143x")]
     public void MultipleText_DropsTheDecimalFromTenUp(double multiple, string expected) => DashboardInsights.MultipleText(multiple).Should().Be(expected);
 
     [TestMethod]

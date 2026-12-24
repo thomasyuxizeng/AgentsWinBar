@@ -46,7 +46,7 @@ public class DashboardGlanceTests
     public void Attention_WhenNull_ReturnsEmpty() => DashboardGlance.Attention(null).Should().BeEmpty();
 
     [TestMethod]
-    public void Attention_WhenWindowsNearAndAtLimit_GroupsByKindAcrossProviders()
+    public void Attention_WhenWindowsNearLimitAndNearlyOut_GroupsByKindAcrossProviders()
     {
         var providers = new[]
         {
@@ -57,7 +57,7 @@ public class DashboardGlanceTests
         var items = DashboardGlance.Attention(providers);
 
         items.Should().HaveCount(2);
-        items[0].Should().Be(new AttentionItem("At limit", "Codex Session", AttentionSeverity.Critical, "codex"));
+        items[0].Should().Be(new AttentionItem("Nearly out", "Codex Session", AttentionSeverity.Critical, "codex"));
         items[1].Should().Be(new AttentionItem("Near limit", "Claude Weekly, Codex Weekly", AttentionSeverity.Caution, "claude"));
     }
 
@@ -73,11 +73,11 @@ public class DashboardGlanceTests
     }
 
     [TestMethod]
-    public void Attention_WhenAtLimitAndRunningOut_ListsOnlyAtLimit()
+    public void Attention_WhenNearlyOutAndRunningOut_ListsOnlyNearlyOut()
     {
         var providers = new[] { Provider("codex", Window("Session", 92, pace: PaceKind.WillRunOut)) };
 
-        DashboardGlance.Attention(providers).Should().ContainSingle().Which.Label.Should().Be("At limit");
+        DashboardGlance.Attention(providers).Should().ContainSingle().Which.Label.Should().Be("Nearly out");
     }
 
     [TestMethod]
@@ -228,4 +228,36 @@ public class DashboardGlanceTests
     [TestMethod]
     public void WindowLabel_CombinesProviderAndWindow() =>
         DashboardGlance.WindowLabel(Provider("claude"), Window("Weekly", 1)).Should().Be("Claude Weekly");
+
+    [TestMethod]
+    public void Attention_WhenUsedUp_IsAtLimitBeforeNearlyOut()
+    {
+        var items = DashboardGlance.Attention([Provider("claude", Window("Session", 95)), Provider("codex", Window("Session", 100))]);
+
+        items.Select(i => (i.Label, i.Detail)).Should().Equal(("At limit", "Codex Session"), ("Nearly out", "Claude Session"));
+        items.Should().OnlyContain(i => i.Severity == AttentionSeverity.Critical);
+    }
+
+    [TestMethod]
+    public void IsAllClear_WhenNothingHasReported_IsFalse()
+    {
+        DashboardGlance.IsAllClear(null).Should().BeFalse();
+        DashboardGlance.IsAllClear([Provider("claude")]).Should().BeFalse();
+        DashboardGlance.IsAllClear([Provider("claude", Window("Session", 95))]).Should().BeFalse();
+        DashboardGlance.IsAllClear([Provider("claude", Window("Session", 20)), Provider("codex")]).Should().BeTrue();
+    }
+
+    [TestMethod]
+    public void NoUsageText_WhenNoWindows_SaysSo() =>
+        DashboardGlance.NoUsageText(Provider("claude")).Should().Be("No usage reported yet.");
+
+    [TestMethod]
+    public void NoUsageText_WhenSomethingElseSaysIt_IsEmpty()
+    {
+        DashboardGlance.NoUsageText(Provider("claude") with { IsLoading = true }).Should().BeEmpty();
+        DashboardGlance.NoUsageText(null).Should().BeEmpty();
+        DashboardGlance.NoUsageText(Provider("claude", Window("Session", 20))).Should().BeEmpty();
+        DashboardGlance.NoUsageText(Provider("claude") with { AuthRequired = true }).Should().BeEmpty();
+        DashboardGlance.NoUsageText(Provider("claude") with { Error = "Request timed out" }).Should().BeEmpty();
+    }
 }

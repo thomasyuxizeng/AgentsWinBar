@@ -58,6 +58,10 @@ public static class ProviderStatusPresentation
         };
     }
 
+    /// <summary>For tight places: "Operational" while all is well, else the full description.</summary>
+    public static string ShortDescription(ProviderStatus? status) =>
+        status?.Indicator == ProviderStatusIndicator.None ? "Operational" : Description(status);
+
     public static Uri? StatusPageUri(ProviderStatus? status) =>
         Uri.TryCreate(status?.Url, UriKind.Absolute, out var uri) &&
         (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp) ? uri : null;
