@@ -83,6 +83,20 @@ public class CacheServiceTests
     }
 
     [TestMethod]
+    public async Task LoadAsync_WindowsSavedUnderOlderNames_GetTheNamesOfToday()
+    {
+        _cacheService.Set("gemini", new UsageData
+        {
+            Provider = "gemini", Session = new() { ReportedPercent = 1 }, UsageFetchOutcome = FetchOutcome.Success,
+            ExtraWindows = [new() { Key = "a", Title = "External 5h", Window = new() { ReportedPercent = 2 } }, new() { Key = "b", Title = "Fable", Window = new() { ReportedPercent = 3 } }]
+        });
+        await _cacheService.SaveAsync();
+        _cacheService.Clear();
+        await _cacheService.LoadAsync();
+        _cacheService.GetLastKnown("gemini")!.ExtraWindows.Select(w => w.Title).Should().Equal("External 5-hour", "Fable");
+    }
+
+    [TestMethod]
     public void Set_WhenFailedReading_DoesNotReplaceSuccessfulZero()
     {
         var zero = new UsageData { Provider = "claude", Session = new() { ReportedPercent = 0 }, UsageFetchOutcome = FetchOutcome.Success };

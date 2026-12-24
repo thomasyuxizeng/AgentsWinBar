@@ -61,9 +61,6 @@ public record UsageData
     /// model on readings whose <see cref="Provider"/> is an account key such as <c>gemini:&lt;id&gt;</c>.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public string? AccountLabel { get; init; }
-    /// <summary>Session-only: the short mark on an additional account's logo in the strip and the overlay ("W" for "Work"); empty for the main account.</summary>
-    [System.Text.Json.Serialization.JsonIgnore]
-    public string AccountMark { get; init; } = string.Empty;
     /// <summary>Indicates the final provider command failed with shell exit code 127.</summary>
     public bool CommandNotFound { get; init; }
     public bool IsLoading { get; init; }
@@ -73,29 +70,28 @@ public record UsageData
     public bool HasExtraWindows => ExtraWindows.Count > 0;
     public bool HasError => !string.IsNullOrEmpty(Error);
 
-    /// <summary>
-    /// Gets the display label for the session usage (e.g., "Session" for Claude/Codex, "5-hour" for Gemini).
-    /// </summary>
-    public string SessionLabel => BaseProvider switch
+    /// <summary>The session window's name: "5-hour", or its real length when a provider reports another ("3-hour", "Weekly").</summary>
+    public string SessionLabel => Session?.WindowMinutes switch
     {
-        "gemini" => "5-hour",
-        _ => "Session"
+        10080 => Helpers.WindowTitles.Weekly,
+        >= 60 and < 1440 and var minutes when minutes % 60 == 0 => $"{minutes / 60}-hour",
+        _ => Helpers.WindowTitles.FiveHour
     };
 
     /// <summary>
     /// Gets the display label for the weekly usage ("Weekly" for all providers).
     /// </summary>
-    public string WeeklyLabel => "Weekly";
+    public string WeeklyLabel => Helpers.WindowTitles.Weekly;
 
     /// <summary>The provider id, also for an additional account's reading (its key "gemini:&lt;id&gt;" is "gemini").</summary>
     private string BaseProvider => AccountKey.IsAdditional(Provider) ? AccountKey.Provider(Provider) : Provider.ToLowerInvariant();
 
     /// <summary>
-    /// Gets the display label for the tertiary usage (e.g., "Sonnet Weekly" for Claude).
+    /// Gets the display label for the tertiary usage (e.g., "Sonnet weekly" for Claude).
     /// </summary>
     public string TertiaryLabel => BaseProvider switch
     {
-        "claude" => "Current week (Sonnet)",
+        "claude" => "Sonnet weekly",
         _ => "Additional"
     };
 }

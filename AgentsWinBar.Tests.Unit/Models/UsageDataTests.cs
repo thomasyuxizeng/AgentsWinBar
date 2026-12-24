@@ -10,8 +10,8 @@ public class UsageDataTests
     public void WindowLabels_WhenAdditionalAccount_UseProviderLabels()
     {
         new UsageData { Provider = "gemini:work" }.SessionLabel.Should().Be("5-hour");
-        new UsageData { Provider = "claude:work" }.SessionLabel.Should().Be("Session");
-        new UsageData { Provider = "claude:work" }.TertiaryLabel.Should().Be("Current week (Sonnet)");
+        new UsageData { Provider = "claude:work" }.SessionLabel.Should().Be("5-hour");
+        new UsageData { Provider = "claude:work" }.TertiaryLabel.Should().Be("Sonnet weekly");
     }
 
     [TestMethod]
@@ -33,13 +33,13 @@ public class UsageDataTests
     [DataRow("Claude")]
     [DataRow("other")]
     [DataRow("")]
-    public void SessionLabel_WhenProviderIsNotGemini_ReturnsSession(string provider)
+    public void SessionLabel_ForEveryProvider_IsFiveHour(string provider)
     {
         // Arrange
         var data = new UsageData { Provider = provider };
 
         // Act & Assert
-        data.SessionLabel.Should().Be("Session");
+        data.SessionLabel.Should().Be("5-hour");
     }
 
     [TestMethod]
@@ -62,7 +62,7 @@ public class UsageDataTests
         var data = new UsageData { Provider = provider };
 
         // Act & Assert
-        data.TertiaryLabel.Should().Be("Current week (Sonnet)");
+        data.TertiaryLabel.Should().Be("Sonnet weekly");
     }
 
     [TestMethod]

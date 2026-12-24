@@ -50,7 +50,7 @@ public class UsageAlertEvaluatorTests
         var second = evaluator.Evaluate([data], Now.AddMinutes(1));
 
         first.Should().ContainSingle();
-        first[0].Title.Should().Be("Claude session: using it fast");
+        first[0].Title.Should().Be("Claude 5-hour: using it fast");
         first[0].Message.Should().Contain("hit the limit in 1h 0m");
         second.Should().BeEmpty("the same situation in the same window is only reported once");
     }
@@ -80,7 +80,7 @@ public class UsageAlertEvaluatorTests
         var alerts = new UsageAlertEvaluator().Evaluate([Provider("gemini", 92, 10)], Now);
 
         alerts.Should().ContainSingle();
-        alerts[0].Title.Should().Be("Gemini 5-hour usage");   // Gemini labels its session window "5-hour"
+        alerts[0].Title.Should().Be("Gemini 5-hour usage");
         alerts[0].Message.Should().Be("92% used, resets in 10m");
     }
 
@@ -92,7 +92,7 @@ public class UsageAlertEvaluatorTests
         var alerts = evaluator.Evaluate([Provider("claude", 100, 90)], Now);
 
         alerts.Should().ContainSingle();
-        alerts[0].Title.Should().Be("Claude session limit reached");
+        alerts[0].Title.Should().Be("Claude 5-hour limit reached");
         alerts[0].Message.Should().Contain("resets in 1h 30m");
     }
 
@@ -255,7 +255,7 @@ public class UsageAlertEvaluatorTests
         var freshAlerts = evaluator.Evaluate([freshData], Now);
 
         freshAlerts.Should().ContainSingle();
-        freshAlerts[0].Title.Should().Be("Claude session limit reached");
+        freshAlerts[0].Title.Should().Be("Claude 5-hour limit reached");
     }
 
     [TestMethod]
@@ -300,7 +300,7 @@ public class UsageAlertEvaluatorTests
         };
         var subsequentAlerts = evaluator.Evaluate([subsequent], Now);
         subsequentAlerts.Should().ContainSingle();
-        subsequentAlerts[0].Title.Should().Be("Claude session limit reached");
+        subsequentAlerts[0].Title.Should().Be("Claude 5-hour limit reached");
     }
 
     [TestMethod]
@@ -316,7 +316,7 @@ public class UsageAlertEvaluatorTests
         var alerts = evaluator.Evaluate([data], Now);
 
         alerts.Should().ContainSingle();
-        alerts[0].Title.Should().Be("Claude session limit reached");
+        alerts[0].Title.Should().Be("Claude 5-hour limit reached");
     }
 
     [TestMethod]
@@ -337,7 +337,7 @@ public class UsageAlertEvaluatorTests
         var freshAlerts = evaluator.Evaluate([freshData], Now);
 
         freshAlerts.Should().ContainSingle();
-        freshAlerts[0].Title.Should().Be("Claude session limit reached");
+        freshAlerts[0].Title.Should().Be("Claude 5-hour limit reached");
     }
 
     [TestMethod]

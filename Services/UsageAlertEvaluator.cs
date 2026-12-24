@@ -136,14 +136,14 @@ public class UsageAlertEvaluator
             // Extra windows (Claude and GPT quota, Fable only, ...) get the same alerts
             foreach (var extra in data.ExtraWindows)
             {
-                Check(alerts, data, $"{name} · {extra.Title}", $"extra:{extra.Title}", extra.Window, nowUtc);
+                Check(alerts, data, $"{name} · {extra.Title}", $"extra:{Slot(extra.Title)}", extra.Window, nowUtc);
             }
         }
 
         return alerts;
     }
 
-    /// <param name="subject">What the alert is about, e.g. "Claude session" or "Gemini · Claude and GPT 5-hour".</param>
+    /// <param name="subject">What the alert is about, e.g. "Claude 5-hour" or "Gemini · Claude and GPT 5-hour".</param>
     private void Check(List<UsageAlert> alerts, UsageData data, string subject, string slot, UsageWindow? window, DateTime nowUtc)
     {
         if (window == null || data.UsageIsStale)
@@ -212,6 +212,9 @@ public class UsageAlertEvaluator
     /// </summary>
     private static long RoundToMinuteTicks(long ticks) =>
         (ticks + TimeSpan.TicksPerMinute / 2) / TimeSpan.TicksPerMinute * TimeSpan.TicksPerMinute;
+
+    /// <summary>The External windows keep the names their sent alerts were saved under, so an update does not repeat them.</summary>
+    private static string Slot(string title) => title switch { "External 5-hour" => "External 5h", "External weekly" => "External 7d", _ => title };
 
     private static string Capitalize(string text) =>
         text.Length == 0 ? "?" : char.ToUpperInvariant(text[0]) + text[1..];

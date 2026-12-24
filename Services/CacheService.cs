@@ -177,7 +177,12 @@ public class CacheService : ICacheService
                 }
                 catch (JsonException) { continue; }
                 // An entry that omits extraWindows deserializes it as null; treat that as none rather than as corruption.
-                data = data with { ExtraWindows = data.ExtraWindows ?? [], AuthRequired = false, AuthMessage = null };
+                data = data with
+                {
+                    // Saved under the names of the version that wrote them
+                    ExtraWindows = (data.ExtraWindows ?? []).Select(x => x with { Title = Helpers.WindowTitles.Short(x.Title) }).ToList(),
+                    AuthRequired = false, AuthMessage = null
+                };
                 var fetchedAtUtc = Utc(data.FetchedAt);
                 if (fetchedAtUtc - now > CacheRetention.ClockSkewTolerance) continue;
                 if (fetchedAtUtc > now) data = data with { FetchedAt = now };

@@ -1831,7 +1831,7 @@ public class MainViewModelTests
         var before = DateTime.UtcNow;
         await _viewModel.StartAsync();
         var alert = _activity.RecentAlerts.Should().ContainSingle().Which;
-        alert.ProviderId.Should().Be("claude"); alert.Title.Should().Be("Claude session limit reached");
+        alert.ProviderId.Should().Be("claude"); alert.Title.Should().Be("Claude 5-hour limit reached");
         alert.Message.Should().NotBeNullOrWhiteSpace(); alert.TimestampUtc.Should().BeOnOrAfter(before);
         _toast.Verify(t => t.Show(alert.Title, alert.Message), Times.Once);
         await _viewModel.RefreshCommand.ExecuteAsync(null);

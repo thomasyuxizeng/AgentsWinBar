@@ -235,6 +235,20 @@ public class UsageAlertEvaluatorPersistenceTests
     }
 
     [TestMethod]
+    [DataRow("External 5-hour", "extra:External 5h")]
+    [DataRow("External weekly", "extra:External 7d")]
+    [DataRow("Fable", "extra:Fable")]
+    public void Evaluate_AnExtraWindow_KeepsTheKeyItsEarlierAlertsWereSavedUnder(string title, string slot)
+    {
+        var window = Weekly(100, 60).Weekly!;
+        var data = new UsageData { Provider = "codex", ExtraWindows = [new() { Key = "x", Title = title, Window = window }] };
+
+        Create().Evaluate([data], Now).Should().ContainSingle();
+
+        SavedKeys().Should().NotBeEmpty().And.OnlyContain(k => k.StartsWith($"codex|{slot}|"));
+    }
+
+    [TestMethod]
     public void Evaluate_KeysWithoutResetTime_AreDroppedAfterSevenDays()
     {
         var old = Key("weekly", 0);

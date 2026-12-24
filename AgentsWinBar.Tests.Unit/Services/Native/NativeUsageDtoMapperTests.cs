@@ -35,7 +35,7 @@ public class NativeUsageDtoMapperTests
         usage.Session.WindowMinutes.Should().Be(300);
         usage.Session.ResetAt.Should().Be(Now.AddHours(3).UtcDateTime);
         usage.Weekly!.Percent.Should().Be(39);
-        usage.ExtraWindows.Select(e => e.Title).Should().Equal("External 5h", "External 7d");
+        usage.ExtraWindows.Select(e => e.Title).Should().Equal("External 5-hour", "External weekly");
         usage.AuthRequired.Should().BeFalse();
         usage.Error.Should().BeNull();
         usage.UsageIsCached.Should().BeFalse();

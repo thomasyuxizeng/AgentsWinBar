@@ -148,7 +148,7 @@ public class CodexBarServiceEarlyResetTests
         _activityLog.RecentAlerts.Should().ContainSingle();
         var alert = _activityLog.RecentAlerts[0];
         alert.ProviderId.Should().Be("codex");
-        alert.Title.Should().Contain("Codex Session was reset early");
+        alert.Title.Should().Contain("Codex 5-hour was reset early");
         alert.Message.Should().Contain("Usage dropped from 79% to 3%");
     }
 
