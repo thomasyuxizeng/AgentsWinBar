@@ -1,7 +1,7 @@
 using AgentsWinBar.Helpers;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
+using AgentsWinBar.Views;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
@@ -10,37 +10,36 @@ using Windows.UI;
 
 namespace AgentsWinBar.Controls;
 
+/// <summary>A window's use since its last reset, up to the limit's own line, and where it is heading.</summary>
 public sealed partial class BurndownChart : UserControl
 {
     public static readonly DependencyProperty SeriesProperty = DependencyProperty.Register(nameof(Series),
         typeof(BurndownSeries), typeof(BurndownChart), new PropertyMetadata(null, OnDataChanged));
-    public static readonly DependencyProperty AccentProperty = DependencyProperty.Register(nameof(Accent),
-        typeof(WindowAccent), typeof(BurndownChart), new PropertyMetadata(WindowAccent.None, OnDataChanged));
-    /// <summary>Plot only (no title, axis labels or legend) with a shorter plot, for dense layouts such as the dashboard.</summary>
-    public static readonly DependencyProperty IsCompactProperty = DependencyProperty.Register(nameof(IsCompact),
-        typeof(bool), typeof(BurndownChart), new PropertyMetadata(false, OnCompactChanged));
-    public bool IsCompact { get => (bool)GetValue(IsCompactProperty); set => SetValue(IsCompactProperty, value); }
     public BurndownSeries? Series { get => (BurndownSeries?)GetValue(SeriesProperty); set => SetValue(SeriesProperty, value); }
 
-    private double? _plotHeight;
-
-    /// <summary>Overrides the plot height (the default is 72 compact, 100 full) for layouts with room for a taller chart.</summary>
-    public double PlotHeight
-    {
-        get => Plot.Height;
-        set { _plotHeight = value; Plot.Height = value; RequestDraw(); }
-    }
+    /// <summary>The window's own colour, as on its bar.</summary>
+    public static readonly DependencyProperty AccentProperty = DependencyProperty.Register(nameof(Accent),
+        typeof(WindowAccent), typeof(BurndownChart), new PropertyMetadata(WindowAccent.None, OnDataChanged));
     public WindowAccent Accent { get => (WindowAccent)GetValue(AccentProperty); set => SetValue(AccentProperty, value); }
+
+    /// <summary>Room at the right for the value at the end of the dashed line ("100%").</summary>
+    private const double Gutter = 34;
+    /// <summary>Kept free under 0%, so a line there (2 DIP thick) is drawn whole.</summary>
+    private const double FootInset = 2;
+    private const double DotSize = 7;
+    private const double ProjectionOpacity = 0.75;
+    internal static readonly SolidColorBrush EdgeLine = new(Color.FromArgb(90, 128, 128, 128));
 
     private bool _disposed;
     private bool _drawQueued;
     private BurndownSeries? _drawnSeries;
-    private (double Width, double Height, WindowAccent Accent, bool Compact, ElementTheme Theme)? _drawnSignature;
+    private double _drawnWidth = -1;
+    private WindowAccent _drawnAccent;
 
     public BurndownChart()
     {
         InitializeComponent();
-        ActualThemeChanged += OnActualThemeChanged;
+        ResetLabel.Margin = new Thickness(0, 0, Gutter, 0);
     }
 
     /// <summary>Detaches event handlers, clears plotted shapes, and releases series references on window close.</summary>
@@ -48,50 +47,16 @@ public sealed partial class BurndownChart : UserControl
     {
         if (_disposed) return;
         _disposed = true;
-        ActualThemeChanged -= OnActualThemeChanged;
         Plot.SizeChanged -= OnPlotSizeChanged;
         Plot.Children.Clear();
-        Plot.Clip = null;
-        UsageKey.Stroke = GuideKey.Stroke = ProjectionKey.Stroke = null;
         _drawnSeries = null;
-        _drawnSignature = null;
         SetValue(SeriesProperty, null);
         DataContext = null;
     }
 
-    private static void OnCompactChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
-    {
-        var chart = (BurndownChart)d;
-        if (chart._disposed) return;
-        var compact = chart.IsCompact;
-        chart.TitleText.Visibility = chart.AxisLabels.Visibility = chart.LegendPanel.Visibility =
-            compact ? Visibility.Collapsed : Visibility.Visible;
-        chart.CompactBackdrop.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
-        chart.Plot.Height = chart._plotHeight ?? (compact ? 72 : 100);
-        chart.RequestDraw();
-    }
+    private static void OnDataChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) => ((BurndownChart)d).RequestDraw();
 
-    private static void OnDataChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
-    {
-        var chart = (BurndownChart)d;
-        if (!chart._disposed) chart.RequestDraw();
-    }
-
-    private void OnPlotSizeChanged(object sender, SizeChangedEventArgs e)
-    {
-        if (_disposed) return;
-        try { RequestDraw(); }
-        catch (Exception ex) { App.Services.GetRequiredService<ILogger<BurndownChart>>().LogError(ex, "Usage history size update failed"); }
-    }
-    private void OnActualThemeChanged(FrameworkElement sender, object args)
-    {
-        if (_disposed) return;
-        try { RequestDraw(); }
-        catch (Exception ex)
-        {
-            App.Services.GetRequiredService<ILogger<BurndownChart>>().LogError(ex, "Usage history theme update failed");
-        }
-    }
+    private void OnPlotSizeChanged(object sender, SizeChangedEventArgs e) => RequestDraw();
 
     private void RequestDraw()
     {
@@ -101,87 +66,93 @@ public sealed partial class BurndownChart : UserControl
             _drawQueued = false;
             if (_disposed) return;
             try { Draw(); }
-            catch (Exception ex)
-            {
-                App.Services.GetRequiredService<ILogger<BurndownChart>>().LogError(ex, "Usage history draw failed");
-            }
+            catch (Exception ex) { App.LogHandled("Usage history draw failed", ex); }
         });
     }
 
     private void Draw()
     {
-        if (_disposed || Plot == null) return;
-        var signature = (Plot.ActualWidth, Plot.Height, Accent, IsCompact, ActualTheme);
-        if (_drawnSignature == signature && DashboardContent.SeriesEquals(_drawnSeries, Series)) return;
-        _drawnSignature = signature;
+        var width = Plot.ActualWidth;
+        if (Math.Abs(_drawnWidth - width) < 0.5 && _drawnAccent == Accent && DashboardContent.SeriesEquals(_drawnSeries, Series)) return;
+        _drawnWidth = width;
+        _drawnAccent = Accent;
         _drawnSeries = Series;
         Plot.Children.Clear();
         var series = Series ?? new BurndownSeries();
-        var width = Plot.ActualWidth; var height = Plot.Height;
-        Plot.Clip = new RectangleGeometry { Rect = new Rect(0, 0, Math.Max(0, width), height) };
-        var percent = series.Usage.LastOrDefault()?.UsedPercent ?? 0;
-        var usageBrush = UsageMeter.GetBarBrush(percent, Accent);
-        // A chart line needs more contrast than the translucent time layer behind a usage bar.
-        var guideBrush = Accent == WindowAccent.None
-            ? new SolidColorBrush(ActualTheme == ElementTheme.Light
-                ? Color.FromArgb(255, 0x65, 0x51, 0xA3) : Color.FromArgb(255, 0xB9, 0xAA, 0xFF))
-            : UsageMeter.GetBarBrush(0, Accent);
-        // The legend keys are drawn like the lines; the legend text itself stays neutral so it reads in any colour state
-        UsageKey.Stroke = ProjectionKey.Stroke = usageBrush;
-        GuideKey.Stroke = guideBrush;
-        var sampleText = Views.DashboardFormat.Plural(series.SampleCount, "sample");
-        var samples = series.CapturedAt.HasValue
-            ? $"{sampleText}, last {Views.DashboardFormat.Local(series.CapturedAt.Value)}" : "No samples in this window yet";
-        var heading = UsageThresholds.IsAtLimit(percent) || series.ProjectedAtReset is not { } projected ? string.Empty
-            : projected > 100 ? "At this pace it runs out before the reset" : $"At this pace {projected:F0}% at the reset";
-        // The numbers are on the chart or beside its title; how it was read is one hover away
-        var full = string.Join('\n', new[] { series.IsReady ? string.Empty : series.Message, heading, samples }.Where(t => !string.IsNullOrEmpty(t)));
-        Placeholder.Text = series.IsReady ? string.Empty : "No data yet";
-        // Without a line there is nothing for an axis or a legend to explain: the section is one quiet line
-        Views.DashboardFormat.SetVisible(Plot, series.IsReady);
-        Views.DashboardFormat.SetVisible(AxisLabels, series.IsReady && !IsCompact);
-        Views.DashboardFormat.SetVisible(LegendPanel, series.IsReady && !IsCompact);
-        // Past the limit the bar above already warns, and the line ends in a dot
-        CaptureText.Text = !IsCompact && series.ProjectedAtReset is <= 100 and var end ? $"→ {end:F0}% at the reset" : string.Empty;
-        Views.DashboardFormat.SetVisible(CaptureText, CaptureText.Text.Length > 0);
-        ToolTipService.SetToolTip(PlotHost, full);
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(this, $"Usage history. {full.Replace("\n", ". ")}");
-        if (width <= 0 || !series.IsReady) return;
-        // The even-use guide is only a reference: keep it faint so the observed usage line reads first.
-        AddLine(series.Guide, guideBrush, width, height, dashed: false, thickness: 1.5, opacity: GuideOpacity);
-        AddLine(series.Usage, usageBrush, width, height, dashed: false, thickness: 2);
-        // A projection past the limit stops where it reaches 100% (on the top line) with a dot, instead of leaving the plot
-        var projection = BurndownGeometry.ClipAtCeiling(series.Projection, out var hitsLimit);
-        AddLine(projection, usageBrush, width, height, dashed: true, thickness: 1);
-        if (hitsLimit) AddLimitDot(projection[^1], usageBrush, width, height);
+        DashboardFormat.SetVisible(Plot, series.IsReady);
+        DashboardFormat.SetVisible(AxisLabels, series.IsReady);
+        DashboardFormat.SetVisible(Placeholder, !series.IsReady);
+        var tip = Describe(series);
+        ToolTipService.SetToolTip(Root, tip);
+        AutomationProperties.SetName(this, $"Usage since the last reset. {tip.Replace("\n", ". ")}");
+        if (width <= Gutter || !series.IsReady) return;
+
+        var right = width - Gutter;
+        var used = series.Usage[^1].UsedPercent;
+        var level = UsageThresholds.Level(used, series.RunsOut);
+        var brush = BarColours.End(Accent, level);
+        foreach (var y in new[] { ChartLabels.StripHeight, Plot.Height - 1 })
+        {
+            var edge = new Rectangle { Width = right, Height = 1, Fill = EdgeLine };
+            Canvas.SetTop(edge, y);
+            Plot.Children.Add(edge);
+        }
+        AddLine(series.Usage, BarColours.Used(Accent, level), right, dashed: false);
+        AddLine(series.Projection, brush, right, dashed: true);
+
+        var now = ToPlot(series.Usage[^1], right);
+        AddDot(now, brush);
+        var usedLabel = ChartLabels.Add(Plot, TextStyle("ValueStyle"), $"{Math.Max(0, used):F0}%", now.X - 8, now.Y - 4, right);
+        var outLabel = default(Rect);
+        if (series.Projection.Count > 1)
+        {
+            var end = ToPlot(series.Projection[^1], right);
+            if (series.RunsOut)
+            {
+                AddDot(end, brush);
+                outLabel = ChartLabels.Add(Plot, TextStyle("ForecastStyle"), series.Forecast, end.X, ChartLabels.StripHeight - 3, width, usedLabel);
+            }
+            else ChartLabels.AddBeside(Plot, TextStyle("ForecastStyle"), series.Forecast, right + 5, end.Y, Plot.Height);
+        }
+        ChartLabels.AddLimit(Plot, TextStyle("AxisStyle"), outLabel.Width > 0 ? [usedLabel, outLabel] : [usedLabel]);
     }
 
-    /// <summary>Space kept free above 100% and below 0%, so a line at either edge (2 DIP thick) is drawn whole.</summary>
-    private const double PlotInset = 4;
-    private const double GuideOpacity = 0.4;
-    private const double ProjectionOpacity = 0.6;
-    private const double LimitDotSize = 5;
+    private Style TextStyle(string key) => (Style)Resources[key];
 
-    private static Point ToPlot(BurndownPoint point, double width, double height) =>
-        new(Math.Clamp(point.ElapsedFraction, 0, 1) * width, BurndownGeometry.Y(point.UsedPercent, height, PlotInset));
+    /// <summary>The chart in words: what is used, where it is heading and how it was read.</summary>
+    private static string Describe(BurndownSeries series)
+    {
+        var samples = DashboardFormat.Plural(series.SampleCount, "sample");
+        return string.Join('\n', new[]
+        {
+            series.IsReady ? $"Used: {Math.Max(0, series.Usage[^1].UsedPercent):F0}%" : series.Message,
+            series.Forecast.Length == 0 ? null : series.RunsOut ? $"At this pace: {char.ToLowerInvariant(series.Forecast[0])}{series.Forecast[1..]}" : $"At this pace: {series.Forecast} at the reset",
+            series.CapturedAt is { } at ? $"Read: {samples}, last {DashboardFormat.Local(at)}" : "No samples since the last reset yet"
+        }.Where(t => !string.IsNullOrEmpty(t)));
+    }
 
-    private void AddLine(IReadOnlyList<BurndownPoint> points, Brush brush, double width, double height, bool dashed, double thickness, double opacity = 1)
+    /// <summary>100% is the top line, under the strip for the values.</summary>
+    private Point ToPlot(BurndownPoint point, double right) => new(Math.Clamp(point.ElapsedFraction, 0, 1) * right,
+        ChartLabels.StripHeight + BurndownGeometry.Y(point.UsedPercent, Plot.Height - ChartLabels.StripHeight - FootInset, 0));
+
+    private void AddLine(IReadOnlyList<BurndownPoint> points, Brush brush, double right, bool dashed)
     {
         if (points.Count < 2) return;
-        var line = new Polyline { Stroke = brush, StrokeThickness = thickness, Opacity = opacity };
-        foreach (var point in points) line.Points.Add(ToPlot(point, width, height));
-        if (dashed) { line.StrokeDashArray = new DoubleCollection { 3, 3 }; line.Opacity = ProjectionOpacity; }
+        var line = new Polyline { Stroke = brush, StrokeThickness = dashed ? 1.5 : 2, StrokeLineJoin = PenLineJoin.Round };
+        foreach (var point in points) line.Points.Add(ToPlot(point, right));
+        if (dashed)
+        {
+            line.StrokeDashArray = new DoubleCollection { 3, 3 };
+            line.Opacity = ProjectionOpacity;
+        }
         Plot.Children.Add(line);
     }
 
-    /// <summary>Marks where the projected pace reaches the limit.</summary>
-    private void AddLimitDot(BurndownPoint point, Brush brush, double width, double height)
+    private void AddDot(Point at, Brush brush)
     {
-        var at = ToPlot(point, width, height);
-        var dot = new Ellipse { Width = LimitDotSize, Height = LimitDotSize, Fill = brush, Opacity = ProjectionOpacity + 0.2 };
-        // Kept inside the plot horizontally so the dot is never cut in half at the reset edge
-        Canvas.SetLeft(dot, Math.Clamp(at.X - LimitDotSize / 2, 0, Math.Max(0, width - LimitDotSize)));
-        Canvas.SetTop(dot, at.Y - LimitDotSize / 2);
+        var dot = new Ellipse { Width = DotSize, Height = DotSize, Fill = brush };
+        Canvas.SetLeft(dot, at.X - DotSize / 2);
+        Canvas.SetTop(dot, at.Y - DotSize / 2);
         Plot.Children.Add(dot);
     }
 }

@@ -9,20 +9,40 @@ public class BurndownBuilderTests
 {
     private static readonly DateTime Start = new(2026, 10, 4, 10, 0, 0, DateTimeKind.Utc);
     private static UsageWindow Window => new() { WindowMinutes = 300, ResetAt = Start.AddHours(5) };
+    /// <summary>40% used after 120 of 300 minutes: exactly on pace.</summary>
+    private static UsageWindow Used(double percent) => Window with { ReportedPercent = percent };
     private static UsageHistorySample Sample(int minutes, double percent) => new()
     { Timestamp = Start.AddMinutes(minutes), UsedPercent = percent, ResetsAt = Window.ResetAt, Provider = "claude", WindowKey = "session" };
 
     [TestMethod]
-    public void Build_WhenCurrentWindowSamples_ReturnsElapsedFractionsGuideAndObservedProjection()
+    public void Build_WhenOnTrack_ForecastsWhatTheRowShows()
     {
-        var series = BurndownBuilder.Build([Sample(60, 20), Sample(120, 50)], Window, Start.AddMinutes(130));
-        series.Usage.Should().Equal(new BurndownPoint(0.2, 20), new BurndownPoint(0.4, 50));
-        series.Guide.Should().Equal(new BurndownPoint(0, 0), new BurndownPoint(1, 100));
-        series.ProjectedAtReset.Should().BeApproximately(140, 0.001);
-        series.Projection[0].Should().Be(series.Usage[^1]);
-        series.Projection[^1].ElapsedFraction.Should().Be(1);
+        var series = BurndownBuilder.Build([Sample(60, 20), Sample(120, 32)], Used(32), Start.AddMinutes(120));
+        series.Usage.Should().Equal(new BurndownPoint(0.2, 20), new BurndownPoint(0.4, 32));
+        series.Projection.Should().Equal(series.Usage[^1], new BurndownPoint(1, 80));
+        series.Forecast.Should().Be("80%");
+        series.RunsOut.Should().BeFalse();
         series.CapturedAt.Should().Be(Start.AddMinutes(120));
         series.IsReady.Should().BeTrue();
+    }
+
+    [TestMethod]
+    public void Build_WhenItRunsOut_EndsTheForecastAtTheLimit()
+    {
+        // 50% in 120 minutes: the other half takes 120 more, 240 of the window's 300
+        var series = BurndownBuilder.Build([Sample(60, 20), Sample(120, 50)], Used(50), Start.AddMinutes(120));
+        series.RunsOut.Should().BeTrue();
+        series.Forecast.Should().Be("Out in 2h 0m");
+        series.Projection[^1].UsedPercent.Should().Be(100);
+        series.Projection[^1].ElapsedFraction.Should().BeApproximately(0.8, 1e-9);
+    }
+
+    [TestMethod]
+    public void Build_WhenTheReadingIsOldOrTheLimitReached_HasNoForecast()
+    {
+        var samples = new[] { Sample(60, 20), Sample(120, 32) };
+        BurndownBuilder.Build(samples, Used(32), Start.AddMinutes(120), forecast: false).Projection.Should().BeEmpty();
+        BurndownBuilder.Build(samples, Used(100), Start.AddMinutes(120)).Projection.Should().BeEmpty();
     }
 
     [TestMethod]
@@ -31,7 +51,7 @@ public class BurndownBuilderTests
         var empty = BurndownBuilder.Build([], Window, Start.AddMinutes(130));
         empty.IsReady.Should().BeFalse(); empty.Message.Should().Be("Collecting data");
         var one = BurndownBuilder.Build([Sample(60, 10)], Window, Start.AddMinutes(130));
-        one.SampleCount.Should().Be(1); one.Projection.Should().BeEmpty(); one.ProjectedAtReset.Should().BeNull();
+        one.SampleCount.Should().Be(1); one.Projection.Should().BeEmpty(); one.Forecast.Should().BeEmpty();
     }
 
     [TestMethod]
@@ -73,15 +93,6 @@ public class BurndownBuilderTests
     }
 
     [TestMethod]
-    [DataRow(15d, 15d)]
-    [DataRow(10d, 10d)]
-    public void Build_WhenFlatOrCorrectedUsage_DoesNotProjectNegativeConsumption(double latest, double projected)
-    {
-        var series = BurndownBuilder.Build([Sample(60, 15), Sample(120, latest)], Window, Start.AddMinutes(130));
-        series.ProjectedAtReset.Should().Be(projected);
-    }
-
-    [TestMethod]
     public void Build_WhenSamplesUnsorted_NormalizesToChronologicalOrder() =>
         BurndownBuilder.Build([Sample(120, 50), Sample(60, 20)], Window, Start.AddMinutes(130))
             .Usage.Select(p => p.ElapsedFraction).Should().Equal(0.2, 0.4);
@@ -93,7 +104,6 @@ public class BurndownBuilderTests
             Sample(60, 20) with { Timestamp = DateTime.SpecifyKind(Sample(60, 20).Timestamp, DateTimeKind.Unspecified) } };
         var series = BurndownBuilder.Build(samples, Window, Start.AddMinutes(130));
         series.Usage.Select(p => p.UsedPercent).Should().Equal(20, 50);
-        series.ProjectedAtReset.Should().BeApproximately(140, 0.001);
         series.CapturedAt!.Value.Kind.Should().Be(DateTimeKind.Utc);
     }
 
@@ -105,8 +115,6 @@ public class BurndownBuilderTests
         var series = BurndownBuilder.Build([
             new() { Timestamp = now.AddTicks(-1), ResetsAt = window.ResetAt, UsedPercent = 10 },
             new() { Timestamp = now, ResetsAt = window.ResetAt, UsedPercent = 20 }], window, now);
-        double.IsFinite(series.ProjectedAtReset!.Value).Should().BeTrue();
-        series.ProjectedAtReset.Should().BeGreaterThan(100);
         series.Projection.Should().OnlyContain(p => double.IsFinite(p.UsedPercent) && double.IsFinite(p.ElapsedFraction));
     }
 
@@ -118,7 +126,6 @@ public class BurndownBuilderTests
         var series = BurndownBuilder.Build(samples, Window, Start.AddMinutes(100));
         series.SampleCount.Should().Be(5000);
         series.Usage.Should().BeInAscendingOrder(p => p.ElapsedFraction);
-        double.IsFinite(series.ProjectedAtReset!.Value).Should().BeTrue();
     }
 
     [TestMethod]

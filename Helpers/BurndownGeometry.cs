@@ -1,8 +1,7 @@
 namespace AgentsWinBar.Helpers;
 
 /// <summary>
-/// Plot geometry for the usage-history chart (no WinUI types, so it can be tested): where a percentage sits in the plot,
-/// and how much of a projection to draw.
+/// Plot geometry for the usage-history chart (no WinUI types, so it can be tested): where a percentage sits in the plot.
 /// </summary>
 public static class BurndownGeometry
 {
@@ -20,38 +19,5 @@ public static class BurndownGeometry
         inset = Math.Clamp(inset, 0, Math.Max(0, height) / 2);
         var usable = Math.Max(0, height - 2 * inset);
         return inset + usable * (1 - Math.Clamp(percent, 0, Ceiling) / Ceiling);
-    }
-
-    /// <summary>
-    /// The part of a projection up to where it first reaches <see cref="Ceiling"/>, so the dashed line ends on the plot's
-    /// top line (where the limit would be hit) instead of running off the chart. The last point is that crossing when
-    /// <paramref name="crossed"/> is true. A projection that stays flat at the limit is kept (it runs along the top line);
-    /// one that starts above the limit, or at it and still rising, has nothing left to show and comes back empty, as does
-    /// one with fewer than two points.
-    /// </summary>
-    public static IReadOnlyList<BurndownPoint> ClipAtCeiling(IReadOnlyList<BurndownPoint> points, out bool crossed)
-    {
-        crossed = false;
-        if (points.Count < 2 || !(points[0].UsedPercent <= Ceiling)) return [];
-        var kept = new List<BurndownPoint>(points.Count) { points[0] };
-        for (var i = 1; i < points.Count; i++)
-        {
-            var point = points[i];
-            if (point.UsedPercent <= Ceiling)
-            {
-                kept.Add(point);
-                continue;
-            }
-            var previous = kept[^1];
-            if (previous.UsedPercent < Ceiling)
-            {
-                // Linear interpolation to the crossing, so the slope stays the observed pace
-                var t = (Ceiling - previous.UsedPercent) / (point.UsedPercent - previous.UsedPercent);
-                kept.Add(new BurndownPoint(previous.ElapsedFraction + t * (point.ElapsedFraction - previous.ElapsedFraction), Ceiling));
-                crossed = true;
-            }
-            break;
-        }
-        return kept.Count < 2 ? [] : kept;
     }
 }

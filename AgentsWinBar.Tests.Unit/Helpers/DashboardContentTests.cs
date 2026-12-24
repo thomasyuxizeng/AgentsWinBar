@@ -9,8 +9,8 @@ public class DashboardContentTests
 {
     private static BurndownSeries Series() => new()
     {
-        Usage = [new(0.1, 10), new(0.2, 20)], Guide = [new(0, 0), new(1, 100)],
-        Projection = [new(0.2, 20), new(1, 100)], CapturedAt = new DateTime(2026, 10, 5), ProjectedAtReset = 100
+        Usage = [new(0.1, 10), new(0.2, 20)],
+        Projection = [new(0.2, 20), new(1, 100)], CapturedAt = new DateTime(2026, 10, 5), Forecast = "100%"
     };
     private static DailyCost Day() => new()
     { Date = new(2026, 10, 5), TotalCost = 2, TotalTokens = 100, ModelBreakdowns = [new() { ModelName = "model", Cost = 2, TotalTokens = 100 }] };
@@ -37,7 +37,7 @@ public class DashboardContentTests
     {
         var a = Provider().Windows[0];
         DashboardContent.WindowEquals(a, a with { ResetsAtUtc = DateTime.UtcNow }).Should().BeFalse();
-        DashboardContent.WindowEquals(a, a with { History = a.History with { Guide = [new(0, 1)] } }).Should().BeFalse();
+        DashboardContent.WindowEquals(a, a with { History = a.History with { Forecast = "Out in 5m", RunsOut = true } }).Should().BeFalse();
         DashboardContent.WindowEquals(a, a with { ResetText = "changed" }).Should().BeFalse();
     }
 
@@ -77,6 +77,7 @@ public class DashboardContentTests
         DashboardContent.DiagnosticsEquals(a, a with { RecentRefreshes = [new() { Success = true }] }).Should().BeFalse();
         DashboardContent.DiagnosticsEquals(a, a with { RecentAlerts = [] }).Should().BeFalse();
         DashboardContent.DiagnosticsEquals(a, a with { CostCache = [] }).Should().BeFalse();
+        DashboardContent.DiagnosticsEquals(a, a with { Records = [new("Claude", 1, null, null, null)] }).Should().BeFalse();
     }
 
     [TestMethod]
@@ -127,7 +128,7 @@ public class DashboardContentTests
             new() { Daily = [a] }, new() { Daily = [b] }));
         Verify(new DailyCost(), (a, b) => DashboardContent.CostEquals(
             new() { PeakDay = a }, new() { PeakDay = b }));
-        foreach (var list in new[] { nameof(BurndownSeries.Usage), nameof(BurndownSeries.Guide), nameof(BurndownSeries.Projection) })
+        foreach (var list in new[] { nameof(BurndownSeries.Usage), nameof(BurndownSeries.Projection) })
             Verify(new BurndownPoint(0, 0), (a, b) =>
             {
                 var first = new BurndownSeries(); var second = new BurndownSeries();
@@ -171,7 +172,8 @@ public class DashboardContentTests
     private static Array OneItem(Type type)
     {
         var array = Array.CreateInstance(type, 1);
-        array.SetValue(type == typeof(BurndownPoint) ? new BurndownPoint(0, 0) : Activator.CreateInstance(type), 0);
+        array.SetValue(type == typeof(BurndownPoint) ? new BurndownPoint(0, 0)
+            : type == typeof(DashboardProviderRecord) ? new DashboardProviderRecord("Claude", 1, null, null, null) : Activator.CreateInstance(type), 0);
         return array;
     }
 
@@ -189,6 +191,7 @@ public class DashboardContentTests
             [
                 a.Windows[0] with
                 {
+                    UsedPercent = 25, // the chart draws its own readings
                     ElapsedPercent = 55,
                     ResetText = "Resets in 2h",
                     Pace = new PaceProjection(PaceKind.OnTrack, ProjectedUsedAtReset: 50),
@@ -213,7 +216,6 @@ public class DashboardContentTests
         DashboardContent.GraphProviderEquals(a, a with { DisplayName = "Claude Code" }).Should().BeFalse();
         DashboardContent.GraphProviderEquals(a, a with { Windows = [a.Windows[0] with { Key = "weekly" }] }).Should().BeFalse();
         DashboardContent.GraphProviderEquals(a, a with { Windows = [a.Windows[0] with { Title = "Weekly" }] }).Should().BeFalse();
-        DashboardContent.GraphProviderEquals(a, a with { Windows = [a.Windows[0] with { UsedPercent = 25 }] }).Should().BeFalse();
         DashboardContent.GraphProviderEquals(a, a with { Windows = [a.Windows[0] with { Accent = WindowAccent.Claude }] }).Should().BeFalse();
         DashboardContent.GraphProviderEquals(a, a with { Windows = [a.Windows[0] with { History = a.Windows[0].History with { Message = "changed" } }] }).Should().BeFalse();
         DashboardContent.GraphProviderEquals(a, a with { Windows = [a.Windows[0] with { DailyPeaks = [new(new DateOnly(2026, 10, 5), 40)] }] }).Should().BeFalse();

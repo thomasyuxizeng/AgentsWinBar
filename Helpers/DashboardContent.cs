@@ -22,8 +22,8 @@ public static class DashboardContent
 
     public static bool SeriesEquals(BurndownSeries? a, BurndownSeries? b) =>
         ReferenceEquals(a, b) || a != null && b != null &&
-        a with { Usage = b.Usage, Guide = b.Guide, Projection = b.Projection } == b &&
-        a.Usage.SequenceEqual(b.Usage) && a.Guide.SequenceEqual(b.Guide) && a.Projection.SequenceEqual(b.Projection);
+        a with { Usage = b.Usage, Projection = b.Projection } == b &&
+        a.Usage.SequenceEqual(b.Usage) && a.Projection.SequenceEqual(b.Projection);
 
     public static bool CostEquals(DashboardCost? a, DashboardCost? b) =>
         ReferenceEquals(a, b) || a != null && b != null &&
@@ -41,9 +41,9 @@ public static class DashboardContent
 
     public static bool DiagnosticsEquals(DashboardDiagnostics? a, DashboardDiagnostics? b) =>
         ReferenceEquals(a, b) || a != null && b != null &&
-        a with { RecentRefreshes = b.RecentRefreshes, RecentAlerts = b.RecentAlerts, CostCache = b.CostCache } == b &&
+        a with { RecentRefreshes = b.RecentRefreshes, RecentAlerts = b.RecentAlerts, CostCache = b.CostCache, Records = b.Records } == b &&
         a.RecentRefreshes.SequenceEqual(b.RecentRefreshes) && a.RecentAlerts.SequenceEqual(b.RecentAlerts) &&
-        a.CostCache.SequenceEqual(b.CostCache);
+        a.CostCache.SequenceEqual(b.CostCache) && a.Records.SequenceEqual(b.Records);
 
     public static bool SequenceEquals<T>(IReadOnlyList<T> a, IReadOnlyList<T> b, Func<T, T, bool> equals)
     {
@@ -57,7 +57,6 @@ public static class DashboardContent
         ReferenceEquals(a, b) || a != null && b != null &&
         string.Equals(a.Key, b.Key, StringComparison.Ordinal) &&
         string.Equals(a.Title, b.Title, StringComparison.Ordinal) &&
-        a.UsedPercent.Equals(b.UsedPercent) &&
         a.Accent == b.Accent &&
         SeriesEquals(a.History, b.History) && a.DailyPeaks.SequenceEqual(b.DailyPeaks);
 

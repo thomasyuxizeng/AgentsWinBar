@@ -27,14 +27,14 @@
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
         </Style>
-        <Style x:Key="ChartUsedStyle" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
-        </Style>
-        <Style x:Key="ChartNowStyle" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="12"/>
+        <Style x:Key="ChartValueStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Typography.NumeralAlignment" Value="Tabular"/>
+        </Style>
+        <Style x:Key="ChartAxisStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="10"/>
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorTertiaryBrush}"/>
         </Style>
         <Style x:Key="ChartMissingStyle" TargetType="TextBlock" BasedOn="{StaticResource Caption}">
             <Setter Property="Foreground" Value="{ThemeResource TextFillColorTertiaryBrush}"/>
@@ -66,7 +66,7 @@
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock Text="Daily cost" FontSize="13" FontWeight="SemiBold"/>
+                    <TextBlock Text="Daily cost at list prices" FontSize="13" FontWeight="SemiBold"/>
                     <TextBlock x:Name="CostRangeText" Grid.Column="1" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                 </Grid>
                 <controls:DailyCostChart x:Name="CostChart" PlotHeight="88"/>

@@ -16,7 +16,6 @@ public sealed partial class DashboardGraphCard : UserControl
     {
         public required StackPanel Root { get; init; }
         public required TextBlock TitleText { get; init; }
-        public required TextBlock UsedText { get; init; }
         public required BurndownChart Chart { get; init; }
         public required TextBlock MissingText { get; init; }
         /// <summary>Made when the graphs first show days.</summary>
@@ -109,20 +108,17 @@ public sealed partial class DashboardGraphCard : UserControl
             if (!DashboardContent.GraphWindowEquals(slot.LastWindow, window))
             {
                 slot.LastWindow = window;
-                if (!string.Equals(slot.TitleText.Text, window.Title, StringComparison.Ordinal))
-                    slot.TitleText.Text = window.Title;
-                var used = $"{Math.Max(0, window.UsedPercent):F0}%";
-                if (!string.Equals(slot.UsedText.Text, used, StringComparison.Ordinal))
-                    slot.UsedText.Text = used;
-                if (slot.Chart.Accent != window.Accent)
-                    slot.Chart.Accent = window.Accent;
+                var title = IsExternal(window) ? WindowTitles.InGroup(window.Title) : window.Title;
+                if (!string.Equals(slot.TitleText.Text, title, StringComparison.Ordinal))
+                    slot.TitleText.Text = title;
                 var byDay = window.DailyPeaks.Count > 0;
                 if (byDay)
                 {
-                    if (slot.Peaks == null) slot.Root.Children.Add(slot.Peaks = new DailyPeakChart((Style)Resources["ChartUsedStyle"]));
-                    slot.Peaks.SetPeaks(window.DailyPeaks);
+                    if (slot.Peaks == null) slot.Root.Children.Add(slot.Peaks = new DailyPeakChart((Style)Resources["ChartValueStyle"], (Style)Resources["ChartAxisStyle"], (Style)Resources["ChartMissingStyle"]));
+                    slot.Peaks.SetPeaks(window.DailyPeaks, window.Accent);
                 }
                 if (slot.Peaks != null) DashboardFormat.SetVisible(slot.Peaks, byDay);
+                slot.Chart.Accent = window.Accent;
                 // The hidden chart keeps its last series: it is replaced when it shows again
                 if (!byDay) slot.Chart.Series = window.History;
                 var readyVis = byDay ? Visibility.Collapsed : DashboardFormat.VisSeriesReady(window.History);
@@ -145,8 +141,10 @@ public sealed partial class DashboardGraphCard : UserControl
         {
             _windowsOrder = orderKey;
             WindowsChartsHost.Children.Clear();
-            foreach (var window in data.Windows)
-                WindowsChartsHost.Children.Add(_slots[window.Key].Root);
+            foreach (var window in data.Windows.Where(w => !IsExternal(w))) WindowsChartsHost.Children.Add(_slots[window.Key].Root);
+            var external = data.Windows.Where(IsExternal).ToList();
+            if (external.Count > 0) WindowsChartsHost.Children.Add(new TextBlock { Text = WindowTitles.ExternalGroup, Style = (Style)Resources["SubHeading"] });
+            foreach (var window in external) WindowsChartsHost.Children.Add(_slots[window.Key].Root);
         }
 
         // An empty host would still take the card's spacing
@@ -170,23 +168,16 @@ public sealed partial class DashboardGraphCard : UserControl
             EmptyMessage.Visibility = emptyVis;
     }
 
+    private static bool IsExternal(DashboardWindow window) => window.Kind == DashboardWindowKind.Extra && WindowTitles.IsExternal(window.Title);
+
     private WindowChartSlot CreateSlot()
     {
-        var root = new StackPanel { Spacing = 6 };
-        var header = new Grid { ColumnSpacing = 8 };
-        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
+        var root = new StackPanel { Spacing = 4 };
         var titleText = new TextBlock { Style = (Style)Resources["ChartTitleStyle"] };
-        var usedText = new TextBlock { Style = (Style)Resources["ChartNowStyle"] };
-        Grid.SetColumn(usedText, 1);
-        header.Children.Add(titleText);
-        header.Children.Add(usedText);
-
-        var chart = new BurndownChart { IsCompact = true, PlotHeight = 88 };
+        var chart = new BurndownChart();
         var missingText = new TextBlock { Text = "No data yet", Style = (Style)Resources["ChartMissingStyle"] };
 
-        root.Children.Add(header);
+        root.Children.Add(titleText);
         root.Children.Add(chart);
         root.Children.Add(missingText);
 
@@ -194,7 +185,6 @@ public sealed partial class DashboardGraphCard : UserControl
         {
             Root = root,
             TitleText = titleText,
-            UsedText = usedText,
             Chart = chart,
             MissingText = missingText
         };

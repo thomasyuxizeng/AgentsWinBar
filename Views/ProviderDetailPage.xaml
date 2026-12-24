@@ -3,14 +3,22 @@
     x:Class="AgentsWinBar.Views.ProviderDetailPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:local="using:AgentsWinBar.Views"
     xmlns:controls="using:AgentsWinBar.Controls"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d"
     Background="Transparent">
 
-    <Grid Padding="12,12,12,0">
+    <Page.Resources>
+        <Style x:Key="GroupHeading" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Margin" Value="0,4,0,-4"/>
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
+        </Style>
+    </Page.Resources>
+
+    <Grid Padding="10,12,10,0">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>  <!-- Header -->
             <RowDefinition Height="*"/>     <!-- Content -->
@@ -22,6 +30,7 @@
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
 
             <!-- Back button -->
@@ -55,131 +64,27 @@
                 TextTrimming="CharacterEllipsis"
                 Style="{StaticResource BodyStrongTextBlockStyle}"
                 VerticalAlignment="Center"/>
+            <!-- How old the numbers are, when they could not be refreshed -->
+            <controls:StateChip x:Name="AgeChip" Grid.Column="3" Margin="8,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"/>
         </Grid>
 
         <!-- Content -->
         <ScrollViewer Grid.Row="1">
             <StackPanel Spacing="12" Margin="0,0,0,12">
 
-                <!-- Signed out: the provider's CLI needs a new login; the bars below are last-known and dimmed -->
-                <InfoBar x:Name="SignedOutBanner" IsOpen="False" IsClosable="False" Visibility="Collapsed"
-                         Severity="Error" Title="Signed out" AutomationProperties.Name="Signed out">
-                    <!-- InfoBar's compact action size (24 high) keeps the title row's height; the hint starts below the button -->
-                    <InfoBar.ActionButton>
-                        <Button x:Name="SignInButton" Content="Sign in" Click="OnSignInClicked" MinHeight="24" Padding="8,0,8,1"/>
-                    </InfoBar.ActionButton>
-                    <StackPanel Spacing="4" Margin="0,0,0,12">
-                        <TextBlock x:Name="SignedOutHint" TextWrapping="Wrap" FontSize="12" IsTextSelectionEnabled="True"/>
-                    </StackPanel>
-                </InfoBar>
+                <!-- What is wrong, each in one row with what to do about it -->
+                <controls:NoticeRow x:Name="SignedOutNotice" Visibility="Collapsed" ActionRequested="OnSignInClicked"/>
+                <controls:NoticeRow x:Name="FailedNotice" Visibility="Collapsed" ActionRequested="OnRetryClicked"/>
+                <controls:NoticeRow x:Name="IncidentNotice" Visibility="Collapsed"/>
 
-                <TextBlock x:Name="ServiceStatusStaleAlone" Style="{StaticResource CaptionTextBlockStyle}"
-                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
-                           Visibility="Collapsed"/>
-
-                <Border x:Name="ServiceStatusBanner" Visibility="Collapsed" Padding="12"
-                        BorderThickness="1" CornerRadius="6"
-                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
-                    <StackPanel Spacing="6">
-                        <TextBlock Text="Service status" FontWeight="SemiBold"/>
-                        <TextBlock x:Name="ServiceStatusDescription" TextWrapping="Wrap"/>
-                        <TextBlock x:Name="ServiceStatusIncidentTitle" TextWrapping="Wrap" FontWeight="Medium" Visibility="Collapsed"/>
-                        <TextBlock x:Name="ServiceStatusIncidentBody" TextWrapping="Wrap" MaxLines="3"
-                                   TextTrimming="CharacterEllipsis" Visibility="Collapsed"/>
-                        <TextBlock x:Name="ServiceStatusIncidentAge" Style="{StaticResource CaptionTextBlockStyle}"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="Collapsed"/>
-                        <TextBlock x:Name="ServiceStatusStale" Style="{StaticResource CaptionTextBlockStyle}"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
-                                   Visibility="Collapsed"/>
-                        <HyperlinkButton x:Name="ServiceStatusLink" Content="Open status page" Padding="0"
-                                         HorizontalAlignment="Left" Visibility="Collapsed"/>
-                    </StackPanel>
-                </Border>
-
-                <!-- Session Usage -->
-                <StackPanel
-                    x:Name="SessionSection"
-                    Padding="12"
-                    Spacing="6"
-                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                    BorderThickness="1"
-                    CornerRadius="6">
-                    <controls:WindowHeader x:Name="SessionHeader"/>
-                    <controls:UsageMeter x:Name="SessionMeter" Height="10"/>
-                </StackPanel>
-
-                <!-- Weekly Usage -->
-                <controls:BurndownChart x:Name="SessionHistory" Margin="12,0"/>
-
-                <StackPanel
-                    x:Name="WeeklySection"
-                    Padding="12"
-                    Spacing="6"
-                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                    BorderThickness="1"
-                    CornerRadius="6"
-                    Visibility="Collapsed">
-                    <controls:WindowHeader x:Name="WeeklyHeader"/>
-                    <controls:UsageMeter x:Name="WeeklyMeter" Height="10"/>
-                </StackPanel>
-
-                <!-- Tertiary Usage (e.g., Sonnet Weekly for Claude) -->
-                <controls:BurndownChart x:Name="WeeklyHistory" Margin="12,0"/>
-
-                <StackPanel
-                    x:Name="TertiarySection"
-                    Padding="12"
-                    Spacing="6"
-                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                    BorderThickness="1"
-                    CornerRadius="6"
-                    Visibility="Collapsed">
-                    <controls:WindowHeader x:Name="TertiaryHeader"/>
-                    <controls:UsageMeter x:Name="TertiaryMeter" Height="10"/>
-                </StackPanel>
-
-                <!-- Extra windows (e.g. Antigravity's Claude and GPT quota): detail page only -->
-                <controls:BurndownChart x:Name="TertiaryHistory" Margin="12,0" Visibility="Collapsed"/>
-
-                <ItemsControl x:Name="ExtraWindowsList" IsTabStop="False" Visibility="Collapsed">
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate>
-                            <StackPanel Spacing="12"/>
-                        </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="local:ExtraWindowRow">
-                            <StackPanel
-                                Padding="12"
-                                Spacing="6"
-                                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                                BorderThickness="1"
-                                CornerRadius="6">
-                                <controls:WindowHeader Line="{x:Bind Line}"/>
-                                <controls:UsageMeter
-                                    Height="10"
-                                    Accent="{x:Bind Accent}"
-                                    Percent="{x:Bind Percent}"
-                                    TimePercent="{x:Bind TimePercent}"
-                                    HeadingPercent="{x:Bind Line.HeadingPercent}"
-                                    Tip="{x:Bind Line.Tip}"
-                                    ResetFromPercent="{x:Bind ResetFromUsedPercent}"
-                                    ResetDetectedAtUtc="{x:Bind ResetDetectedAtUtc}"/>
-                                <controls:BurndownChart Margin="0,6,0,0" Series="{x:Bind History}" Accent="{x:Bind Accent}"/>
-                            </StackPanel>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
+                <!-- One card a window (ShowWindows) -->
+                <StackPanel x:Name="WindowsHost" Spacing="12"/>
 
                 <Border x:Name="CostSection" Visibility="Collapsed" Padding="12" CornerRadius="6"
                         Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                         BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
                     <StackPanel Spacing="8">
-                        <TextBlock Text="Est. cost" AutomationProperties.Name="Estimated cost" Style="{StaticResource CaptionTextBlockStyle}" FontWeight="SemiBold"/>
+                        <TextBlock Text="At list prices" AutomationProperties.Name="Use at list prices, not your bill" Style="{StaticResource CaptionTextBlockStyle}" FontWeight="SemiBold"/>
                         <controls:ValueTable x:Name="CostTotals"/>
                         <!-- Old totals: how old, beside a warning mark -->
                         <StackPanel x:Name="CostStaleRow" Orientation="Horizontal" Spacing="4" Background="Transparent" Visibility="Collapsed">
@@ -247,6 +152,22 @@
                                 Style="{StaticResource CaptionTextBlockStyle}"/>
                         </Grid>
 
+                        <!-- The provider's own service, and its status page -->
+                        <Grid x:Name="ServiceRow" Visibility="Collapsed" Background="Transparent">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="80"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock
+                                Text="Service"
+                                Style="{StaticResource CaptionTextBlockStyle}"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                            <StackPanel Grid.Column="1" Spacing="2">
+                                <TextBlock x:Name="ServiceText" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}"/>
+                                <HyperlinkButton x:Name="ServiceLink" Content="Status page" Padding="0" FontSize="12"/>
+                            </StackPanel>
+                        </Grid>
+
                         <!-- Last fetched -->
                         <Grid>
                             <Grid.ColumnDefinitions>
@@ -279,7 +200,6 @@
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
                     <!-- Header with copy button -->
@@ -307,19 +227,9 @@
                         </Button>
                     </Grid>
 
-                    <!-- Shown when the usage bars above are last-known data -->
-                    <TextBlock
-                        Grid.Row="1"
-                        x:Name="LastKnownDataText"
-                        Style="{StaticResource CaptionTextBlockStyle}"
-                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                        TextWrapping="Wrap"
-                        Margin="0,0,0,8"
-                        Visibility="Collapsed"/>
-
                     <!-- Error text (read-only TextBox) -->
                     <TextBox
-                        Grid.Row="2"
+                        Grid.Row="1"
                         x:Name="ErrorTextBox"
                         IsReadOnly="True"
                         TextWrapping="Wrap"

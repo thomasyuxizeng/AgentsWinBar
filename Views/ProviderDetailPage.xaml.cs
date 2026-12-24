@@ -1,3 +1,4 @@
+using AgentsWinBar.Helpers;
 using AgentsWinBar.Models;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -8,20 +9,6 @@ using Microsoft.Extensions.DependencyInjection;
 namespace AgentsWinBar.Views;
 
 /// <summary>
-/// One extra usage window on the detail page (e.g. "Claude and GPT weekly").
-/// </summary>
-public sealed class ExtraWindowRow
-{
-    public Helpers.WindowAccent Accent { get; set; }
-    public double Percent { get; set; }
-    public double TimePercent { get; set; } = -1;
-    public Helpers.WindowLine Line { get; set; } = Helpers.WindowLine.Empty;
-    public DateTime? ResetDetectedAtUtc { get; set; }
-    public double? ResetFromUsedPercent { get; set; }
-    public Helpers.BurndownSeries History { get; set; } = new();
-}
-
-/// <summary>
 /// Detail page for a provider's usage data.
 /// </summary>
 public sealed partial class ProviderDetailPage : Page
@@ -30,6 +17,8 @@ public sealed partial class ProviderDetailPage : Page
     private readonly Helpers.CoalescedAction _followReading;
     private ViewModels.MainViewModel? _viewModel;
     private Services.UsageHistoryStore? _history;
+    private readonly Dictionary<string, Controls.WindowCard> _cards = new(StringComparer.Ordinal);
+    private string _cardsShown = string.Empty;
 
     public event EventHandler? BackRequested;
 
@@ -61,6 +50,10 @@ public sealed partial class ProviderDetailPage : Page
             _viewModel.Providers.CollectionChanged -= OnProvidersChanged;
             _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
         }
+        WindowsHost.Children.Clear();
+        foreach (var card in _cards.Values) card.Cleanup();
+        _cards.Clear();
+        _cardsShown = string.Empty;
         base.OnNavigatedFrom(e);
     }
 
@@ -97,12 +90,12 @@ public sealed partial class ProviderDetailPage : Page
         var today = DateOnly.FromDateTime(DateTime.Now);
         CostChart.SetSeries(Helpers.CostSeriesBuilder.Daily(cost, today, days), cost.CurrencyCode);
         CostModels.SetRows(Helpers.CostSeriesBuilder.TopModels(cost, today).Select(m =>
-            (m.ModelName, m.Cost.HasValue ? Helpers.CostFormatter.Money(m.Cost.Value, cost.CurrencyCode) : "Unpriced", $"{Helpers.CostFormatter.Tokens(m.TotalTokens)} tokens")).ToList());
+            (m.ModelName, m.Cost.HasValue ? Helpers.CostFormatter.ShortMoney(m.Cost.Value, cost.CurrencyCode) : "Unpriced", $"{Helpers.CostFormatter.Tokens(m.TotalTokens)} tokens")).ToList());
         var stale = cost.IsStale ? Helpers.StaleCaption.Old(cost.LastSuccessfulFetch, DateTime.UtcNow) : string.Empty;
         SetLine(CostStaleText, stale);
         CostStaleRow.Visibility = CostStaleText.Visibility;
         ToolTipService.SetToolTip(CostStaleRow, stale.Length > 0 ? Helpers.StaleCaption.CostText(true, cost.LastSuccessfulFetch, DateTime.UtcNow) : null);
-        ToolTipService.SetToolTip(CostTotals, $"{Helpers.CostFormatter.Summary(cost)}\nEstimated from the logs on this PC at list prices. Not your bill.\nRead: {DashboardFormat.Local(cost.FetchedAt)}" +
+        ToolTipService.SetToolTip(CostTotals, $"{Helpers.CostFormatter.Summary(cost)}\nEstimated from the logs on this PC. Not your bill.\nRead: {DashboardFormat.Local(cost.FetchedAt)}" +
             (cost.Coverage.Unpriced > 0 || cost.Coverage.Unmetered > 0 ? "\nSome models or sessions have no known price or token count." : string.Empty));
     }
 
@@ -120,20 +113,75 @@ public sealed partial class ProviderDetailPage : Page
             : Helpers.EarlyResetDisplay.Detail(reset.DetectedAtUtc, reset.PreviousPercent, reset.CurrentPercent, DateTime.UtcNow);
     }
 
-    /// <summary>One window's section, or none when the provider does not report it. The labels are the provider's own ("Session", "Pro").</summary>
-    private void ShowWindow(FrameworkElement section, Controls.WindowHeader header, Controls.UsageMeter meter, string label, UsageWindow? window,
-        IReadOnlyList<Helpers.EarlyReset> earlyResets, string windowKey, DateTime now)
+    /// <summary>One card a window, those of the pool shared by Claude and GPT models under their own heading. Cards are kept between readings.</summary>
+    private void ShowWindows(UsageData data, DateTime now)
     {
-        section.Visibility = window != null ? Visibility.Visible : Visibility.Collapsed;
-        if (window == null) return;
-        var line = Helpers.WindowLine.For(label, window, now, EarlyDetailFor(earlyResets, windowKey));
-        header.Line = line;
-        meter.Percent = window.Percent;
-        meter.TimePercent = window.ElapsedPercent ?? -1;
-        meter.HeadingPercent = line.HeadingPercent;
-        meter.Tip = line.Tip;
-        meter.ResetFromPercent = window.ResetFromUsedPercent;
-        meter.ResetDetectedAtUtc = window.ResetDetectedAtUtc;
+        var earlyResets = App.Services.GetService<Services.IEarlyResetStore>()?.GetActive(now) ?? [];
+        var oldReading = Helpers.UsageStaleness.OldReadingUtc(data);
+        List<(string Key, string Title, UsageWindow Window)> windows = [];
+        if (data.Session != null) windows.Add(("session", data.SessionLabel, data.Session));
+        if (data.Weekly != null) windows.Add(("weekly", data.WeeklyLabel, data.Weekly));
+        if (data.Tertiary != null) windows.Add(("tertiary", data.TertiaryLabel, data.Tertiary));
+        foreach (var extra in data.ExtraWindows) windows.Add((Services.UsageHistoryStore.ExtraWindowKey(extra), extra.Title, extra.Window));
+        windows = windows.DistinctBy(w => w.Key).OrderBy(w => Helpers.WindowTitles.IsExternal(w.Title)).ToList();
+
+        var shown = string.Join('\n', windows.Select(w => w.Key));
+        if (shown != _cardsShown)
+        {
+            _cardsShown = shown;
+            WindowsHost.Children.Clear();
+            foreach (var stale in _cards.Keys.Where(k => windows.All(w => w.Key != k)).ToList())
+                if (_cards.Remove(stale, out var card)) card.Cleanup();
+            var grouped = false;
+            foreach (var (key, title, _) in windows)
+            {
+                if (!grouped && Helpers.WindowTitles.IsExternal(title))
+                {
+                    grouped = true;
+                    WindowsHost.Children.Add(new TextBlock { Text = Helpers.WindowTitles.ExternalGroup, Style = (Style)Resources["GroupHeading"] });
+                }
+                if (!_cards.TryGetValue(key, out var card)) _cards[key] = card = new Controls.WindowCard();
+                WindowsHost.Children.Add(card);
+            }
+        }
+        foreach (var (key, title, window) in windows)
+            _cards[key].Show(
+                Helpers.WindowLine.For(title, window, now, EarlyDetailFor(earlyResets, key), oldReadingUtc: oldReading) with { Title = Helpers.WindowTitles.InGroup(title) }, window,
+                Helpers.BurndownBuilder.Build(_history?.Get(data.Provider, key) ?? [], window, now, forecast: oldReading == null));
+        WindowsHost.Opacity = oldReading != null ? DashboardFormat.OldNumbersOpacity : 1;
+        DashboardFormat.SetVisible(WindowsHost, windows.Count > 0);
+        AgeChip.Set(oldReading != null ? Helpers.PaceMark.RunsOut : Helpers.PaceMark.None, oldReading is { } read ? Helpers.StaleCaption.Old(read, now) : string.Empty);
+    }
+
+    /// <summary>What is wrong, one row each: no sign-in, a failed refresh (unless that is why), an incident at the provider.</summary>
+    private void ShowNotices(UsageData data, DateTime now)
+    {
+        var name = Helpers.ProviderIcons.GetDisplayName(data.Provider);
+        var signedOut = Helpers.UsageStaleness.IsSignedOut(data);
+        if (signedOut)
+            SignedOutNotice.Show("Signed out", string.Empty, SignedOutHintFor(data.Provider),
+                AccountKey.IsValidProvider(data.Provider) ? ("Sign in", $"Sign in to {name}") : null);
+        else SignedOutNotice.Hide();
+        if (data.HasError && !signedOut)
+            FailedNotice.Show("Refresh failed", Helpers.RefreshFailure.Short(data.Error), data.Error, ("Retry", $"Refresh {name} again"));
+        else FailedNotice.Hide();
+
+        var status = data.ServiceStatus;
+        var page = Helpers.ProviderStatusPresentation.StatusPageUri(status);
+        if (Helpers.ProviderStatusPresentation.IsIncident(status))
+        {
+            var title = Helpers.StatusDetailCaption.BannerTitle(status);
+            IncidentNotice.Show(title.Length > 0 ? title : Helpers.ProviderStatusPresentation.Description(status), Helpers.IncidentCaption.AgeText(status, now),
+                Helpers.IncidentCaption.UpdateBody(status), link: page != null ? ("Status page", page) : null,
+                critical: Helpers.ProviderStatusPresentation.Severity(status) == Helpers.ProviderStatusSeverity.Error, wide: true);
+        }
+        else IncidentNotice.Hide();
+
+        DashboardFormat.SetVisible(ServiceRow, status != null);
+        DashboardFormat.SetText(ServiceText, Helpers.ProviderStatusPresentation.Description(status));
+        DashboardFormat.SetVisible(ServiceLink, page != null);
+        ServiceLink.NavigateUri = page;
+        ToolTipService.SetToolTip(ServiceRow, data.StatusIsStale ? Helpers.StaleCaption.StatusText(true, data.LastSuccessfulStatusFetch, now) : null);
     }
 
     private void UpdateUI()
@@ -144,55 +192,9 @@ public sealed partial class ProviderDetailPage : Page
         ProviderIcon.Data = Helpers.ProviderIcons.GetGeometry(_data.Provider);
         ProviderName.Text = Helpers.ProviderIcons.WithAccount(FormatProviderName(Helpers.ProviderIcons.BaseProvider(_data.Provider)), _data.AccountLabel);
         UpdateCost();
-        UpdateHistory(SessionHistory, "session", _data.Session);
-        UpdateHistory(WeeklyHistory, "weekly", _data.Weekly);
-        TertiaryHistory.Accent = Helpers.WindowAccents.FromTitle(_data.TertiaryLabel);
-        UpdateHistory(TertiaryHistory, "tertiary", _data.Tertiary);
-
-        var status = _data.ServiceStatus;
-        ServiceStatusBanner.Visibility = Helpers.ProviderStatusPresentation.ShowBanner(status)
-            ? Visibility.Visible : Visibility.Collapsed;
-        ServiceStatusBanner.BorderBrush = Controls.ProviderStatusVisuals.Brush(status);
         var now = DateTime.UtcNow;
-        var statusStale = Helpers.StaleCaption.StatusText(_data.StatusIsStale, _data.LastSuccessfulStatusFetch, now);
-        ServiceStatusDescription.Text = Helpers.ProviderStatusPresentation.Description(status);
-
-        // Incident detail under the description (nothing extra when the provider reports none)
-        var incidentTitle = Helpers.StatusDetailCaption.BannerTitle(status);
-        var incidentBody = Helpers.IncidentCaption.UpdateBody(status);
-        var incidentAge = Helpers.IncidentCaption.AgeText(status, now);
-        SetLine(ServiceStatusIncidentTitle, incidentTitle);
-        SetLine(ServiceStatusIncidentBody, incidentBody);
-        ToolTipService.SetToolTip(ServiceStatusIncidentBody, incidentBody.Length > 0 ? incidentBody : null);
-        SetLine(ServiceStatusIncidentAge, incidentAge);
-
-        // Stale status line sits with the status: inside the banner, or alone when the banner is hidden
-        var bannerShown = ServiceStatusBanner.Visibility == Visibility.Visible;
-        SetLine(ServiceStatusStale, bannerShown ? statusStale : string.Empty);
-        SetLine(ServiceStatusStaleAlone, bannerShown ? string.Empty : statusStale);
-        ServiceStatusLink.NavigateUri = Helpers.ProviderStatusPresentation.StatusPageUri(status);
-        ServiceStatusLink.Visibility = ServiceStatusLink.NavigateUri != null ? Visibility.Visible : Visibility.Collapsed;
-
-        var earlyResets = App.Services.GetService<Services.IEarlyResetStore>()?.GetActive(DateTime.UtcNow) ?? [];
-
-        ShowWindow(SessionSection, SessionHeader, SessionMeter, _data.SessionLabel, _data.Session, earlyResets, "session", now);
-        ShowWindow(WeeklySection, WeeklyHeader, WeeklyMeter, _data.WeeklyLabel, _data.Weekly, earlyResets, "weekly", now);
-        TertiaryMeter.Accent = Helpers.WindowAccents.FromTitle(_data.TertiaryLabel);
-        ShowWindow(TertiarySection, TertiaryHeader, TertiaryMeter, _data.TertiaryLabel, _data.Tertiary, earlyResets, "tertiary", now);
-
-        // Extra windows (detail page only; the always-on displays don't show these)
-        ExtraWindowsList.ItemsSource = _data.ExtraWindows.Select(x => new ExtraWindowRow
-        {
-            Accent = Helpers.WindowAccents.FromTitle(x.Title),
-            Percent = x.Window.Percent,
-            TimePercent = x.Window.ElapsedPercent ?? -1,
-            Line = Helpers.WindowLine.For(x.Title, x.Window, now, EarlyDetailFor(earlyResets, Services.UsageHistoryStore.ExtraWindowKey(x))),
-            ResetDetectedAtUtc = x.Window.ResetDetectedAtUtc,
-            ResetFromUsedPercent = x.Window.ResetFromUsedPercent,
-            History = Helpers.BurndownBuilder.Build(_history?.Get(_data.Provider, Services.UsageHistoryStore.ExtraWindowKey(x)) ?? [],
-                x.Window, DateTime.UtcNow)
-        }).ToList();
-        ExtraWindowsList.Visibility = _data.HasExtraWindows ? Visibility.Visible : Visibility.Collapsed;
+        ShowNotices(_data, now);
+        ShowWindows(_data, now);
 
         // Details
         if (!string.IsNullOrEmpty(_data.Plan))
@@ -220,35 +222,9 @@ public sealed partial class ProviderDetailPage : Page
                 true, _data.LastSuccessfulFetch, now)
             : DashboardFormat.Local(_data.FetchedAt);
 
-        // Signed out: one banner on top, last-known bars dimmed, and no second "error log" for the same problem
-        var signedOut = _data.AuthRequired;
-        SignedOutBanner.IsOpen = signedOut;
-        SignedOutBanner.Visibility = signedOut ? Visibility.Visible : Visibility.Collapsed;
-        if (signedOut)
-        {
-            SignedOutHint.Text = SignedOutHintFor(_data.Provider);
-            SignInButton.Visibility = ProviderConstants.IsValidProvider(_data.Provider) ? Visibility.Visible : Visibility.Collapsed;
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(SignInButton,
-                $"Sign in to {Helpers.ProviderIcons.GetDisplayName(_data.Provider)}");
-        }
-        var numbersOpacity = signedOut ? 0.55 : 1;
-        SessionSection.Opacity = WeeklySection.Opacity = TertiarySection.Opacity = ExtraWindowsList.Opacity = numbersOpacity;
-
-        // Error
-        if (_data.HasError && !signedOut)
-        {
-            ErrorSection.Visibility = Visibility.Visible;
-            ErrorTextBox.Text = _data.Error ?? string.Empty;
-            var lastKnown = Helpers.StatusDetailCaption.LastKnownData(_data.UsageIsStale,
-                _data.Session != null || _data.Weekly != null || _data.Tertiary != null || _data.HasExtraWindows,
-                _data.LastSuccessfulFetch, now);
-            SetLine(LastKnownDataText, lastKnown);
-        }
-        else
-        {
-            ErrorSection.Visibility = Visibility.Collapsed;
-            SetLine(LastKnownDataText, string.Empty);
-        }
+        // The failure in full, to read and copy
+        DashboardFormat.SetVisible(ErrorSection, _data.HasError && !Helpers.UsageStaleness.IsSignedOut(_data));
+        ErrorTextBox.Text = _data.Error ?? string.Empty;
     }
 
     private static string SignedOutHintFor(string provider)
@@ -257,22 +233,18 @@ public sealed partial class ProviderDetailPage : Page
         return string.IsNullOrWhiteSpace(hint) ? "Sign in again to keep usage up to date." : hint;
     }
 
-    private void OnSignInClicked(object sender, RoutedEventArgs e)
+    private void OnSignInClicked(object? sender, EventArgs e)
     {
-        if (_data != null && ProviderConstants.IsValidProvider(_data.Provider)) SignInAction.Start(_data.Provider);
+        if (_data != null && AccountKey.IsValidProvider(_data.Provider)) SignInAction.Start(_data.Provider);
     }
+
+    private void OnRetryClicked(object? sender, EventArgs e) =>
+        _viewModel?.RefreshCommand.ExecuteAsync(null).SafeFireAndForget(ex => App.LogHandled("Refreshing from the details failed", ex));
 
     private static void SetLine(TextBlock block, string text)
     {
         block.Text = text;
         block.Visibility = text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-    }
-
-    private void UpdateHistory(Controls.BurndownChart chart, string key, UsageWindow? window)
-    {
-        chart.Visibility = window != null ? Visibility.Visible : Visibility.Collapsed;
-        if (window != null && _data != null)
-            chart.Series = Helpers.BurndownBuilder.Build(_history?.Get(_data.Provider, key) ?? [], window, DateTime.UtcNow);
     }
 
     private void OnCopyError(object sender, RoutedEventArgs e)
