@@ -317,7 +317,10 @@ public sealed partial class DashboardPage : Page
     {
         var s = snapshot.Summary;
         SetText(SpendTotal, DashboardFormat.Money(s.TotalCostRange, s.CostCurrency));
-        SetText(SpendPeriod, s.CostRangeDays <= 1 ? " today" : $" last {s.CostRangeDays} days");
+        // A period reaching back before the cost data says from when it counts, like the provider cards
+        var coveredFrom = snapshot.Providers.Select(p => p.Cost?.RangeCoveredFrom).Max();
+        SetText(SpendPeriod, s.CostRangeDays <= 1 ? " today"
+            : coveredFrom is { } from ? $" since {from:d MMM}" : $" last {s.CostRangeDays} days");
         var detail = new List<string>(3);
         if (DashboardInsights.TrendText(s.TotalCostRange, s.TotalCostPreviousRange, s.CostRangeDays) is { } trend) detail.Add(trend);
         detail.Add($"{DashboardFormat.Tokens(s.TotalTokensRange)} tokens");
@@ -376,7 +379,7 @@ public sealed partial class DashboardPage : Page
         }
         while (_headroomRows.Count < entries.Count)
         {
-            var row = new HeadroomRow();
+            var row = new HeadroomRow((Style)Resources["SecondaryText"]);
             _headroomRows.Add(row);
             HeadroomRows.Children.Add(row.Root);
         }
@@ -420,13 +423,14 @@ public sealed partial class DashboardPage : Page
         _summaryLayout = key;
         SummaryGrid.ColumnDefinitions.Clear();
         SummaryGrid.RowDefinitions.Clear();
+        // The spend block keeps its natural width when it shares its row (it is always last); the lists take the rest
+        var spendIndex = sections.IndexOf(SpendPanel);
+        var spendColumn = spendIndex >= 0 && spendIndex % perRow > 0 ? spendIndex % perRow : -1;
         for (var c = 0; c < perRow; c++)
         {
-            // The spend block keeps its natural width when it shares a row; the lists take the rest
-            var spendColumn = sections.Count > 1 && c == perRow - 1 && sections.IndexOf(SpendPanel) % perRow == c;
             SummaryGrid.ColumnDefinitions.Add(new ColumnDefinition
             {
-                Width = spendColumn ? GridLength.Auto : new GridLength(1, GridUnitType.Star)
+                Width = c == spendColumn ? GridLength.Auto : new GridLength(1, GridUnitType.Star)
             });
         }
         var rows = (sections.Count + perRow - 1) / perRow;
@@ -761,19 +765,13 @@ public sealed partial class DashboardPage : Page
                 var slot = layout[c][i];
                 stack.Children.Add(BuildTile(slot, names.GetValueOrDefault(slot.Id), c, i, layout.Count, layout[c].Count));
             }
-            var zone = new Border
-            {
-                Child = stack, Padding = new Thickness(10), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1),
-                Background = ThemeBrush("SubtleFillColorSecondaryBrush"), BorderBrush = ThemeBrush("CardStrokeColorDefaultBrush")
-            };
+            var zone = new Border { Child = stack, Style = (Style)Resources["ArrangeZone"] };
             Grid.SetColumn(zone, c);
             ArrangeGrid.Children.Add(zone);
         }
     }
 
     private static readonly SolidColorBrush TransparentBrush = new(Microsoft.UI.Colors.Transparent);
-
-    private static Brush ThemeBrush(string key) => (Brush)Application.Current.Resources[key];
 
     private FrameworkElement BuildTile(DashboardCardSlot slot, DashboardProvider? provider, int column, int index, int columns, int count)
     {
@@ -785,18 +783,14 @@ public sealed partial class DashboardPage : Page
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-        var gripper = new FontIcon
-        {
-            FontFamily = new FontFamily("Segoe Fluent Icons"), Glyph = "\uE76F", FontSize = 14, VerticalAlignment = VerticalAlignment.Center,
-            Foreground = ThemeBrush("TextFillColorTertiaryBrush")
-        };
+        var gripper = new FontIcon { Style = (Style)Resources["TertiaryGlyph"], Glyph = "\uE76F", VerticalAlignment = VerticalAlignment.Center };
         var icon = new Viewbox { Width = 20, Height = 20, VerticalAlignment = VerticalAlignment.Center, Child = new PathIcon { Data = DashboardFormat.Icon(slot.Id) } };
         Grid.SetColumn(icon, 1);
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         text.Children.Add(new TextBlock { Text = name, FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
         var detail = slot.Hidden ? "Hidden" : provider?.Plan is { Length: > 0 } plan ? plan : string.Empty;
         if (detail.Length > 0)
-            text.Children.Add(new TextBlock { Text = detail, FontSize = 12, Foreground = ThemeBrush("TextFillColorSecondaryBrush"), TextTrimming = TextTrimming.CharacterEllipsis });
+            text.Children.Add(new TextBlock { Text = detail, Style = (Style)Resources["SecondaryText"] });
         Grid.SetColumn(text, 2);
 
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, HorizontalAlignment = HorizontalAlignment.Right };
@@ -815,9 +809,7 @@ public sealed partial class DashboardPage : Page
         grid.Children.Add(actions);
         var tile = new Border
         {
-            Child = grid, Padding = new Thickness(12, 10, 8, 6), CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(1),
-            Background = ThemeBrush("CardBackgroundFillColorDefaultBrush"), BorderBrush = ThemeBrush("CardStrokeColorDefaultBrush"),
-            Opacity = slot.Hidden ? 0.55 : 1, CanDrag = true, Tag = slot.Id
+            Child = grid, Style = (Style)Resources["ArrangeTile"], Opacity = slot.Hidden ? 0.55 : 1, CanDrag = true, Tag = slot.Id
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(tile, slot.Hidden ? $"{name}, hidden" : name);
         ToolTipService.SetToolTip(tile, $"Drag {name} to another place or column");
@@ -979,12 +971,13 @@ public sealed partial class DashboardPage : Page
         private readonly TextBlock _name = new() { FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
         private readonly ProgressBar _bar = new() { Minimum = 0, Maximum = 100, Width = 72, VerticalAlignment = VerticalAlignment.Center };
         private readonly TextBlock _left = new() { FontSize = 13, MinWidth = 64, TextAlignment = TextAlignment.Right };
-        private readonly TextBlock _detail = new() { FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis };
+        private readonly TextBlock _detail = new();
         private string? _id;
         private int _severity = -1;
 
-        public HeadroomRow()
+        public HeadroomRow(Style secondaryText)
         {
+            _detail.Style = secondaryText;
             Root.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             Root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             Root.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -998,7 +991,6 @@ public sealed partial class DashboardPage : Page
             Grid.SetRow(_detail, 1);
             Grid.SetColumn(_detail, 1);
             Grid.SetColumnSpan(_detail, 3);
-            _detail.Foreground = ThemeBrush("TextFillColorSecondaryBrush");
             Root.Children.Add(iconBox);
             Root.Children.Add(_name);
             Root.Children.Add(_bar);
