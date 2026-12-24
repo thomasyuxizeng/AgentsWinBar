@@ -244,4 +244,27 @@ public class NativeUsageDtoMapperTests
         NativeUsageDtoMapper.ToDto(late).Usage!.Primary!.ResetsAt.Should().Be(reset.UtcDateTime);
         NativeUsageDtoMapper.ToDto(Gemini()).Usage!.Secondary!.ResetsAt.Should().Be(Now.AddDays(4).UtcDateTime);
     }
+
+    [TestMethod]
+    public void ToDto_WhenLimitsAreKnown_KeepsThemThroughTheJson()
+    {
+        var result = Gemini() with
+        {
+            BankedResets = new() { Items = [new(BankedResetKind.Session, 2, Now.AddDays(3).UtcDateTime)] },
+            SpendLimit = new() { Kind = SpendLimitKind.MonthlyCredits, UsedPercent = 24, Used = 1240, Limit = 5000, ResetsAtUtc = Now.AddDays(3).UtcDateTime }
+        };
+
+        var typed = NativeUsageDtoMapper.ToDto(result).ToUsageData(Now.UtcDateTime);
+        var json = System.Text.Json.JsonSerializer.Deserialize(NativeUsageService.Serialize(result), AppJsonSerializerContext.Default.ListUsageDataDto)!
+            .Single().ToUsageData(Now.UtcDateTime);
+
+        foreach (var usage in new[] { typed, json })
+        {
+            usage.BankedResets.Should().Be(result.BankedResets);
+            usage.SpendLimit.Should().Be(result.SpendLimit);
+        }
+        var unknown = NativeUsageDtoMapper.ToDto(Gemini()).ToUsageData(Now.UtcDateTime);
+        unknown.BankedResets.Should().BeNull();
+        unknown.SpendLimit.Should().BeNull();
+    }
 }

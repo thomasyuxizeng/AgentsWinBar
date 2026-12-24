@@ -1,5 +1,6 @@
 using System.Net;
 using AwesomeAssertions;
+using AgentsWinBar.Models;
 using AgentsWinBar.Services;
 using AgentsWinBar.Services.Native;
 using AgentsWinBar.Tests.Unit.Mocks;
@@ -53,6 +54,11 @@ public class CodexNativeClientTests
           "last_refresh": "2026-11-23T01:02:03.456789Z"
         }
         """;
+
+    private static bool IsResetList(HttpRequestMessage request) => request.RequestUri == CodexNativeClient.ResetCreditsUri;
+
+    /// <summary>Requests to the usage endpoint; the list of banked resets has tests of its own.</summary>
+    private static IReadOnlyList<HttpRequestMessage> UsageRequests(RecordingHandler handler) => handler.Requests.Where(r => !IsResetList(r)).ToList();
 
     private (CodexNativeClient Client, RecordingHandler Handler) Create(Func<HttpRequestMessage, HttpResponseMessage>? respond = null, TestClock? clock = null)
     {
@@ -148,7 +154,7 @@ public class CodexNativeClientTests
         result.Primary!.UsedPercent.Should().Be(0, "the recorded 5-hour window's reset time is long past");
         result.Secondary.Should().NotBeNull();
         result.NetworkCalls.Should().Be(0);
-        handler.Requests.Should().ContainSingle();
+        UsageRequests(handler).Should().ContainSingle();
     }
 
     [TestMethod]
@@ -198,14 +204,14 @@ public class CodexNativeClientTests
         var held = await client.FetchAsync();
 
         held.NetworkCalls.Should().Be(0);
-        handler.Requests.Should().HaveCount(2);
+        UsageRequests(handler).Should().HaveCount(2);
         held.Cached.Should().BeTrue();
         held.Secondary!.UsedPercent.Should().Be(good.Secondary!.UsedPercent);
         held.RetryAfter.Should().Be(Now.AddSeconds(seconds));
         rateLimited.RetryAfter.Should().Be(held.RetryAfter);
         clock.Now = Now.AddSeconds(seconds);
         (await client.FetchAsync()).Status.Should().Be(NativeUsageStatus.Ok);
-        handler.Requests.Should().HaveCount(3);
+        UsageRequests(handler).Should().HaveCount(3);
     }
 
     [TestMethod]
@@ -233,7 +239,7 @@ public class CodexNativeClientTests
         clock.Now = Now.AddMinutes(1);
         var held = (await service.GetAllUsageAsync()).Single();
 
-        handler.Requests.Should().HaveCount(2, "the third read was answered from the hold");
+        UsageRequests(handler).Should().HaveCount(2, "the third read was answered from the hold");
         good.UsageAnsweredFromHold.Should().BeFalse();
         rateLimited.UsageAnsweredFromHold.Should().BeFalse("the 429 came from a call");
         held.UsageAnsweredFromHold.Should().BeTrue();
@@ -263,8 +269,8 @@ public class CodexNativeClientTests
         sameSignIn.Status.Should().Be(NativeUsageStatus.RateLimited);
         sameSignIn.NetworkCalls.Should().Be(0);
         newSignIn.Status.Should().Be(NativeUsageStatus.Ok);
-        handler.Requests.Should().HaveCount(2);
-        handler.Requests[1].Headers.Authorization!.Parameter.Should().NotBe(handler.Requests[0].Headers.Authorization!.Parameter);
+        UsageRequests(handler).Should().HaveCount(2);
+        UsageRequests(handler)[1].Headers.Authorization!.Parameter.Should().NotBe(UsageRequests(handler)[0].Headers.Authorization!.Parameter);
     }
 
     [TestMethod]
@@ -432,7 +438,7 @@ public class CodexNativeClientTests
         result.Primary.ResetsAt.Should().Be(DateTimeOffset.FromUnixTimeSeconds(1764060000));
         result.Secondary!.UsedPercent.Should().Be(9);
         result.Secondary.WindowMinutes.Should().Be(10080);
-        result.NetworkCalls.Should().Be(1);
+        result.NetworkCalls.Should().Be(2, "the list of banked resets is read beside the usage");
     }
 
     [TestMethod]
@@ -456,7 +462,7 @@ public class CodexNativeClientTests
 
         await client.FetchAsync();
 
-        var request = handler.Requests.Single();
+        var request = UsageRequests(handler).Single();
         request.RequestUri.Should().Be(new Uri("https://chatgpt.com/backend-api/wham/usage"));
         request.Headers.Authorization!.Scheme.Should().Be("Bearer");
         request.Headers.GetValues("ChatGPT-Account-Id").Should().Equal("synthetic-account");
@@ -471,7 +477,7 @@ public class CodexNativeClientTests
 
         await client.FetchAsync();
 
-        handler.Requests.Single().Headers.GetValues("ChatGPT-Account-Id").Should().Equal("synthetic-account-from-id");
+        UsageRequests(handler).Single().Headers.GetValues("ChatGPT-Account-Id").Should().Equal("synthetic-account-from-id");
     }
 
     [TestMethod]
@@ -485,7 +491,7 @@ public class CodexNativeClientTests
         result.Status.Should().Be(NativeUsageStatus.SignInExpired);
         result.ExpiredFor.Should().Be(TimeSpan.FromHours(3));
         result.Message.Should().Contain("3 hours ago");
-        handler.Requests.Should().BeEmpty();
+        UsageRequests(handler).Should().BeEmpty();
     }
 
     [TestMethod]
@@ -497,7 +503,7 @@ public class CodexNativeClientTests
         var result = await client.FetchAsync();
 
         result.Status.Should().Be(NativeUsageStatus.SignInMissing);
-        handler.Requests.Should().BeEmpty();
+        UsageRequests(handler).Should().BeEmpty();
     }
 
     [TestMethod]
@@ -510,7 +516,7 @@ public class CodexNativeClientTests
 
         result.Status.Should().Be(NativeUsageStatus.SignInMissing);
         result.Message.Should().Contain("API key").And.NotContain("sk-synthetic");
-        handler.Requests.Should().BeEmpty();
+        UsageRequests(handler).Should().BeEmpty();
     }
 
     [TestMethod]
@@ -536,5 +542,166 @@ public class CodexNativeClientTests
 
         primary.Should().BeNull();
         secondary.Should().Be(weekly);
+    }
+
+    /// <summary>Usage with 5-hour and weekly windows, and <paramref name="more"/> beside them.</summary>
+    private static string Usage(string more = "") => $$"""
+        {"plan_type": "pro", "rate_limit": {
+          "primary_window": {"used_percent": 23, "limit_window_seconds": 18000, "reset_at": {{Now.AddDays(1).ToUnixTimeSeconds()}}},
+          "secondary_window": {"used_percent": 61, "limit_window_seconds": 604800, "reset_at": {{Now.AddDays(5).ToUnixTimeSeconds()}} }
+        } {{more}} }
+        """;
+
+    private const string OneReset = """{"credits": [{"id": "synthetic", "status": "available", "reset_type": "codex_rate_limits", "expires_at": "2026-11-28T10:00:00Z"}]}""";
+    private static readonly BankedReset Dated = new(BankedResetKind.Any, 1, new DateTime(2026, 11, 28, 10, 0, 0, DateTimeKind.Utc));
+
+    [TestMethod]
+    public async Task FetchAsync_WhenResetsAreBanked_ReadsTheirListWithTheSameSignIn()
+    {
+        var logger = new ListLogger<CodexNativeClient>();
+        var handler = new RecordingHandler(r => Json(IsResetList(r) ? OneReset : Usage(""", "spend_control": {"individual_limit": {"remaining_percent": 76}}""")));
+        var client = new CodexNativeClient(handler.Client(), logger, new CodexNativeOptions { AuthPath = _path }, new TestClock(Now));
+
+        var result = await client.FetchAsync();
+
+        result.BankedResets!.Items.Should().Equal(Dated);
+        result.SpendLimit!.UsedPercent.Should().Be(24);
+        handler.Requests.Should().HaveCount(2);
+        var (usage, list) = (handler.Requests[0], handler.Requests[1]);
+        list.Method.Should().Be(HttpMethod.Get);
+        list.RequestUri.Should().Be(new Uri("https://chatgpt.com/backend-api/wham/rate-limit-reset-credits"));
+        list.Headers.Authorization.Should().Be(usage.Headers.Authorization);
+        list.Headers.GetValues("ChatGPT-Account-Id").Should().Equal("synthetic-account");
+        list.Headers.GetValues("OpenAI-Beta").Should().Equal("codex-1");
+        list.Headers.GetValues("Originator").Should().Equal("Codex Desktop");
+        logger.Messages.Should().Equal("codex usage fields: rate_limit_reset_credits missing, count given False, reset list http-200, resets kept 1, " +
+            "spend_control object, individual_limit object, credit limit read True, window lengths given True True");
+    }
+
+    [TestMethod]
+    [DataRow(429)]
+    [DataRow(500)]
+    [DataRow(404)]
+    [DataRow(401)]
+    public async Task FetchAsync_WhenTheResetListFails_KeepsTheUsageWithUnknownResets(int status)
+    {
+        var (client, _) = Create(r => IsResetList(r) ? Json("{}", (HttpStatusCode)status) : Json(Usage()));
+
+        var result = await client.FetchAsync();
+
+        result.Status.Should().Be(NativeUsageStatus.Ok);
+        result.Primary!.UsedPercent.Should().Be(23);
+        result.BankedResets.Should().BeNull();
+        client.RateLimitedUntil.Should().BeNull("only the usage endpoint can hold back usage reads");
+    }
+
+    [TestMethod]
+    [DataRow("null")]
+    [DataRow("[]")]
+    [DataRow("not json")]
+    [DataRow("")]
+    [DataRow("""{"credits": {"id": 1}}""")]
+    public async Task FetchAsync_WhenTheResetListIsMalformed_KeepsTheUsageWithUnknownResets(string body)
+    {
+        var (client, _) = Create(r => Json(IsResetList(r) ? body : Usage()));
+
+        var result = await client.FetchAsync();
+
+        result.Status.Should().Be(NativeUsageStatus.Ok);
+        result.BankedResets.Should().BeNull();
+    }
+
+    [TestMethod]
+    public async Task FetchAsync_WhenTheResetListThrowsOrHangs_KeepsTheUsage()
+    {
+        var (broken, _) = Create(r => IsResetList(r) ? throw new HttpRequestException("synthetic") : Json(Usage()));
+        using var http = new HttpClient(new HangingListHandler()) { Timeout = Timeout.InfiniteTimeSpan };
+        var hanging = new CodexNativeClient(http, new ListLogger<CodexNativeClient>(),
+            new CodexNativeOptions { AuthPath = _path, ResetCreditsTimeout = TimeSpan.FromMilliseconds(50) }, new TestClock(Now));
+
+        (await broken.FetchAsync()).Status.Should().Be(NativeUsageStatus.Ok);
+        (await hanging.FetchAsync()).Status.Should().Be(NativeUsageStatus.Ok);
+    }
+
+    private sealed class HangingListHandler : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (IsResetList(request)) await Task.Delay(Timeout.Infinite, cancellationToken);
+            return Json(Usage());
+        }
+    }
+
+    [TestMethod]
+    public async Task FetchAsync_WhenReadAgainSoon_KeepsTheResetListUntilItIsDue()
+    {
+        var clock = new TestClock(Now);
+        var count = 1;
+        var (client, handler) = Create(r => Json(IsResetList(r) ? OneReset : Usage($$""", "rate_limit_reset_credits": {"available_count": {{count}}}""")), clock);
+        int Lists() => handler.Requests.Count(IsResetList);
+
+        await client.FetchAsync();
+        clock.Now = Now.AddMinutes(2);
+        var kept = await client.FetchAsync();
+        Lists().Should().Be(1);
+        kept.NetworkCalls.Should().Be(1);
+        kept.BankedResets!.Items.Should().Equal(Dated);
+
+        count = 2;
+        clock.Now = Now.AddMinutes(4);
+        (await client.FetchAsync()).BankedResets!.Items.Should().Equal(Dated, new(BankedResetKind.Any, 1));
+        Lists().Should().Be(2, "the number of resets changed");
+
+        clock.Now = Now.AddMinutes(40);
+        await client.FetchAsync();
+        Lists().Should().Be(3, "the list is half an hour old");
+
+        File.WriteAllText(_path, Auth(Now.AddDays(8)));
+        await client.FetchAsync();
+        Lists().Should().Be(4, "another sign-in has its own resets");
+    }
+
+    [TestMethod]
+    public async Task FetchAsync_WhenTheUsageSaysNoResets_DoesNotAskForTheList()
+    {
+        var (client, handler) = Create(_ => Json(Usage(""", "rate_limit_reset_credits": {"available_count": 0}""")));
+
+        var result = await client.FetchAsync();
+
+        result.BankedResets.Should().Be(new BankedResets());
+        handler.Requests.Should().ContainSingle();
+        result.NetworkCalls.Should().Be(1);
+    }
+
+    [TestMethod]
+    [DataRow("\"text\"")]
+    [DataRow("[1]")]
+    [DataRow("{\"available_count\": \"many\", \"individual_limit\": 3}")]
+    public async Task FetchAsync_WhenOptionalFieldsHaveAnOddShape_StillReadsTheUsage(string odd)
+    {
+        var (client, _) = Create(r => Json(IsResetList(r) ? "{}" : Usage($$""", "rate_limit_reset_credits": {{odd}}, "spend_control": {{odd}}, "individual_limit": {{odd}}, "individualLimit": {{odd}}""")));
+
+        var result = await client.FetchAsync();
+
+        result.Status.Should().Be(NativeUsageStatus.Ok);
+        result.BankedResets.Should().BeNull();
+        result.SpendLimit.Should().BeNull();
+    }
+
+    [TestMethod]
+    [DataRow("plus", 300)]
+    [DataRow("free", 43200)]
+    [DataRow("Go", 43200)]
+    [DataRow(null, 300)]
+    public void Map_WhenWindowLengthsAreMissing_UsesThePlansUsualOnes(string? plan, int expected)
+    {
+        var result = CodexNativeClient.Map(new CodexUsageResponse
+        {
+            PlanType = plan,
+            RateLimit = new() { PrimaryWindow = new() { UsedPercent = 5 }, SecondaryWindow = new() { UsedPercent = 6, LimitWindowSeconds = 0 } }
+        }, Now)!;
+
+        result.Primary!.WindowMinutes.Should().Be(expected);
+        result.Secondary!.WindowMinutes.Should().Be(10080);
     }
 }

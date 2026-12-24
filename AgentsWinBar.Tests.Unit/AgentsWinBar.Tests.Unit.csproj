@@ -133,6 +133,7 @@
     <Compile Include="..\Models\DashboardViewSettings.cs" Link="Linked\DashboardViewSettings.cs" />
     <Compile Include="..\Models\UsageSource.cs" Link="Linked\UsageSource.cs" />
     <Compile Include="..\Models\UsageData.cs" Link="Linked\UsageData.cs" />
+    <Compile Include="..\Models\AccountLimits.cs" Link="Linked\AccountLimits.cs" />
     <Compile Include="..\Models\SetupStatus.cs" Link="Linked\SetupStatus.cs" />
     <Compile Include="..\Models\ProviderConfig.cs" Link="Linked\ProviderConfig.cs" />
     <Compile Include="..\Models\AppJsonSerializerContext.cs" Link="Linked\AppJsonSerializerContext.cs" />

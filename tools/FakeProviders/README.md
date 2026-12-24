@@ -8,14 +8,14 @@ It listens on `http://127.0.0.1:<port>/` only (no admin rights needed) and serve
 | Provider | Route |
 | --- | --- |
 | Claude | `GET /api/oauth/usage` |
-| Codex | `GET /backend-api/wham/usage` |
+| Codex | `GET /backend-api/wham/usage`, `GET /backend-api/wham/rate-limit-reset-credits` |
 | Antigravity (the app's Gemini) | `POST /v1internal:loadCodeAssist`, `POST /v1internal:retrieveUserQuotaSummary`, `POST /v1internal:fetchAvailableModels` |
 
 It never prints request headers (the app sends its fake bearer token in `Authorization`).
 
 ## Scenarios
 
-`normal` (200 with plausible numbers: Claude 37 %, Codex 41 %, Gemini 80 %), `401`, `403`, `429` (no Retry-After),
+`normal` (200 with plausible numbers: Claude 37 %, Codex 41 %, Gemini 80 %, plus banked resets and a monthly limit for Claude and Codex), `401`, `403`, `429` (no Retry-After),
 `429-seconds` (Retry-After: 120), `429-date` (an HTTP date 10 minutes ahead), `429-absurd` (Retry-After: 999999999999,
 which the app must cut to 24 h), `500`, `slow` (answers after 30 s; the app gives up first), `malformed` (cut-off JSON),
 `empty` (200 with no body), `huge` (8 MiB, streamed; the app stops reading at 2 MiB).

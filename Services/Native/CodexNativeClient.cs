@@ -27,6 +27,12 @@ public sealed record CodexNativeOptions
     public string UserAgent { get; init; } = "CodexBar";
     /// <summary>The usage endpoint (a Debug build's test hooks point it at the fake provider server).</summary>
     public Uri UsageUri { get; init; } = CodexNativeClient.UsageUri;
+    /// <summary>The list of banked resets, read beside the usage.</summary>
+    public Uri ResetCreditsUri { get; init; } = CodexNativeClient.ResetCreditsUri;
+    /// <summary>The list is an extra: it may hold a refresh up only this long.</summary>
+    public TimeSpan ResetCreditsTimeout { get; init; } = TimeSpan.FromSeconds(2);
+    /// <summary>Banked resets rarely change: their list is read again only after this long, or when their number changes.</summary>
+    public TimeSpan ResetCreditsInterval { get; init; } = TimeSpan.FromMinutes(30);
 
     public string ResolveAuthPath()
     {
@@ -37,13 +43,17 @@ public sealed record CodexNativeOptions
 
 /// <summary>
 /// Reads Codex plan usage from ChatGPT's wham/usage endpoint with the Windows Codex CLI sign-in, read-only.
-/// Port of upstream CodexBar's CodexOAuthUsageFetcher (usage call only) and its window normalizer.
+/// Port of upstream CodexBar's CodexOAuthUsageFetcher (usage call only) and its window normalizer, plus the list of banked resets.
 /// Never refreshes or writes the token: an expired token yields <see cref="NativeUsageStatus.SignInExpired"/>. An
 /// expired sign-in and transient failures (network, timeout, 5xx, 429) serve the last good reading as cached.
 /// </summary>
 public sealed class CodexNativeClient : INativeUsageClient, IRateLimitedUsageClient, INativeUsageFailureSource
 {
     public static readonly Uri UsageUri = new("https://chatgpt.com/backend-api/wham/usage");
+    public static readonly Uri ResetCreditsUri = new("https://chatgpt.com/backend-api/wham/rate-limit-reset-credits");
+    private const int SessionMinutes = 5 * 60;
+    private const int WeeklyMinutes = 7 * 24 * 60;
+    private const int FreePlanMinutes = 30 * 24 * 60;
 
     private readonly HttpClient _http;
     private readonly ILogger<CodexNativeClient> _logger;
@@ -52,6 +62,10 @@ public sealed class CodexNativeClient : INativeUsageClient, IRateLimitedUsageCli
     private readonly NativeLastGoodStore _lastGood = new();
     private readonly NativeRateLimitHold _rateLimit = new();
     private readonly NativeUsageFailureLog _failureLog;
+    private ResetCreditsRead? _resetCredits;
+
+    /// <summary>The last read of the banked resets: whose they are (a hash of the sign-in), how many the usage answer gave then, and the list, null when it could not be read.</summary>
+    private sealed record ResetCreditsRead(byte[] SignIn, int? Count, DateTimeOffset At, IReadOnlyList<BankedReset>? Rows);
 
     public CodexNativeClient(HttpClient http, ILogger<CodexNativeClient> logger, CodexNativeOptions? options = null, TimeProvider? clock = null)
     {
@@ -116,9 +130,12 @@ public sealed class CodexNativeClient : INativeUsageClient, IRateLimitedUsageCli
             {
                 var body = await NativeHttp.ReadJsonAsync(response, NativeJsonContext.Default.CodexUsageResponse, deadline.Token).ConfigureAwait(false);
                 var result = body == null ? null : Map(body, _clock.GetUtcNow());
-                return result == null
-                    ? Fail(NativeUsageStatus.Failed, status, "Codex usage response had no usage windows.") with { NetworkCalls = 1 }
-                    : result with { NetworkCalls = 1 };
+                if (result == null) return Fail(NativeUsageStatus.Failed, status, "Codex usage response had no usage windows.") with { NetworkCalls = 1 };
+                var count = NativeLimitParser.CodexResetCount(body!);
+                var (rows, list) = await ReadResetCreditsAsync(credentials, count, ct).ConfigureAwait(false);
+                result = result with { BankedResets = NativeLimitParser.CodexResets(count, rows), NetworkCalls = list is "kept" or "skipped" ? 1 : 2 };
+                LogOptionalFields(body!, count, list, result);
+                return result;
             }
             if (response.StatusCode == HttpStatusCode.TooManyRequests)
             {
@@ -148,6 +165,56 @@ public sealed class CodexNativeClient : INativeUsageClient, IRateLimitedUsageCli
             _logger.LogWarning("Codex usage request failed ({Type})", ex.GetType().Name);
             return Fail(NativeUsageStatus.Failed, null, "Codex usage request failed (network or response error).") with { NetworkCalls = 1 };
         }
+    }
+
+    /// <summary>
+    /// The list of banked resets: the last one while it is current, else a second GET. Any failure only means the list is unknown: it never
+    /// fails the usage read or counts as a usage rate limit. The second value says how it went, for the log line.
+    /// </summary>
+    private async Task<(IReadOnlyList<BankedReset>? Rows, string Outcome)> ReadResetCreditsAsync(CodexCredentials credentials, int? count, CancellationToken ct)
+    {
+        if (count == 0) return (null, "skipped");
+        var now = _clock.GetUtcNow();
+        var signIn = NativeRateLimitHold.Hash(credentials.AccessToken);
+        if (_resetCredits is { } last && last.Count == count && last.SignIn.AsSpan().SequenceEqual(signIn) && now >= last.At && now - last.At < _options.ResetCreditsInterval)
+            return (last.Rows, "kept");
+
+        IReadOnlyList<BankedReset>? rows = null;
+        string outcome;
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, _options.ResetCreditsUri);
+            NativeHttp.SetBearer(request, credentials.AccessToken);
+            request.Headers.Accept.ParseAdd("application/json");
+            NativeHttp.SetUserAgent(request, _options.UserAgent);
+            if (!string.IsNullOrEmpty(credentials.AccountId)) request.Headers.TryAddWithoutValidation("ChatGPT-Account-Id", credentials.AccountId);
+            request.Headers.TryAddWithoutValidation("OpenAI-Beta", "codex-1");
+            request.Headers.TryAddWithoutValidation("Originator", "Codex Desktop");
+            using var deadline = NativeHttp.Deadline(ct, _options.ResetCreditsTimeout);
+            using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token).ConfigureAwait(false);
+            outcome = "http-" + (int)response.StatusCode;
+            if (response.StatusCode == HttpStatusCode.OK)
+            {
+                var body = await NativeHttp.ReadJsonAsync(response, NativeJsonContext.Default.CodexResetCreditsResponse, deadline.Token).ConfigureAwait(false);
+                rows = body == null ? null : NativeLimitParser.CodexResetRows(body.Credits, now);
+                if (rows == null) outcome = "no-list";
+            }
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { outcome = "timeout"; }
+        catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException) { outcome = ex.GetType().Name; }
+        _resetCredits = new(signIn, count, now, rows);
+        return (rows, outcome);
+    }
+
+    /// <summary>One line per read: which optional fields the answer had, as shapes and counts, never their values (kept in app.log).</summary>
+    private void LogOptionalFields(CodexUsageResponse body, int? count, string list, NativeUsageResult result)
+    {
+        if (!_logger.IsEnabled(LogLevel.Debug)) return;
+        _logger.LogDebug("{Provider} usage fields: rate_limit_reset_credits {ResetCredits}, count given {CountGiven}, reset list {List}, resets kept {Kept}, " +
+            "spend_control {SpendControl}, individual_limit {IndividualLimit}, credit limit read {LimitRead}, window lengths given {First} {Second}", ProviderId,
+            NativeLimitParser.Shape(body.ResetCredits), count != null, list, result.BankedResets?.Items.Sum(i => i.Count) ?? 0,
+            NativeLimitParser.Shape(body.SpendControl), NativeLimitParser.Shape(NativeLimitParser.CodexIndividualLimit(body)), result.SpendLimit != null,
+            body.RateLimit?.PrimaryWindow?.LimitWindowSeconds > 0, body.RateLimit?.SecondaryWindow?.LimitWindowSeconds > 0);
     }
 
     public static async Task<(CodexCredentialKind Kind, CodexCredentials? Credentials)> ReadCredentialsAsync(string path, CancellationToken ct)
@@ -203,8 +270,9 @@ public sealed class CodexNativeClient : INativeUsageClient, IRateLimitedUsageCli
     /// <summary>Maps wham/usage like upstream: windows by length (300 = session, 10080 = weekly), extra limits as extra windows.</summary>
     public static NativeUsageResult? Map(CodexUsageResponse usage, DateTimeOffset now)
     {
-        var first = Window(usage.RateLimit?.PrimaryWindow);
-        var second = Window(usage.RateLimit?.SecondaryWindow);
+        // A window without a length has its plan's usual one, or it would have no pace
+        var first = Window(usage.RateLimit?.PrimaryWindow, usage.PlanType?.Trim().ToLowerInvariant() is "free" or "go" ? FreePlanMinutes : SessionMinutes);
+        var second = Window(usage.RateLimit?.SecondaryWindow, WeeklyMinutes);
         var (primary, secondary) = Normalize(first, second);
         var extras = ExtraWindows(usage.AdditionalRateLimits);
         if (primary == null && secondary == null && extras.Count == 0) return null;
@@ -218,6 +286,7 @@ public sealed class CodexNativeClient : INativeUsageClient, IRateLimitedUsageCli
             Primary = primary,
             Secondary = secondary,
             ExtraWindows = extras,
+            SpendLimit = NativeLimitParser.CodexCreditLimit(usage),
             UpdatedAt = now
         };
     }
@@ -239,10 +308,10 @@ public sealed class CodexNativeClient : INativeUsageClient, IRateLimitedUsageCli
         };
     }
 
-    private static NativeUsageWindow? Window(CodexWindow? window)
+    private static NativeUsageWindow? Window(CodexWindow? window, int usualMinutes = 0)
     {
         if (window?.UsedPercent is not { } used || !double.IsFinite(used)) return null;
-        var minutes = window.LimitWindowSeconds is long seconds and > 0 ? (int)Math.Min(seconds / 60, int.MaxValue) : 0;
+        var minutes = window.LimitWindowSeconds is long seconds and > 0 ? (int)Math.Min(seconds / 60, int.MaxValue) : usualMinutes;
         DateTimeOffset? resets = window.ResetAt is > 0 and < 253402300799 ? DateTimeOffset.FromUnixTimeSeconds(window.ResetAt.Value) : null;
         return new(used, minutes, resets, null);
     }

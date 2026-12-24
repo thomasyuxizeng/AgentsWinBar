@@ -85,7 +85,8 @@ internal sealed class NativeRateLimitHold
         _credentialHash = null;
     }
 
-    private static byte[] Hash(string credential)
+    /// <summary>Tells one sign-in from another without keeping it.</summary>
+    internal static byte[] Hash(string credential)
     {
         var bytes = Encoding.UTF8.GetBytes(credential);
         try { return SHA256.HashData(bytes); }

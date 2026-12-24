@@ -1,5 +1,6 @@
 using System.Net;
 using AwesomeAssertions;
+using AgentsWinBar.Models;
 using AgentsWinBar.Services.Native;
 using static AgentsWinBar.Tests.Unit.Services.Native.NativeTestSupport;
 
@@ -99,11 +100,72 @@ public class ClaudeNativeClientTests
 
         var request = handler.Requests.Single();
         request.Method.Should().Be(HttpMethod.Get);
-        request.RequestUri.Should().Be(new Uri("https://api.anthropic.com/api/oauth/usage"));
+        request.RequestUri.Should().Be(new Uri("https://api.anthropic.com/api/oauth/usage?cedar_ember=1"));
         request.Headers.Authorization!.Scheme.Should().Be("Bearer");
         request.Headers.Authorization.Parameter.Should().Be(SyntheticToken);
         request.Headers.GetValues("anthropic-beta").Should().Equal("oauth-2025-04-20");
         request.Headers.UserAgent.ToString().Should().Be("claude-code/2.1.0");
+    }
+
+    private const string LimitsJson = """
+        {
+          "five_hour": {"utilization": 37.0, "resets_at": "2026-11-25T08:29:59Z"},
+          "spend": {"enabled": true, "used": {"amount_minor": 4210, "currency": "USD", "exponent": 2}, "limit": {"amount_minor": 10000, "currency": "USD", "exponent": 2}},
+          "extra_usage": {"is_enabled": true, "monthly_limit": 10000, "used_credits": 4210, "utilization": 42.1},
+          "cedar_ember": {"eligible": true, "next_grant_id": "synthetic_grant", "grants": [
+            {"id": "synthetic_grant", "resets_left": 1, "ends_at": "2026-11-28T10:00:00Z", "paused": false, "usable_now": true, "type": "full",
+             "clears": ["five_hour", "seven_day"], "gives_back_weekly": false}]}
+        }
+        """;
+
+    [TestMethod]
+    public async Task FetchAsync_WhenOptionalLimitsAreThere_ReadsThemAndLogsOnlyTheirShapes()
+    {
+        var logger = new ListLogger<ClaudeNativeClient>();
+        var (client, handler, _) = Create(_ => Json(LimitsJson), logger: logger);
+
+        var result = await client.FetchAsync();
+
+        result.BankedResets!.Items.Should().Equal(new BankedReset(BankedResetKind.Full, 1, new DateTime(2026, 11, 28, 10, 0, 0, DateTimeKind.Utc)));
+        result.SpendLimit!.Used.Should().Be(42.1m);
+        handler.Requests.Should().ContainSingle();
+        logger.Messages.Should().Equal("claude usage fields: cedar_ember object, eligible true, grants 1, usable 1, next grant found True, " +
+            "spend object, extra_usage object, monthly spend from spend, plain request False");
+    }
+
+    [TestMethod]
+    [DataRow("null")]
+    [DataRow("\"text\"")]
+    [DataRow("[{}]")]
+    [DataRow("17")]
+    [DataRow("""{"eligible": 1, "enabled": 1, "is_enabled": 1, "grants": 1}""")]
+    public async Task FetchAsync_WhenOptionalLimitsHaveAnOddShape_StillReadsTheUsage(string odd)
+    {
+        var (client, _, _) = Create(_ => Json($$"""
+            {"five_hour": {"utilization": 37.0, "resets_at": null}, "spend": {{odd}}, "extra_usage": {{odd}}, "cedar_ember": {{odd}} }
+            """));
+
+        var result = await client.FetchAsync();
+
+        result.Status.Should().Be(NativeUsageStatus.Ok);
+        result.Primary!.UsedPercent.Should().Be(37);
+        result.BankedResets.Should().BeNull();
+        result.SpendLimit.Should().BeNull();
+    }
+
+    [TestMethod]
+    public async Task FetchAsync_WhenTheQueryIsRefused_ReadsWithoutItFromThenOn()
+    {
+        var (client, handler, clock) = Create(request => request.RequestUri!.Query.Length > 0 ? Json("{}", HttpStatusCode.BadRequest) : Json(UsageJson));
+
+        var first = await client.FetchAsync();
+        clock.Now = Now.AddMinutes(20);
+        var second = await client.FetchAsync();
+
+        first.Status.Should().Be(NativeUsageStatus.Ok);
+        first.NetworkCalls.Should().Be(2);
+        second.NetworkCalls.Should().Be(1);
+        handler.Requests.Select(r => r.RequestUri!.Query).Should().Equal("?cedar_ember=1", "", "");
     }
 
     [TestMethod]

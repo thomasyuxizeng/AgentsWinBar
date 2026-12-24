@@ -298,4 +298,13 @@ public class UsageDataTests
         System.Text.Json.JsonSerializer.Deserialize(json, AppJsonSerializerContext.Default.UsageData)!
             .UsageAnsweredFromHold.Should().BeFalse();
     }
+
+    [TestMethod]
+    [DataRow(43200, "30-day")]
+    [DataRow(1440, "1-day")]
+    [DataRow(10080, "Weekly")]
+    [DataRow(180, "3-hour")]
+    [DataRow(0, "5-hour")]
+    public void SessionLabel_FollowsTheWindowsLength(int minutes, string expected) =>
+        new UsageData { Provider = "codex", Session = new UsageWindow { WindowMinutes = minutes } }.SessionLabel.Should().Be(expected);
 }

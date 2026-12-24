@@ -1364,6 +1364,8 @@ public class CodexBarService : ICodexBarService
             Tertiary = acceptsUsage ? (isReplayOfHeld ? previous!.Tertiary : data.Tertiary) : previous?.Tertiary,
             ExtraWindows = acceptsUsage ? (isReplayOfHeld ? previous!.ExtraWindows : data.ExtraWindows) : previous?.ExtraWindows ?? [],
             Credits = acceptsUsage ? (isReplayOfHeld ? previous!.Credits : data.Credits) : previous?.Credits,
+            BankedResets = acceptsUsage ? (isReplayOfHeld ? previous!.BankedResets : data.BankedResets) : previous?.BankedResets,
+            SpendLimit = acceptsUsage ? (isReplayOfHeld ? previous!.SpendLimit : data.SpendLimit) : previous?.SpendLimit,
             Plan = acceptsUsage ? (isReplayOfHeld ? previous!.Plan : data.Plan) : previous?.Plan,
             Status = acceptsUsage ? (isReplayOfHeld ? previous!.Status : data.Status) : previous?.Status,
             // A replay inside the shim TTL is a current answer (the shim vouches for it for ShimTtl): the app fetched it now, so it is

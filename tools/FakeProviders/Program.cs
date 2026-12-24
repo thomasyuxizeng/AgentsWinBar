@@ -196,6 +196,7 @@ internal static class FakeServer
     {
         ("GET", "/api/oauth/usage") => ("claude", ClaudeUsage),
         ("GET", "/backend-api/wham/usage") => ("codex", CodexUsage),
+        ("GET", "/backend-api/wham/rate-limit-reset-credits") => ("codex", CodexResetCredits),
         ("POST", "/v1internal:loadCodeAssist") => ("antigravity", _ => LoadCodeAssist),
         ("POST", "/v1internal:retrieveUserQuotaSummary") => ("antigravity", QuotaSummary),
         ("POST", "/v1internal:fetchAvailableModels") => ("antigravity", AvailableModels),
@@ -288,7 +289,14 @@ internal static class FakeServer
         {"five_hour": {"utilization": 37.0, "resets_at": "{{{Iso(now.AddHours(2))}}}"},
          "seven_day": {"utilization": 12.5, "resets_at": "{{{Iso(now.AddDays(3))}}}"},
          "seven_day_opus": null,
-         "seven_day_sonnet": {"utilization": 4.0, "resets_at": "{{{Iso(now.AddDays(3))}}}"}}
+         "seven_day_sonnet": {"utilization": 4.0, "resets_at": "{{{Iso(now.AddDays(3))}}}"},
+         "spend": {"enabled": true, "used": {"amount_minor": 4210, "currency": "USD", "exponent": 2},
+                   "limit": {"amount_minor": 10000, "currency": "USD", "exponent": 2}},
+         "extra_usage": {"is_enabled": true, "monthly_limit": 10000, "used_credits": 4210, "utilization": 42.1},
+         "cedar_ember": {"eligible": true, "next_grant_id": "fake_full", "grants": [
+           {"id": "fake_full", "resets_left": 1, "ends_at": "{{{Iso(now.AddHours(76))}}}", "paused": false, "usable_now": true,
+            "type": "full", "clears": ["five_hour", "seven_day"], "gives_back_weekly": false},
+           {"id": "fake_session", "resets_left": 2, "ends_at": "{{{Iso(now.AddDays(12))}}}", "usable_now": true, "type": "session"}]}}
         """;
 
     private static string CodexUsage(DateTimeOffset now) => $$$"""
@@ -296,7 +304,17 @@ internal static class FakeServer
          "rate_limit": {"allowed": true, "limit_reached": false,
            "primary_window": {"used_percent": 41, "limit_window_seconds": 18000, "reset_at": {{{now.AddHours(2).ToUnixTimeSeconds()}}}},
            "secondary_window": {"used_percent": 9, "limit_window_seconds": 604800, "reset_at": {{{now.AddDays(4).ToUnixTimeSeconds()}}}}},
-         "credits": {"has_credits": false, "unlimited": false, "balance": "0"}}
+         "credits": {"has_credits": false, "unlimited": false, "balance": "0"},
+         "rate_limit_reset_credits": {"available_count": 2},
+         "spend_control": {"reached": false, "individual_limit": {"unit": "credits", "limit": "5000", "used": "1240",
+           "remaining": "3760", "used_percent": 24, "remaining_percent": 76, "reset_at": {{{now.AddDays(9).ToUnixTimeSeconds()}}} } } }
+        """;
+
+    private static string CodexResetCredits(DateTimeOffset now) => $$$"""
+        {"credits": [
+          {"id": "fake-1", "status": "available", "reset_type": "codex_rate_limits", "expires_at": "{{{Iso(now.AddHours(76))}}}"},
+          {"id": "fake-2", "status": "available", "reset_type": "codex_rate_limits", "expires_at": "{{{Iso(now.AddDays(20))}}}"},
+          {"id": "fake-3", "status": "redeemed", "reset_type": "codex_rate_limits", "expires_at": "{{{Iso(now.AddDays(20))}}}"}]}
         """;
 
     private const string LoadCodeAssist = """

@@ -55,9 +55,10 @@ public sealed class NativeTestOverridesTests
         var antigravity = overrides.Apply(new AntigravityNativeOptions());
 
         claude.CredentialsPath.Should().Be(Path.Combine(root, ".claude", ".credentials.json"));
-        claude.UsageUri.Should().Be(new Uri("http://127.0.0.1:18001/api/oauth/usage"));
+        claude.UsageUri.Should().Be(new Uri("http://127.0.0.1:18001/api/oauth/usage?cedar_ember=1"));
         codex.AuthPath.Should().Be(Path.Combine(root, ".codex", "auth.json"));
         codex.UsageUri.Should().Be(new Uri("http://127.0.0.1:18002/backend-api/wham/usage"));
+        codex.ResetCreditsUri.Should().Be(new Uri("http://127.0.0.1:18002/backend-api/wham/rate-limit-reset-credits"));
         antigravity.LoadCodeAssistUri.Should().Be(new Uri("http://127.0.0.1:18003/v1internal:loadCodeAssist"));
         antigravity.QuotaSummaryUri.Should().Be(new Uri("http://127.0.0.1:18003/v1internal:retrieveUserQuotaSummary"));
         antigravity.AvailableModelsUri.Should().Be(new Uri("http://127.0.0.1:18003/v1internal:fetchAvailableModels"));
@@ -273,6 +274,7 @@ public sealed class NativeTestOverridesTests
             seen.Should().BeEquivalentTo([
                 ("/api/oauth/usage", "Bearer synthetic-claude-token"),
                 ("/backend-api/wham/usage", "Bearer " + codexToken),
+                ("/backend-api/wham/rate-limit-reset-credits", "Bearer " + codexToken),
                 ("/v1internal:loadCodeAssist", "Bearer synthetic-antigravity-token"),
                 ("/v1internal:retrieveUserQuotaSummary", "Bearer synthetic-antigravity-token")]);
         }

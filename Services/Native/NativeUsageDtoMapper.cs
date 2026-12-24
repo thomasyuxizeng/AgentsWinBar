@@ -41,6 +41,8 @@ public static class NativeUsageDtoMapper
                 Secondary = Window(result.Secondary),
                 Tertiary = Window(result.Tertiary),
                 ExtraRateWindows = result.ExtraWindows.Select(e => new ExtraRateWindowDto { Id = e.Id, Title = e.Title, Window = Window(e.Window) }).ToList(),
+                BankedResets = result.BankedResets,
+                SpendLimit = result.SpendLimit,
                 UpdatedAt = result.UpdatedAt?.UtcDateTime
             } : null,
             Error = result.Status == NativeUsageStatus.Ok || hasUsage ? default : ErrorElement(result, authFailure),

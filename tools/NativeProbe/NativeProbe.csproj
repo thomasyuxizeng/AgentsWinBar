@@ -24,6 +24,7 @@
   <ItemGroup>
     <Compile Include="..\..\Services\Native\*.cs" Exclude="..\..\Services\Native\NativeUsageDtoMapper.cs" Link="Native\%(Filename)%(Extension)" />
     <Compile Include="..\..\Models\ProviderConfig.cs" Link="Linked\ProviderConfig.cs" />
+    <Compile Include="..\..\Models\AccountLimits.cs" Link="Linked\AccountLimits.cs" />
     <Compile Include="..\..\Helpers\AppPaths.cs" Link="Linked\AppPaths.cs" />
   </ItemGroup>
 

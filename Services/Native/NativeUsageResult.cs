@@ -1,3 +1,5 @@
+using AgentsWinBar.Models;
+
 namespace AgentsWinBar.Services.Native;
 
 /// <summary>Outcome of one native usage read. Only <see cref="Ok"/> means the provider was reached and answered.</summary>
@@ -39,6 +41,10 @@ public sealed record NativeUsageResult
     public NativeUsageWindow? Secondary { get; init; }
     public NativeUsageWindow? Tertiary { get; init; }
     public IReadOnlyList<NativeExtraWindow> ExtraWindows { get; init; } = [];
+    /// <summary>Limit resets saved up; null when the provider does not say.</summary>
+    public BankedResets? BankedResets { get; init; }
+    /// <summary>A monthly limit on money or credits; null when there is none or the provider does not say.</summary>
+    public SpendLimit? SpendLimit { get; init; }
     /// <summary>When the provider's numbers were read.</summary>
     public DateTimeOffset? UpdatedAt { get; init; }
     /// <summary>The windows above are the last good reading served from memory, not a fresh call.</summary>

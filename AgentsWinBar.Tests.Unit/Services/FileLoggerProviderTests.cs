@@ -63,6 +63,21 @@ public class FileLoggerProviderTests
     }
 
     [TestMethod]
+    public void Log_UsageFieldDebug_IsWrittenForTheClaudeAndCodexReadersOnly()
+    {
+        using var provider = new FileLoggerProvider(_directory.FullName);
+        foreach (var category in FileLoggerProvider.UsageFieldCategories)
+        {
+            provider.CreateLogger(category).LogDebug("{Provider} usage fields: spend {Spend}, grants {Grants}, found {Found}", "claude:extra", "object", 2, true);
+            provider.CreateLogger(category).LogInformation("Not kept");
+        }
+        provider.CreateLogger("Test.Category").LogDebug("Not kept either");
+
+        var lines = File.ReadAllLines(Path.Combine(_directory.FullName, "app.log"));
+        lines.Should().HaveCount(2).And.OnlyContain(l => l.EndsWith("NativeClient: claude:extra usage fields: spend object, grants 2, found True"));
+    }
+
+    [TestMethod]
     public void Log_WhenExceptionIsAttached_WritesItsTypeAndOmitsItsMessage()
     {
         using var provider = new FileLoggerProvider(_directory.FullName);

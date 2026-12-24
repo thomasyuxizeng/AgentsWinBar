@@ -89,6 +89,10 @@ public sealed record DashboardProvider
     public string Id { get; init; } = string.Empty;
     public string DisplayName { get; init; } = string.Empty;
     public string? Plan { get; init; }
+    /// <summary>Limit resets saved up; null when the provider does not say.</summary>
+    public BankedResets? BankedResets { get; init; }
+    /// <summary>A monthly limit on money or credits beside the windows; null when there is none or the provider does not say.</summary>
+    public SpendLimit? SpendLimit { get; init; }
 
     /// <summary>Where the numbers came from (CLI source string, e.g. "oauth", "codex-cli", "cli").</summary>
     public string? Source { get; init; }
@@ -171,6 +175,8 @@ public sealed record DashboardWindow
     public double? ElapsedPercent { get; init; }
     public int WindowMinutes { get; init; }
     public DateTime? ResetsAtUtc { get; init; }
+    /// <summary>Set while the weekly limit this window counts towards is used up: it cannot be used until that resets.</summary>
+    public WindowLock? Lock { get; init; }
 
     /// <summary>"Resets in 4h 59m" style text, computed at snapshot time.</summary>
     public string ResetText { get; init; } = string.Empty;

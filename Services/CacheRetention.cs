@@ -62,7 +62,7 @@ public static class CacheRetention
 
         if (IsRetained(data.LastSuccessfulFetch ?? data.FetchedAt, nowUtc)) return data;
         if (data.ServiceStatus == null) return null;
-        return data with { Session = null, Weekly = null, Tertiary = null, ExtraWindows = [], Credits = null,
+        return data with { Session = null, Weekly = null, Tertiary = null, ExtraWindows = [], Credits = null, BankedResets = null, SpendLimit = null,
             Plan = null, Status = null, DataUpdatedAt = null, LastSuccessfulFetch = null,
             UsageIsStale = false, UsageFetchOutcome = FetchOutcome.Unavailable };
     }

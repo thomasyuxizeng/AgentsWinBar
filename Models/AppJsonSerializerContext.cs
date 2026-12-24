@@ -113,6 +113,8 @@ public record UsageDataDto
                 .Where(x => x.Window?.HasReading == true && !string.IsNullOrWhiteSpace(x.Title))
                 .Select(x => new ExtraUsageWindow { Key = x.Id ?? string.Empty, Title = Helpers.WindowTitles.Short(x.Title), Window = x.Window!.ToUsageWindow()! })
                 .ToList(),
+            BankedResets = Usage?.BankedResets,
+            SpendLimit = Usage?.SpendLimit,
             Status = Source,
             UsageIsCached = Cached || string.Equals(Source, "cache", StringComparison.OrdinalIgnoreCase) ||
                 (!Cached && Helpers.DataAge.OldReadingUtc(fetched, Usage?.UpdatedAt ?? CacheUpdatedAt) != null),
@@ -167,6 +169,9 @@ public record UsageDto
     public UsageWindowDto? Secondary { get; init; }
     public UsageWindowDto? Tertiary { get; init; }
     public List<ExtraRateWindowDto>? ExtraRateWindows { get; init; }
+    /// <summary>Native route only, like <see cref="SpendLimit"/>; null when unknown.</summary>
+    public BankedResets? BankedResets { get; init; }
+    public SpendLimit? SpendLimit { get; init; }
     public DateTime? UpdatedAt { get; init; }
 }
 

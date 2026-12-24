@@ -322,6 +322,8 @@ public partial class App : Application
             builder.SetMinimumLevel(LogLevel.Warning);
             // The refresh schedule's one line per provider read (no paths, no usage values) is kept for live tests
             builder.AddFilter(FileLoggerProvider.ScheduleCategory, LogLevel.Information);
+            // And one line per Claude or Codex read naming the optional fields the answer had
+            foreach (var category in FileLoggerProvider.UsageFieldCategories) builder.AddFilter(category, LogLevel.Debug);
 #endif
         });
 

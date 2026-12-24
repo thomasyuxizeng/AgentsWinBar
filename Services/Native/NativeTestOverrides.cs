@@ -78,11 +78,12 @@ public sealed record NativeTestOverrides
         UsageUri = Rebase(options.UsageUri, ClaudeOrigin)
     };
 
-    /// <summary>Codex's reader options with the sign-in file under <see cref="ProfileRoot"/> and the usage URI rebased.</summary>
+    /// <summary>Codex's reader options with the sign-in file under <see cref="ProfileRoot"/> and both URIs rebased.</summary>
     internal CodexNativeOptions Apply(CodexNativeOptions options) => options with
     {
         AuthPath = ProfileRoot is { } root ? Path.Combine(root, ".codex", "auth.json") : options.AuthPath,
-        UsageUri = Rebase(options.UsageUri, CodexOrigin)
+        UsageUri = Rebase(options.UsageUri, CodexOrigin),
+        ResetCreditsUri = Rebase(options.ResetCreditsUri, CodexOrigin)
     };
 
     /// <summary>Antigravity's reader options with all three endpoints rebased onto one origin.</summary>

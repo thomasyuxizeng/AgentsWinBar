@@ -6,13 +6,18 @@ namespace AgentsWinBar.Services;
 
 /// <summary>
 /// Writes Warning and above to app.log, plus Information from the refresh schedule's own category
-/// (<see cref="Helpers.RefreshScheduleLog"/>: one short line per provider read, to tune the schedule in a live test). The formatted message is never written: only the message template, with each
+/// (<see cref="Helpers.RefreshScheduleLog"/>: one short line per provider read, to tune the schedule in a live test) and Debug from the
+/// Claude and Codex readers (one line per read: which optional fields the answer had). The formatted message is never written: only the message template, with each
 /// argument kept when it is safe to keep on disk (see <see cref="SafeLogMessage"/>). Exceptions add their type only.
 /// </summary>
 internal sealed class FileLoggerProvider(string directory) : ILoggerProvider
 {
     /// <summary>The one category whose Information lines are kept.</summary>
     internal static readonly string ScheduleCategory = typeof(Helpers.RefreshScheduleLog).FullName!;
+
+    /// <summary>The categories whose Debug lines are kept.</summary>
+    internal static readonly IReadOnlyList<string> UsageFieldCategories =
+        [typeof(Native.ClaudeNativeClient).FullName!, typeof(Native.CodexNativeClient).FullName!];
 
     public ILogger CreateLogger(string categoryName) =>
         new FileLogger(Path.Combine(directory, "app.log"), categoryName);
@@ -23,7 +28,8 @@ internal sealed class FileLoggerProvider(string directory) : ILoggerProvider
     {
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
         public bool IsEnabled(LogLevel logLevel) => logLevel is >= LogLevel.Warning and <= LogLevel.Critical ||
-            logLevel == LogLevel.Information && category == ScheduleCategory;
+            logLevel == LogLevel.Information && category == ScheduleCategory ||
+            logLevel == LogLevel.Debug && UsageFieldCategories.Contains(category);
 
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
             Func<TState, Exception?, string> formatter)

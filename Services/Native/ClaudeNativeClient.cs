@@ -75,7 +75,8 @@ public sealed record ClaudeNativeOptions
 /// </summary>
 public sealed class ClaudeNativeClient : INativeUsageClient, IRateLimitedUsageClient, INativeUsageFailureSource
 {
-    public static readonly Uri UsageUri = new("https://api.anthropic.com/api/oauth/usage");
+    /// <summary>cedar_ember asks for the banked resets too. Without skip_spend, which would leave out the monthly spend.</summary>
+    public static readonly Uri UsageUri = new("https://api.anthropic.com/api/oauth/usage?cedar_ember=1");
     public const string BetaHeader = "oauth-2025-04-20";
     private const int SessionMinutes = 5 * 60;
     private const int WeeklyMinutes = 7 * 24 * 60;
@@ -95,6 +96,8 @@ public sealed class ClaudeNativeClient : INativeUsageClient, IRateLimitedUsageCl
     private readonly IClaudeSignInRenewer? _renewer;
     private readonly SignInRenewal<ClaudeCredentials> _renewal;
     private readonly NativeUsageFailureLog _failureLog;
+    /// <summary>Set when the endpoint refused the request with its query: the plain one is sent from then on, so the usage is still read.</summary>
+    private volatile bool _plainRequest;
 
     /// <summary>A saved cooldown further ahead than this (a damaged or hand-edited file) is shortened to it.</summary>
     public static readonly TimeSpan MaxPersistedCooldown = TimeSpan.FromHours(24);
@@ -237,24 +240,30 @@ public sealed class ClaudeNativeClient : INativeUsageClient, IRateLimitedUsageCl
             }
         }
 
-        // 4. One GET.
+        // 4. One GET (a second one only the first time the endpoint refuses the query).
+        var calls = 1;
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Get, _options.UsageUri);
-            NativeHttp.SetBearer(request, credentials.AccessToken);
-            request.Headers.Accept.ParseAdd("application/json");
-            request.Headers.TryAddWithoutValidation("anthropic-beta", BetaHeader);
-            NativeHttp.SetUserAgent(request, "claude-code/" + _options.ClaudeCodeVersion);
             using var deadline = NativeHttp.Deadline(ct, _options.RequestTimeout);
-            using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token).ConfigureAwait(false);
+            var plain = _plainRequest;
+            var answer = await SendAsync(credentials, plain, deadline.Token).ConfigureAwait(false);
+            if (!plain && answer.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.NotFound or HttpStatusCode.UnprocessableEntity)
+            {
+                answer.Dispose();
+                calls++;
+                answer = await SendAsync(credentials, plain: true, deadline.Token).ConfigureAwait(false);
+                _plainRequest = answer.IsSuccessStatusCode;
+            }
+            using var response = answer;
             var status = (int)response.StatusCode;
             if (response.StatusCode == HttpStatusCode.OK)
             {
                 var body = await NativeHttp.ReadJsonAsync(response, NativeJsonContext.Default.ClaudeUsageResponse, deadline.Token).ConfigureAwait(false);
                 var result = body == null ? null : Map(body, credentials, _clock.GetUtcNow(), _options.DisplayTimeZone ?? TimeZoneInfo.Local);
                 if (result == null)
-                    return FromCacheOr(lastGood, Fail(NativeUsageStatus.Failed, status, "Claude usage response had no usage windows.") with { NetworkCalls = 1 });
-                result = result with { NetworkCalls = 1 };
+                    return FromCacheOr(lastGood, Fail(NativeUsageStatus.Failed, status, "Claude usage response had no usage windows.") with { NetworkCalls = calls });
+                result = result with { NetworkCalls = calls };
+                LogOptionalFields(body!);
                 lock (_gate) { _lastGood = result; _blockedUntil = DateTimeOffset.MinValue; _blockedSince = DateTimeOffset.MinValue; }
                 return result;
             }
@@ -276,28 +285,50 @@ public sealed class ClaudeNativeClient : INativeUsageClient, IRateLimitedUsageCl
                     _options.AccountKey ?? ProviderId, Math.Max(0, (blockedUntil - callNow).TotalSeconds), blockedUntil);
                 if (_cooldownStore != null) await _cooldownStore.SaveAsync(blockedUntil, CancellationToken.None).ConfigureAwait(false);
                 return FromCacheOr(lastGood, Fail(NativeUsageStatus.RateLimited, status,
-                    "Claude usage is rate limited right now; retrying shortly.") with { RetryAfter = blockedUntil, NetworkCalls = 1 });
+                    "Claude usage is rate limited right now; retrying shortly.") with { RetryAfter = blockedUntil, NetworkCalls = calls });
             }
             if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
             {
                 _logger.LogWarning("Claude usage endpoint answered {Status}", status);
                 return FromCacheOr(lastGood, Fail(NativeUsageStatus.Unauthorized, status,
-                    $"Claude rejected the Windows sign-in (HTTP {status}). Sign in to Claude Code on Windows again.") with { NetworkCalls = 1 });
+                    $"Claude rejected the Windows sign-in (HTTP {status}). Sign in to Claude Code on Windows again.") with { NetworkCalls = calls });
             }
             _logger.LogWarning("Claude usage endpoint answered {Status}", status);
-            return FromCacheOr(lastGood, Fail(NativeUsageStatus.Failed, status, $"Claude usage request failed (HTTP {status}).") with { NetworkCalls = 1 });
+            return FromCacheOr(lastGood, Fail(NativeUsageStatus.Failed, status, $"Claude usage request failed (HTTP {status}).") with { NetworkCalls = calls });
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
             _failureLog.TimedOut(_logger);
-            return FromCacheOr(lastGood, Fail(NativeUsageStatus.Failed, null, "Claude usage request timed out.") with { NetworkCalls = 1 });
+            return FromCacheOr(lastGood, Fail(NativeUsageStatus.Failed, null, "Claude usage request timed out.") with { NetworkCalls = calls });
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException or IOException
             or FormatException or ArgumentException or InvalidOperationException or NotSupportedException)
         {
             _logger.LogWarning("Claude usage request failed ({Type})", ex.GetType().Name);
-            return FromCacheOr(lastGood, Fail(NativeUsageStatus.Failed, null, "Claude usage request failed (network or response error).") with { NetworkCalls = 1 });
+            return FromCacheOr(lastGood, Fail(NativeUsageStatus.Failed, null, "Claude usage request failed (network or response error).") with { NetworkCalls = calls });
         }
+    }
+
+    private async Task<HttpResponseMessage> SendAsync(ClaudeCredentials credentials, bool plain, CancellationToken ct)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, plain ? new Uri(_options.UsageUri.GetLeftPart(UriPartial.Path)) : _options.UsageUri);
+        NativeHttp.SetBearer(request, credentials.AccessToken);
+        request.Headers.Accept.ParseAdd("application/json");
+        request.Headers.TryAddWithoutValidation("anthropic-beta", BetaHeader);
+        NativeHttp.SetUserAgent(request, "claude-code/" + _options.ClaudeCodeVersion);
+        return await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>One line per read: which optional fields the answer had, as shapes and counts, never their values (kept in app.log).</summary>
+    private void LogOptionalFields(ClaudeUsageResponse body)
+    {
+        if (!_logger.IsEnabled(LogLevel.Debug)) return;
+        NativeLimitParser.ClaudeResets(body.CedarEmber, _clock.GetUtcNow(), out var counts);
+        NativeLimitParser.ClaudeSpend(body.Spend, body.ExtraUsage, out var source);
+        _logger.LogDebug("{Provider} usage fields: cedar_ember {CedarEmber}, eligible {Eligible}, grants {Grants}, usable {Usable}, next grant found {NextFound}, " +
+            "spend {Spend}, extra_usage {ExtraUsage}, monthly spend from {Source}, plain request {Plain}", _options.AccountKey ?? ProviderId,
+            NativeLimitParser.Shape(body.CedarEmber), NativeLimitParser.ClaudeEligible(body.CedarEmber), counts.Grants, counts.Usable, counts.NextFound,
+            NativeLimitParser.Shape(body.Spend), NativeLimitParser.Shape(body.ExtraUsage), source, _plainRequest);
     }
 
     private Task<ClaudeCredentials?> TryRenewSignInAsync(DateTimeOffset expiry, CancellationToken ct) =>
@@ -427,6 +458,8 @@ public sealed class ClaudeNativeClient : INativeUsageClient, IRateLimitedUsageCl
             Secondary = weekly,
             Tertiary = modelSpecific,
             ExtraWindows = extras,
+            BankedResets = NativeLimitParser.ClaudeResets(usage.CedarEmber, now, out _),
+            SpendLimit = NativeLimitParser.ClaudeSpend(usage.Spend, usage.ExtraUsage, out _),
             UpdatedAt = now
         };
     }

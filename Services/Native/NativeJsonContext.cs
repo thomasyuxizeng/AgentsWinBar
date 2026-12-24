@@ -14,6 +14,7 @@ namespace AgentsWinBar.Services.Native;
     AllowTrailingCommas = true)]
 [JsonSerializable(typeof(ClaudeUsageResponse))]
 [JsonSerializable(typeof(CodexUsageResponse))]
+[JsonSerializable(typeof(CodexResetCreditsResponse))]
 [JsonSerializable(typeof(CodeAssistResponse))]
 [JsonSerializable(typeof(QuotaSummaryResponse))]
 [JsonSerializable(typeof(AvailableModelsResponse))]
@@ -21,7 +22,7 @@ public sealed partial class NativeJsonContext : JsonSerializerContext
 {
 }
 
-// ---- Claude: GET https://api.anthropic.com/api/oauth/usage ----
+// ---- Claude: GET https://api.anthropic.com/api/oauth/usage?cedar_ember=1 ----
 
 public sealed class ClaudeUsageResponse
 {
@@ -39,7 +40,12 @@ public sealed class ClaudeUsageResponse
     [JsonPropertyName("seven_day_cowork")] public ClaudeUsageWindow? SevenDayCowork { get; set; }
     [JsonPropertyName("cowork")] public ClaudeUsageWindow? Cowork { get; set; }
     [JsonPropertyName("limits")] public List<ClaudeScopedLimit?>? Limits { get; set; }
-    [JsonPropertyName("extra_usage")] public ClaudeExtraUsage? ExtraUsage { get; set; }
+    // JsonElement for the optional parts below: an unexpected shape reads as unknown (NativeLimitParser), not as a failed response.
+    [JsonPropertyName("extra_usage")] public JsonElement ExtraUsage { get; set; }
+    /// <summary>The monthly spend with its currency; left out by the service when the request has skip_spend.</summary>
+    [JsonPropertyName("spend")] public JsonElement Spend { get; set; }
+    /// <summary>Banked resets, only sent when the request asks for them.</summary>
+    [JsonPropertyName("cedar_ember")] public JsonElement CedarEmber { get; set; }
 
     [JsonIgnore]
     public ClaudeUsageWindow? AnyRoutines =>
@@ -73,11 +79,6 @@ public sealed class ClaudeLimitModel
     [JsonPropertyName("display_name")] public string? DisplayName { get; set; }
 }
 
-public sealed class ClaudeExtraUsage
-{
-    [JsonPropertyName("is_enabled")] public bool? IsEnabled { get; set; }
-}
-
 // ---- Codex: GET https://chatgpt.com/backend-api/wham/usage ----
 
 public sealed class CodexUsageResponse
@@ -85,6 +86,18 @@ public sealed class CodexUsageResponse
     [JsonPropertyName("plan_type")] public string? PlanType { get; set; }
     [JsonPropertyName("rate_limit")] public CodexRateLimit? RateLimit { get; set; }
     [JsonPropertyName("additional_rate_limits")] public List<CodexAdditionalRateLimit?>? AdditionalRateLimits { get; set; }
+    // JsonElement for the optional parts below, as in ClaudeUsageResponse
+    [JsonPropertyName("rate_limit_reset_credits")] public JsonElement ResetCredits { get; set; }
+    /// <summary>Holds the member's own monthly credit limit as "individual_limit".</summary>
+    [JsonPropertyName("spend_control")] public JsonElement SpendControl { get; set; }
+    [JsonPropertyName("individual_limit")] public JsonElement IndividualLimit { get; set; }
+    [JsonPropertyName("individualLimit")] public JsonElement IndividualLimitCamel { get; set; }
+}
+
+/// <summary>GET https://chatgpt.com/backend-api/wham/rate-limit-reset-credits</summary>
+public sealed class CodexResetCreditsResponse
+{
+    [JsonPropertyName("credits")] public JsonElement Credits { get; set; }
 }
 
 public sealed class CodexRateLimit

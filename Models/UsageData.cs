@@ -20,6 +20,10 @@ public record UsageData
     public IReadOnlyList<ExtraUsageWindow> ExtraWindows { get; init; } = [];
 
     public CreditsInfo? Credits { get; init; }
+    /// <summary>Limit resets saved up; null when the provider does not say.</summary>
+    public BankedResets? BankedResets { get; init; }
+    /// <summary>A monthly limit on money or credits beside the windows; null when there is none or the provider does not say.</summary>
+    public SpendLimit? SpendLimit { get; init; }
     public DateTime FetchedAt { get; init; } = DateTime.UtcNow;
     /// <summary>When the provider's numbers were read (the CLI's usage.updatedAt, UTC). Can be much older than
     /// <see cref="FetchedAt"/> when the shim serves a cached result.</summary>
@@ -73,11 +77,12 @@ public record UsageData
     public bool HasExtraWindows => ExtraWindows.Count > 0;
     public bool HasError => !string.IsNullOrEmpty(Error);
 
-    /// <summary>The session window's name: "5-hour", or its real length when a provider reports another ("3-hour", "Weekly").</summary>
+    /// <summary>The session window's name: "5-hour", or its real length when a provider reports another ("3-hour", "Weekly", "30-day").</summary>
     public string SessionLabel => Session?.WindowMinutes switch
     {
         10080 => Helpers.WindowTitles.Weekly,
         >= 60 and < 1440 and var minutes when minutes % 60 == 0 => $"{minutes / 60}-hour",
+        >= 1440 and var minutes when minutes % 1440 == 0 => $"{minutes / 1440}-day",
         _ => Helpers.WindowTitles.FiveHour
     };
 

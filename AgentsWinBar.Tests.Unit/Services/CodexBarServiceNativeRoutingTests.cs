@@ -364,7 +364,7 @@ public class CodexBarServiceNativeRoutingTests
         fresh!.UsageFetchOutcome.Should().Be(FetchOutcome.Success);
         await service.GetAllUsageAsync();
 
-        var log = File.ReadAllLines(Path.Combine(directory.Path, "app.log"));
+        var log = File.ReadAllLines(Path.Combine(directory.Path, "app.log")).Where(line => line.Contains("[Warning]")).ToArray();
         log.Should().HaveCount(3);
         log[0].Should().EndWith($"[Warning] {typeof(ClaudeNativeClient).FullName}: claude native sign-in is missing");
         log[1].Should().EndWith($"[Warning] {typeof(CodexBarService).FullName}: claude native usage request timed out");
