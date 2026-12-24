@@ -16,6 +16,8 @@ namespace AgentsWinBar.Controls;
 public sealed partial class ArrangeView : UserControl
 {
     private const double StackActionsBelow = 720;
+    /// <summary>A tile's five buttons and its padding.</summary>
+    private const double MinColumnWidth = 166;
     private readonly CardDrag _drag;
     private readonly List<DragHandle> _handles = [];
     private readonly List<Button> _buttons = [];
@@ -65,7 +67,6 @@ public sealed partial class ArrangeView : UserControl
         _drawn = key;
         for (var c = 0; c < layout.Count; c++)
         {
-            Tiles.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 196 });
             var stack = new StackPanel { Spacing = 8, MinHeight = 120 };
             stack.Children.Add(new TextBlock
             {
@@ -78,11 +79,36 @@ public sealed partial class ArrangeView : UserControl
                 stack.Children.Add(tile);
                 cards.Add((layout[c][i].Id, tile));
             }
-            if (layout[c].Count == 0) stack.Children.Add(new TextBlock { Text = "Empty: not drawn", Style = (Style)Resources["Quiet"], Margin = new Thickness(2, 4, 0, 0) });
+            if (layout[c].Count == 0) stack.Children.Add(new TextBlock { Text = "Empty. Drop a card here", TextWrapping = TextWrapping.Wrap, Style = (Style)Resources["Quiet"], Margin = new Thickness(2, 4, 0, 0) });
             var zone = new Border { Child = stack, Style = (Style)Resources["Zone"] };
-            Grid.SetColumn(zone, c);
             Tiles.Children.Add(zone);
-            _surfaces.Add(new DragSurface(zone, 36, cards));
+            _surfaces.Add(new DragSurface(zone, 36, cards, Ends: true));
+        }
+        PlaceColumns(ActualWidth);
+    }
+
+    /// <summary>As many columns side by side as fit, the rest underneath, in reading order.</summary>
+    private void PlaceColumns(double width)
+    {
+        var zones = Tiles.Children.Count;
+        // Before the first layout there is no width yet: all of them, and OnSizeChanged corrects it
+        var across = width > 0 ? ColumnLayoutMath.Columns(width, MinColumnWidth, Tiles.ColumnSpacing, zones) : Math.Max(1, zones);
+        if (Tiles.ColumnDefinitions.Count != across)
+        {
+            Tiles.ColumnDefinitions.Clear();
+            for (var c = 0; c < across; c++) Tiles.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        }
+        var rows = (zones + across - 1) / across;
+        if (Tiles.RowDefinitions.Count != rows)
+        {
+            Tiles.RowDefinitions.Clear();
+            for (var r = 0; r < rows; r++) Tiles.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        }
+        for (var i = 0; i < zones; i++)
+        {
+            var zone = (FrameworkElement)Tiles.Children[i];
+            Grid.SetRow(zone, i / across);
+            Grid.SetColumn(zone, i % across);
         }
     }
 
@@ -109,6 +135,7 @@ public sealed partial class ArrangeView : UserControl
         _surfaces.Clear();
         Tiles.Children.Clear();
         Tiles.ColumnDefinitions.Clear();
+        Tiles.RowDefinitions.Clear();
         _drawn = string.Empty;
     }
 
@@ -124,16 +151,23 @@ public sealed partial class ArrangeView : UserControl
         handle.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         handle.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         handle.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        handle.Children.Add(new FontIcon { Style = (Style)Resources["Grip"], Glyph = "\uE76F" });
+        // The line itself takes the pointer, not what is on it: a finger on the name must not scroll the page
+        handle.Children.Add(new FontIcon { Style = (Style)Resources["Grip"], Glyph = "\uE76F", IsHitTestVisible = false });
         var icon = new Viewbox
         {
-            Width = 20, Height = 20, VerticalAlignment = VerticalAlignment.Center,
+            Width = 20, Height = 20, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false,
             Child = new PathIcon { Data = DashboardFormat.Icon(slot.Id), Style = (Style)Resources["TileIcon"] }
         };
         Grid.SetColumn(icon, 1);
         handle.Children.Add(icon);
-        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        text.Children.Add(new TextBlock { Text = name, FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
+        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false };
+        ToolTipService.SetToolTip(handle, string.IsNullOrWhiteSpace(provider?.Plan) ? $"{name}\nDrag to move this card" : $"{name} · {provider.Plan}\nDrag to move this card");
+        // Two lines: cut to one, every account of a provider would read "Claude ·…" in a narrow window
+        text.Children.Add(new TextBlock
+        {
+            Text = name, FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, MaxLines = 2,
+            TextTrimming = TextTrimming.CharacterEllipsis
+        });
         var detail = slot.Hidden ? "Hidden" : provider?.Plan ?? string.Empty;
         if (detail.Length > 0) text.Children.Add(new TextBlock { Text = detail, Style = (Style)Resources["Quiet"] });
         Grid.SetColumn(text, 2);
@@ -162,7 +196,7 @@ public sealed partial class ArrangeView : UserControl
         var button = new Button
         {
             Content = new FontIcon { FontFamily = new FontFamily("Segoe Fluent Icons"), Glyph = glyph, FontSize = 12 },
-            Padding = new Thickness(8, 6, 8, 6), MinWidth = 0, Background = DashboardFormat.TransparentBrush, BorderThickness = new Thickness(0),
+            Padding = new Thickness(6, 6, 6, 6), MinWidth = 0, Background = DashboardFormat.TransparentBrush, BorderThickness = new Thickness(0),
             Tag = (action, id), IsEnabled = enabled
         };
         // An arrow with nowhere to go is only dimmed; the default disabled fill would make it stand out
@@ -248,6 +282,7 @@ public sealed partial class ArrangeView : UserControl
             Grid.SetColumn(Actions, stacked ? 0 : 1);
             Actions.Margin = new Thickness(0, stacked ? 12 : 0, 0, 0);
             Grid.SetRow(Sections, stacked ? 2 : 1);
+            PlaceColumns(e.NewSize.Width);
         }
         catch (Exception ex) { App.LogHandled("Dashboard arrange layout failed", ex); }
     }

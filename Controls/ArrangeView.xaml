@@ -61,7 +61,7 @@
                 <StackPanel Spacing="2" VerticalAlignment="Center">
                     <TextBlock Text="Arrange the dashboard" FontSize="14" FontWeight="SemiBold"/>
                     <TextBlock Style="{StaticResource Quiet}" TextWrapping="Wrap"
-                               Text="Drag a card, or use its arrows. Hidden cards stay here so you can bring them back."/>
+                               Text="Drag a card, or use its arrows. A hidden card also leaves Where to work next and the graphs; its spend still counts. Bring it back here."/>
                 </StackPanel>
                 <StackPanel x:Name="Actions" Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                     <TextBlock Text="Columns" FontSize="13" VerticalAlignment="Center"/>
@@ -80,9 +80,7 @@
             </Grid>
         </Border>
 
-        <!-- The layout's own columns, not collapsed to the window, so a tile's place is its saved place; many columns scroll sideways -->
-        <ScrollViewer HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Auto" VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
-            <Grid x:Name="Tiles" ColumnSpacing="16" Padding="0,0,0,8"/>
-        </ScrollViewer>
+        <!-- The layout's own columns, not merged to fit the window, so a tile's place is its saved place; those that do not fit go underneath -->
+        <Grid x:Name="Tiles" ColumnSpacing="12" RowSpacing="12"/>
     </StackPanel>
 </UserControl>

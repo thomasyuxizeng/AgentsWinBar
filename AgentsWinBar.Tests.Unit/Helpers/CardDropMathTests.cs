@@ -48,4 +48,15 @@ public class CardDropMathTests
         CardDropMath.Find([], 0, 0, "a", 16).Should().BeNull();
         Find(double.NaN, 0, "a").Should().BeNull();
     }
+
+    [TestMethod]
+    [DataRow(60.0, 0)]
+    [DataRow(210.0, 0)]
+    [DataRow(290.0, 1)]
+    [DataRow(900.0, 1)]
+    public void Find_WhenColumnsAreUnderneathEachOther_UsesTheNearerOne(double y, int column)
+    {
+        DropColumn[] stacked = [new(0, 100, 36, [new("a", 36, 100)], 200), new(0, 100, 300, [], 420)];
+        CardDropMath.Find(stacked, 50, y, "none", 16)!.Value.Column.Should().Be(column);
+    }
 }

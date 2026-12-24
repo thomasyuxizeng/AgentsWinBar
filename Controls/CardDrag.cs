@@ -7,8 +7,11 @@ using Windows.Foundation;
 
 namespace AgentsWinBar.Controls;
 
-/// <summary>A column a card can be dropped into: its element, where a first card would start inside it, and its cards top to bottom.</summary>
-internal sealed record DragSurface(FrameworkElement Area, double FirstCardTop, IReadOnlyList<(string Id, FrameworkElement Card)> Cards);
+/// <summary>
+/// A column a card can be dropped into: its element, where a first card would start inside it, its cards top to bottom, and whether it
+/// <paramref name="Ends"/> at its bottom edge because another column can be underneath.
+/// </summary>
+internal sealed record DragSurface(FrameworkElement Area, double FirstCardTop, IReadOnlyList<(string Id, FrameworkElement Card)> Cards, bool Ends = false);
 
 /// <summary>
 /// Draws a card being dragged: a small label follows the pointer, a line shows where the card would land and the card itself dims. It
@@ -133,7 +136,7 @@ internal sealed class CardDrag
         {
             var card = Bounds(c.Card);
             return new DropCard(c.Id, card.Top, card.Bottom);
-        }).ToList());
+        }).ToList(), surface.Ends ? area.Bottom : double.PositiveInfinity);
     }
 
     private Rect Bounds(FrameworkElement element) =>

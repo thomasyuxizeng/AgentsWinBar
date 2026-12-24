@@ -23,7 +23,7 @@ public sealed partial class DragHandle : Grid
 
     /// <summary>The drag began or the pointer moved; read the position relative to whatever the page draws on.</summary>
     public event TypedEventHandler<DragHandle, PointerRoutedEventArgs>? Dragged;
-    /// <summary>The drag ended: true when the button was released, false when it was taken away (window switch, touch scroll).</summary>
+    /// <summary>The drag ended: true when the button was released, false when it was taken away (window switch).</summary>
     public event TypedEventHandler<DragHandle, bool>? DragEnded;
 
     public DragHandle()
@@ -31,6 +31,8 @@ public sealed partial class DragHandle : Grid
         // Without a background the empty parts would not take the pointer
         Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent);
         ProtectedCursor = InputSystemCursor.Create(InputSystemCursorShape.SizeAll);
+        // Touch and pen: left to the system, a finger moving here scrolls the page and takes the pointer away
+        ManipulationMode = ManipulationModes.None;
         PointerPressed += OnPressed;
         PointerMoved += OnMoved;
         PointerReleased += OnReleased;
