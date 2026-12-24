@@ -65,6 +65,8 @@ public static class DashboardSnapshotBuilder
             }
         }
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(now, TimeZoneInfo.Local));
+        var rangeDays = settings.Dashboard is { } view && DashboardViewSettings.RangeChoices.Contains(view.CostRangeDays)
+            ? view.CostRangeDays : DashboardViewSettings.DefaultRangeDays;
         var providers = (inputs.Providers ?? []).OfType<UsageData>().Select(original =>
         {
             var data = original;
@@ -178,7 +180,9 @@ public static class DashboardSnapshotBuilder
                 Error = data.Error, FetchedAtUtc = Utc(data.FetchedAt), OldReadingUtc = oldReading, Credits = data.Credits,
                 ApiCredits = string.Equals(id, "claude", StringComparison.OrdinalIgnoreCase) ? inputs.ApiCredits : null,
                 GeminiApi = string.Equals(id, "gemini", StringComparison.OrdinalIgnoreCase) ? inputs.GeminiApi : null,
-                Windows = windows, Cost = settings.ShowCostTotals && cost?.HasData == true ? BuildCost(cost, today, now) : null,
+                Windows = windows,
+                Cost = settings.ShowCostTotals && cost?.HasData == true ? BuildCost(cost, today, now, rangeDays,
+                    ProviderConstants.IsValidProvider(id) ? inputs.CostLedger : null, id) : null,
                 HistorySampleCount = history.Count, HistoryOldestUtc = providerOldestUtc,
                 EarlyResetAtUtc = mostRecentProviderReset != null ? Utc(mostRecentProviderReset.DetectedAtUtc) : null,
                 ResetDetectedAtUtc = windows.Select(w => w.ResetDetectedAtUtc).Max(),
@@ -218,7 +222,10 @@ public static class DashboardSnapshotBuilder
                     .OrderBy(w => w.Window.ResetsAtUtc).Select(w => w.Ref).FirstOrDefault(),
                 CostAvailable = costs.Length > 0, CostCurrency = costs.FirstOrDefault()?.Currency ?? "USD",
                 TotalCostToday = costs.Sum(c => c.TodayCost), TotalCost30Days = costs.Sum(c => c.Last30DaysCost),
-                TotalTokensToday = costs.Sum(c => c.TodayTokens), TotalTokens30Days = costs.Sum(c => c.Last30DaysTokens)
+                TotalTokensToday = costs.Sum(c => c.TodayTokens), TotalTokens30Days = costs.Sum(c => c.Last30DaysTokens),
+                CostRangeDays = rangeDays, TotalCostRange = costs.Sum(c => c.RangeCost), TotalTokensRange = costs.Sum(c => c.RangeTokens),
+                TotalCostPreviousRange = costs.Length > 0 && costs.All(c => c.PreviousRangeCost.HasValue)
+                    ? costs.Sum(c => c.PreviousRangeCost!.Value) : null
             },
             Diagnostics = new DashboardDiagnostics
             {
@@ -244,12 +251,56 @@ public static class DashboardSnapshotBuilder
         };
     }
 
-    private static DashboardCost BuildCost(CostData cost, DateOnly today, DateTime now)
+    /// <summary>Days the live scan covers: the logs behind it reach back 30 days; anything older comes from the cost ledger.</summary>
+    private const int LiveDays = 30;
+
+    /// <summary>
+    /// Cost figures over the owner's period (<paramref name="rangeDays"/>, 1 is today) and the period of the same length
+    /// before it, for the comparison. The last 30 days come from the scan (already merged with the ledger); older days
+    /// come only from the cost <paramref name="ledger"/>, which counts from its first record (a quiet day after it is a
+    /// real zero): before that nothing is known, so a range reaching further back says from when it counts, and no
+    /// comparison is made.
+    /// </summary>
+    private static DashboardCost BuildCost(CostData cost, DateOnly today, DateTime now, int rangeDays, ICostLedger? ledger, string provider)
     {
-        var daily = CostSeriesBuilder.Daily(cost, today, 30);
-        var active = daily.Where(d => d.TotalTokens > 0 || d.TotalCost > 0 || d.InputTokens > 0 ||
+        var series = CostSeriesBuilder.Daily(cost, today, LiveDays).ToList();
+        var knownFrom = series[0].Date;
+        decimal olderCost = 0;
+        long olderTokens = 0;
+        if (rangeDays * 2 > LiveDays && ledger != null &&
+            ledger.GetLifetime(provider)?.ByProvider?.GetValueOrDefault(provider)?.FirstDayWithData is { } firstRecord &&
+            firstRecord < knownFrom)
+        {
+            var from = today.AddDays(1 - rangeDays * 2);
+            var to = knownFrom.AddDays(-1);
+            var recorded = (ledger.GetRange(provider, from, to)?.Days ?? []).Where(d => d is { HasLedgerRecord: true } && d.Date >= from && d.Date <= to)
+                .GroupBy(d => d.Date).ToDictionary(g => g.Key, g => g.First());
+            knownFrom = firstRecord > from ? firstRecord : from;
+            var older = Enumerable.Range(0, to.DayNumber - from.DayNumber + 1).Select(i => from.AddDays(i))
+                .Select(date => recorded.TryGetValue(date, out var d) ? FromLedger(d) : new DailyCost { Date = date }).ToList();
+            var rangeStartOlder = today.AddDays(1 - rangeDays);
+            olderCost = older.Where(d => d.Date >= rangeStartOlder).Sum(d => d.TotalCost);
+            olderTokens = older.Where(d => d.Date >= rangeStartOlder).Sum(d => d.TotalTokens);
+            series.InsertRange(0, older);
+        }
+
+        var rangeStart = today.AddDays(1 - rangeDays);
+        var inRange = series.Where(d => d.Date >= rangeStart && d.Date <= today).ToArray();
+        var previousStart = rangeStart.AddDays(-rangeDays);
+        decimal? previous = knownFrom <= previousStart
+            ? series.Where(d => d.Date >= previousStart && d.Date < rangeStart).Sum(d => d.TotalCost) : null;
+        var (rangeCost, rangeTokens) = rangeDays switch
+        {
+            1 => (Math.Max(0, cost.TodayCostUSD), Math.Max(0, cost.TodayTokens)),
+            LiveDays => (Math.Max(0, cost.Last30DaysCostUSD), Math.Max(0, cost.Last30DaysTokens)),
+            > LiveDays => (Math.Max(0, cost.Last30DaysCostUSD) + olderCost, Math.Max(0, cost.Last30DaysTokens) + olderTokens),
+            _ => (inRange.Sum(d => d.TotalCost), inRange.Sum(d => d.TotalTokens))
+        };
+        var active = inRange.Where(d => d.TotalTokens > 0 || d.TotalCost > 0 || d.InputTokens > 0 ||
             d.OutputTokens > 0 || d.CacheReadTokens > 0 || d.CacheCreationTokens > 0 || d.ReasoningTokens > 0 ||
             d.ModelBreakdowns.Any(m => m.TotalTokens > 0 || m.Cost > 0)).ToArray();
+        // The chart always shows at least a week, so "today" still has days around it to compare with
+        var chartDays = Math.Max(7, rangeDays);
         return new DashboardCost
         {
             IsStale = cost.IsStale, StaleReason = cost.StaleReason, LastSuccessfulFetchUtc = Utc(cost.LastSuccessfulFetch ?? cost.FetchedAt),
@@ -257,14 +308,27 @@ public static class DashboardSnapshotBuilder
             Currency = cost.CurrencyCode, TodayCost = Math.Max(0, cost.TodayCostUSD), TodayTokens = Math.Max(0, cost.TodayTokens),
             Last30DaysCost = Math.Max(0, cost.Last30DaysCostUSD), Last30DaysTokens = Math.Max(0, cost.Last30DaysTokens),
             Provenance = cost.Provenance, CapturedAtUtc = Utc(cost.FetchedAt), Coverage = cost.Coverage,
-            Daily = daily, TopModels = CostSeriesBuilder.TopModels(cost, today, 8),
-            InputTokens = daily.Sum(d => d.InputTokens), OutputTokens = daily.Sum(d => d.OutputTokens),
-            CacheReadTokens = daily.Sum(d => d.CacheReadTokens), CacheCreationTokens = daily.Sum(d => d.CacheCreationTokens),
-            ReasoningTokens = daily.Sum(d => d.ReasoningTokens),
+            Daily = series.Skip(Math.Max(0, series.Count - chartDays)).ToArray(),
+            TopModels = CostSeriesBuilder.TopModels(inRange, 8),
+            InputTokens = inRange.Sum(d => d.InputTokens), OutputTokens = inRange.Sum(d => d.OutputTokens),
+            CacheReadTokens = inRange.Sum(d => d.CacheReadTokens), CacheCreationTokens = inRange.Sum(d => d.CacheCreationTokens),
+            ReasoningTokens = inRange.Sum(d => d.ReasoningTokens),
             AverageDailyCost = active.Length == 0 ? null : active.Average(d => d.TotalCost),
-            PeakDay = active.OrderByDescending(d => d.TotalCost).FirstOrDefault()
+            PeakDay = active.OrderByDescending(d => d.TotalCost).FirstOrDefault(),
+            RangeDays = rangeDays, RangeCost = rangeCost, RangeTokens = rangeTokens, PreviousRangeCost = previous,
+            RangeCoveredFrom = knownFrom > rangeStart ? knownFrom : null
         };
     }
+
+    private static DailyCost FromLedger(CostLedgerDayStatus d) => new()
+    {
+        Date = d.Date, TotalCost = Math.Max(0, d.CostUSD), TotalTokens = Math.Max(0, d.TotalTokens),
+        InputTokens = Math.Max(0, d.InputTokens), OutputTokens = Math.Max(0, d.OutputTokens),
+        CacheReadTokens = Math.Max(0, d.CacheReadTokens), CacheCreationTokens = Math.Max(0, d.CacheWriteTokens),
+        ReasoningTokens = Math.Max(0, d.ReasoningTokens),
+        ModelBreakdowns = (d.Models ?? []).OfType<CostLedgerModelEntry>()
+            .Select(m => new ModelCost { ModelName = m.ModelName, Cost = m.CostUSD, TotalTokens = m.TotalTokens }).ToArray()
+    };
 
     private static TimeSpan Age(DateTime now, DateTime fetchedAt) => now > fetchedAt ? now - fetchedAt : TimeSpan.Zero;
     private static DateTime? Utc(DateTime? value) => value.HasValue ? DashboardValues.Utc(value.Value) : null;

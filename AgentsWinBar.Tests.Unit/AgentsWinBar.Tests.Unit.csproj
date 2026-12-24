@@ -74,6 +74,8 @@
     <Compile Include="..\Helpers\DashboardClockUpdater.cs" Link="Linked\DashboardClockUpdater.cs" />
     <Compile Include="..\Helpers\DashboardRedrawTracker.cs" Link="Linked\DashboardRedrawTracker.cs" />
     <Compile Include="..\Helpers\DashboardGlance.cs" Link="Linked\DashboardGlance.cs" />
+    <Compile Include="..\Helpers\DashboardLayoutPlanner.cs" Link="Linked\DashboardLayoutPlanner.cs" />
+    <Compile Include="..\Helpers\DashboardInsights.cs" Link="Linked\DashboardInsights.cs" />
     <Compile Include="..\Helpers\GraphVisibility.cs" Link="Linked\GraphVisibility.cs" />
     <Compile Include="..\Helpers\DashboardSnapshotBuilder.cs" Link="Linked\DashboardSnapshotBuilder.cs" />
     <Compile Include="..\Helpers\DataAge.cs" Link="Linked\DataAge.cs" />
@@ -117,6 +119,7 @@
     <Compile Include="..\Services\UsageChangeTracker.cs" Link="Linked\UsageChangeTracker.cs" />
     <Compile Include="..\Helpers\ProviderListSynchronizer.cs" Link="Linked\ProviderListSynchronizer.cs" />
     <Compile Include="..\Models\AppSettings.cs" Link="Linked\AppSettings.cs" />
+    <Compile Include="..\Models\DashboardViewSettings.cs" Link="Linked\DashboardViewSettings.cs" />
     <Compile Include="..\Models\UsageSource.cs" Link="Linked\UsageSource.cs" />
     <Compile Include="..\Models\UsageData.cs" Link="Linked\UsageData.cs" />
     <Compile Include="..\Models\SetupStatus.cs" Link="Linked\SetupStatus.cs" />

@@ -63,6 +63,14 @@ public sealed record DashboardSummary
     public decimal TotalCost30Days { get; init; }
     public long TotalTokensToday { get; init; }
     public long TotalTokens30Days { get; init; }
+
+    /// <summary>The cost period the owner picked, in days (1 is today); the range totals below cover it.</summary>
+    public int CostRangeDays { get; init; } = DashboardViewSettings.DefaultRangeDays;
+    public decimal TotalCostRange { get; init; }
+    public long TotalTokensRange { get; init; }
+
+    /// <summary>All providers' cost in the period just before the range, or null when any provider's data does not cover it.</summary>
+    public decimal? TotalCostPreviousRange { get; init; }
 }
 
 /// <summary>A pointer to one window, for headline callouts.</summary>
@@ -193,22 +201,33 @@ public sealed record DashboardCost
     public DateTime CapturedAtUtc { get; init; }
     public CostCoverage Coverage { get; init; } = new();
 
-    // Token breakdown summed over the 30-day history
+    // Token breakdown summed over the range
     public long InputTokens { get; init; }
     public long OutputTokens { get; init; }
     public long CacheReadTokens { get; init; }
     public long CacheCreationTokens { get; init; }
     public long ReasoningTokens { get; init; }
 
-    /// <summary>One entry per calendar day for the last 30 days, zero-filled, oldest first.</summary>
+    /// <summary>One entry per calendar day of the range (at least seven), zero-filled, oldest first.</summary>
     public IReadOnlyList<DailyCost> Daily { get; init; } = [];
 
-    /// <summary>Models by cost over the 30 days (unpriced models last), up to eight.</summary>
+    /// <summary>Models by cost over the range (unpriced models last), up to eight.</summary>
     public IReadOnlyList<ModelCost> TopModels { get; init; } = [];
 
-    /// <summary>Average cost per day over the days that had any usage (null when none).</summary>
+    /// <summary>Average cost per day over the days in the range that had any usage (null when none).</summary>
     public decimal? AverageDailyCost { get; init; }
     public DailyCost? PeakDay { get; init; }
+
+    /// <summary>The cost period in days (1 is today). <see cref="Daily"/>, the token mix and <see cref="TopModels"/> cover it.</summary>
+    public int RangeDays { get; init; } = DashboardViewSettings.DefaultRangeDays;
+    public decimal RangeCost { get; init; }
+    public long RangeTokens { get; init; }
+
+    /// <summary>Cost in the period of the same length just before the range; null when the data does not reach back that far.</summary>
+    public decimal? PreviousRangeCost { get; init; }
+
+    /// <summary>The first day with data when the range reaches back before it (the totals then cover less than the range); else null.</summary>
+    public DateOnly? RangeCoveredFrom { get; init; }
 }
 
 /// <summary>App-level facts for the dashboard's diagnostics panel.</summary>
