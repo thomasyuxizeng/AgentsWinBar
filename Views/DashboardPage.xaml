@@ -18,48 +18,26 @@
             <Setter Property="CharacterSpacing" Value="60"/>
             <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
         </Style>
-        <!-- Styles for elements built in code: {ThemeResource} in a style follows the window's own theme, a brush looked up
-             in code would not (it comes from the app's theme, which can differ) -->
-        <Style x:Key="SecondaryText" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
-            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
-        </Style>
-        <Style x:Key="TertiaryGlyph" TargetType="FontIcon">
-            <Setter Property="FontFamily" Value="Segoe Fluent Icons"/>
-            <Setter Property="FontSize" Value="14"/>
-            <Setter Property="Foreground" Value="{ThemeResource TextFillColorTertiaryBrush}"/>
-        </Style>
-        <Style x:Key="ArrangeZone" TargetType="Border">
-            <Setter Property="Padding" Value="10"/>
-            <Setter Property="CornerRadius" Value="8"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Background" Value="{ThemeResource SubtleFillColorSecondaryBrush}"/>
-            <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
-        </Style>
-        <Style x:Key="ArrangeTile" TargetType="Border">
-            <Setter Property="Padding" Value="12,10,8,6"/>
-            <Setter Property="CornerRadius" Value="6"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}"/>
-            <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
-        </Style>
     </Page.Resources>
 
     <Grid Padding="24,8,24,0" RowSpacing="12">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>   <!-- Toolbar -->
-            <RowDefinition Height="Auto"/>   <!-- Cost period and the arrange toggle -->
-            <RowDefinition Height="Auto"/>   <!-- Arrange bar (while arranging) -->
-            <RowDefinition Height="*"/>      <!-- Summary, providers, diagnostics -->
+            <RowDefinition Height="*"/>      <!-- Cards, or the arranging view -->
         </Grid.RowDefinitions>
 
-        <!-- Toolbar: when the data is from (the title bar already names the window) and the four actions -->
-        <Grid Grid.Row="0" ColumnSpacing="8">
+        <!-- Toolbar: when the data is from (the title bar already names the window), the cost period and the actions. The period has its
+             own row in a narrow window (ArrangeTop) -->
+        <Grid Grid.Row="0" ColumnSpacing="16" RowSpacing="4">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
             <Grid VerticalAlignment="Center">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
@@ -76,7 +54,13 @@
                            TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
             </Grid>
-            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <!-- What period the cost totals, token mix, top models and cost charts cover, on every card -->
+            <StackPanel x:Name="RangePanel" Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" HorizontalAlignment="Left">
+                <TextBlock Text="PERIOD" Style="{StaticResource SectionCaption}" VerticalAlignment="Center"
+                           ToolTipService.ToolTip="What the cost totals, token mix, top models and day-by-day charts cover. The limits always show their current window."/>
+                <SelectorBar x:Name="RangeBar" Padding="0" AutomationProperties.Name="Period" SelectionChanged="OnRangeSelectionChanged"/>
+            </StackPanel>
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                 <Button x:Name="RefreshButton" Click="OnRefreshClicked" AutomationProperties.Name="Refresh now"
                         ToolTipService.ToolTip="Refresh now" Padding="12,6">
                     <StackPanel Orientation="Horizontal" Spacing="8">
@@ -85,6 +69,10 @@
                         <TextBlock Text="Refresh" FontSize="13"/>
                     </StackPanel>
                 </Button>
+                <ToggleButton x:Name="ArrangeToggle" Click="OnArrangeClicked" Padding="10,6" AutomationProperties.Name="Arrange cards"
+                              ToolTipService.ToolTip="Arrange: move and hide cards, pick the columns">
+                    <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xF246;" FontSize="14"/>
+                </ToggleButton>
                 <ToggleButton x:Name="TopmostToggle" Click="OnTopmostClicked" AutomationProperties.Name="Keep on top"
                               ToolTipService.ToolTip="Keep this window above others" Padding="10,6">
                     <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE840;" FontSize="14"/>
@@ -100,67 +88,17 @@
             </StackPanel>
         </Grid>
 
-        <!-- What period the costs, tokens and cost charts cover, and the way into arranging the cards -->
-        <Grid Grid.Row="1" ColumnSpacing="12" Margin="0,-4,0,0">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="Auto"/>
-            </Grid.ColumnDefinitions>
-            <TextBlock Text="COSTS" Style="{StaticResource SectionCaption}" VerticalAlignment="Center"
-                       ToolTipService.ToolTip="The period of the cost totals, token mix, top models and daily cost charts"/>
-            <SelectorBar x:Name="RangeBar" Grid.Column="1" Padding="0" AutomationProperties.Name="Cost period"
-                         SelectionChanged="OnRangeSelectionChanged"/>
-            <ToggleButton x:Name="ArrangeToggle" Grid.Column="2" Click="OnArrangeClicked" Padding="10,5"
-                          AutomationProperties.Name="Arrange cards"
-                          ToolTipService.ToolTip="Move, hide and re-column the cards">
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                    <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE8A9;" FontSize="14"/>
-                    <TextBlock Text="Arrange" FontSize="13"/>
-                </StackPanel>
-            </ToggleButton>
-        </Grid>
-
-        <!-- Arranging: how it works, the column count, reset and done -->
-        <Border Grid.Row="2" x:Name="ArrangeBar" Visibility="Collapsed" Padding="16,10" CornerRadius="8" BorderThickness="1"
-                Background="{ThemeResource AccentFillColorDefaultBrush}" BorderBrush="{ThemeResource AccentFillColorDefaultBrush}">
-            <Grid ColumnSpacing="12">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE8A9;" FontSize="16" VerticalAlignment="Center"
-                          Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"/>
-                <TextBlock Grid.Column="1" VerticalAlignment="Center" TextWrapping="Wrap" FontSize="13"
-                           Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"
-                           Text="Drag a card to another place or column, or use its arrows. Hidden cards stay here, dimmed, to show again."/>
-                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                    <TextBlock Text="Columns" FontSize="13" VerticalAlignment="Center"
-                               Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"/>
-                    <ComboBox x:Name="ColumnsBox" MinWidth="72" SelectionChanged="OnColumnsSelectionChanged"
-                              AutomationProperties.Name="Number of columns"/>
-                    <Button x:Name="ResetLayoutButton" Content="Reset to default" Click="OnResetLayoutClicked"
-                            AutomationProperties.Name="Reset layout to default"
-                            ToolTipService.ToolTip="One column per provider (Claude, Codex, Gemini), nothing hidden"/>
-                    <Button x:Name="DoneArrangingButton" Content="Done" Click="OnArrangeDoneClicked"
-                            Style="{ThemeResource DefaultButtonStyle}" AutomationProperties.Name="Done arranging"/>
-                </StackPanel>
-            </Grid>
-        </Border>
-
-        <ScrollViewer Grid.Row="3" x:Name="MainScroll" VerticalScrollBarVisibility="Auto" Padding="0,0,12,24"
+        <ScrollViewer Grid.Row="1" x:Name="MainScroll" VerticalScrollBarVisibility="Auto" Padding="0,0,12,24"
                       SizeChanged="OnScrollSizeChanged">
+            <Grid>
+            <Border x:Name="ArrangeHost" Visibility="Collapsed"/>
             <StackPanel x:Name="ContentStack" Spacing="16">
 
-                <!-- Summary: only what no provider panel says (cross-provider problems and the all-provider spend); hidden when empty -->
-                <Border x:Name="SummaryCard" Visibility="Collapsed" Padding="20,12,20,14" CornerRadius="8" BorderThickness="1"
+                <!-- What is wrong, across providers; each entry leads to its card. Gone when nothing is -->
+                <Border x:Name="AttentionCard" Visibility="Collapsed" Padding="20,10,20,8" CornerRadius="8" BorderThickness="1"
                         Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                         BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
-                    <!-- Sections side by side when there is room, else stacked (ArrangeSummary) -->
-                    <Grid x:Name="SummaryGrid" ColumnSpacing="32" RowSpacing="16">
-
-                        <StackPanel x:Name="AttentionPanel" Spacing="6">
+                        <StackPanel Spacing="4">
                             <TextBlock Text="NEEDS ATTENTION" Style="{StaticResource SectionCaption}"/>
                             <ItemsRepeater x:Name="AttentionRepeater">
                                 <!-- Not UniformGridLayout: its native measure threw DivideByZeroException while the window
@@ -198,50 +136,49 @@
                                 </ItemsRepeater.ItemTemplate>
                             </ItemsRepeater>
                         </StackPanel>
-
-                        <!-- Which account has the most room right now (two or more accounts with a known percent) -->
-                        <StackPanel x:Name="HeadroomPanel" Spacing="6" Visibility="Collapsed">
-                            <TextBlock Text="ROOM LEFT NOW" Style="{StaticResource SectionCaption}"
-                                       ToolTipService.ToolTip="Each account by its tightest window: the one closest to its limit"/>
-                            <StackPanel x:Name="HeadroomRows" Spacing="4"/>
-                        </StackPanel>
-
-                        <!-- Shown only when two or more providers report cost, so it never repeats one panel -->
-                        <StackPanel x:Name="SpendPanel" Spacing="2" MinWidth="220"
-                                    ToolTipService.ToolTip="List-price estimate from local session logs, not your bill">
-                            <TextBlock x:Name="SpendCaption" Text="ESTIMATED SPEND · ALL PROVIDERS" Style="{StaticResource SectionCaption}" VerticalAlignment="Center"/>
-                            <TextBlock FontSize="26" FontWeight="SemiBold" LineHeight="32" VerticalAlignment="Center">
-                                <Run x:Name="SpendTotal"/><Run x:Name="SpendPeriod" FontSize="14" FontWeight="Normal"
-                                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                            </TextBlock>
-                            <TextBlock x:Name="SpendDetail" FontSize="12" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                            <!-- Where it went: one segment per provider, widths are shares of the period's spend -->
-                            <Grid x:Name="SpendShareBar" Height="8" Margin="0,6,0,2" CornerRadius="4" ColumnSpacing="2"/>
-                            <TextBlock x:Name="SpendShareText" FontSize="12" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                        </StackPanel>
-                    </Grid>
                 </Border>
 
-                <Grid x:Name="ProvidersGrid" ColumnSpacing="16" RowSpacing="16"/>
+                <!-- Which account to use next, and where the money goes (ArrangeTop: side by side, or stacked when narrow) -->
+                <Grid x:Name="TopGrid" ColumnSpacing="16" Visibility="Collapsed">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <controls:AllowancesCard x:Name="Allowances" Visibility="Collapsed"/>
+                    <controls:SpendCard x:Name="Spend" Visibility="Collapsed"/>
+                </Grid>
 
-                <!-- Arranging: every card as a compact tile in the layout's own columns (hidden ones dimmed) -->
-                <ScrollViewer x:Name="ArrangeScroll" Visibility="Collapsed" HorizontalScrollMode="Auto"
-                              HorizontalScrollBarVisibility="Auto" VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
-                    <Grid x:Name="ArrangeGrid" ColumnSpacing="16" Padding="0,0,0,8"/>
-                </ScrollViewer>
+                <Grid x:Name="ProvidersGrid" ColumnSpacing="16"/>
 
                 <!-- Graphs: usage history and daily cost per provider, below the panels; each provider can be switched off -->
                 <StackPanel x:Name="GraphsSection" Spacing="12" Visibility="Collapsed">
                     <Grid ColumnSpacing="12">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
                         <TextBlock Text="GRAPHS" Style="{StaticResource SectionCaption}" VerticalAlignment="Center"/>
-                        <StackPanel x:Name="GraphToggles" Grid.Column="1" Orientation="Horizontal" Spacing="16"
+                        <SelectorBar x:Name="GraphsBar" Grid.Column="1" Padding="0" SelectionChanged="OnGraphsBarChanged" AutomationProperties.Name="What the limit graphs show">
+                            <SelectorBarItem Text="This window" AutomationProperties.Name="Graphs: this window"
+                                             ToolTipService.ToolTip="Each limit's use since its last reset, and where it is heading"/>
+                            <SelectorBarItem Text="Day by day" AutomationProperties.Name="Graphs: day by day"
+                                             ToolTipService.ToolTip="How high each limit got each day of the period, up to the 14 days kept"/>
+                        </SelectorBar>
+                        <!-- Moves under the caption when the window is narrow (ArrangeTop) -->
+                        <StackPanel x:Name="GraphToggles" Grid.Column="2" Orientation="Horizontal" Spacing="16"
                                     HorizontalAlignment="Right" VerticalAlignment="Center"/>
                     </Grid>
-                    <Grid x:Name="GraphsGrid" ColumnSpacing="16" RowSpacing="16"/>
+                    <Grid x:Name="GraphsGrid" ColumnSpacing="16"/>
                     <TextBlock x:Name="GraphsHiddenNote" Text="Graphs are hidden. Turn a provider on above to show its charts."
                                FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="Collapsed"/>
                 </StackPanel>
@@ -269,7 +206,21 @@
                     <controls:DashboardDiagnosticsPanel x:Name="Diagnostics"/>
                 </Expander>
             </StackPanel>
+            </Grid>
         </ScrollViewer>
 
+        <!-- A card being dragged: where it would land, and its name at the pointer (CardDrag) -->
+        <Canvas Grid.Row="1" x:Name="DragOverlay" IsHitTestVisible="False" Visibility="Collapsed">
+            <Rectangle x:Name="DropLine" Height="4" RadiusX="2" RadiusY="2" Fill="{ThemeResource AccentFillColorDefaultBrush}" Visibility="Collapsed"/>
+            <Border x:Name="DragLabel" Padding="12,8" CornerRadius="6" BorderThickness="1"
+                    Background="{ThemeResource SolidBackgroundFillColorTertiaryBrush}" BorderBrush="{ThemeResource AccentFillColorDefaultBrush}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Viewbox Width="16" Height="16" VerticalAlignment="Center">
+                        <PathIcon x:Name="DragLabelIcon" Foreground="{ThemeResource TextFillColorPrimaryBrush}"/>
+                    </Viewbox>
+                    <TextBlock x:Name="DragLabelText" FontSize="13" FontWeight="SemiBold"/>
+                </StackPanel>
+            </Border>
+        </Canvas>
     </Grid>
 </Page>

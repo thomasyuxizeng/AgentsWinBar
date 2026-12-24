@@ -109,12 +109,12 @@ public sealed partial class DailyCostChart : UserControl
             var bar = new Rectangle { Width = Math.Max(1, slot - gap), Height = height, RadiusX = Math.Min(2, slot / 4), RadiusY = Math.Min(2, slot / 4), Fill = _barBrush };
             Canvas.SetLeft(bar, i * slot + gap / 2);
             Canvas.SetTop(bar, Plot.Height - height);
-            ToolTipService.SetToolTip(bar, $"{day.Date:MMM d}: {CostFormatter.Money(day.TotalCost, _currency)} estimated · {CostFormatter.Tokens(day.TotalTokens)} tokens");
+            ToolTipService.SetToolTip(bar, $"{day.Date:d MMM}: {CostFormatter.Money(day.TotalCost, _currency)} estimated · {CostFormatter.Tokens(day.TotalTokens)} tokens");
             Plot.Children.Add(bar);
         }
-        StartLabel.Text = _series[0].Date.ToString("MMM d");
-        EndLabel.Text = _series[^1].Date.ToString("MMM d");
+        StartLabel.Text = _series[0].Date.ToString("d MMM");
+        EndLabel.Text = _series[^1].Date.ToString("d MMM");
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(this,
-            $"Daily estimated cost, {_series[0].Date:MMM d} to {_series[^1].Date:MMM d}. Hover bars for cost and tokens.");
+            $"Daily estimated cost, {_series[0].Date:d MMM} to {_series[^1].Date:d MMM}. Hover bars for cost and tokens.");
     }
 }

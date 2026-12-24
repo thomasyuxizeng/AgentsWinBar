@@ -53,6 +53,8 @@ public sealed partial class DashboardProviderPanel : UserControl
     private static readonly Dictionary<string, bool> DetailsByProvider = new(StringComparer.OrdinalIgnoreCase);
 
     private readonly Dictionary<string, DashboardWindowRow> _rows = new();
+    /// <summary>Under the account's own windows: how many full sessions the week still holds and how last week ended.</summary>
+    private readonly TextBlock _weekText;
     private string _windowsLayout = string.Empty;
     private bool _stacked;
     private bool _disposed;
@@ -67,9 +69,14 @@ public sealed partial class DashboardProviderPanel : UserControl
 
     public DashboardProvider? CurrentData => _currentData ?? Data;
 
+    /// <summary>The header, which picks the card up; the page attaches the drag.</summary>
+    internal DragHandle DragHandle => Handle;
+
     public DashboardProviderPanel()
     {
         InitializeComponent();
+        _weekText = new TextBlock { Style = (Style)Resources["Caption"], Margin = new Thickness(0, 10, 0, 0) };
+        ToolTipService.SetToolTip(_weekText, "Estimated from this account's own readings over the last 14 days: how much of the week a full session has been using");
         UpdateDetailsButton();
     }
 
@@ -437,6 +444,10 @@ public sealed partial class DashboardProviderPanel : UserControl
                 row.Data = window;
         }
 
+        var week = WeekOutlookCalculator.Text(data?.Week);
+        DashboardFormat.SetText(_weekText, week);
+        DashboardFormat.SetVisible(_weekText, week.Length > 0);
+
         // With the details open each window carries its own facts and chart, so each also keeps its own reset line
         var ownGroups = ShowDetails ? Enumerable.Range(0, own.Count).ToList() : DashboardGlance.ResetGroups(own);
         var externalGroups = ShowDetails ? Enumerable.Range(0, external.Count).ToList() : DashboardGlance.ResetGroups(external);
@@ -474,6 +485,7 @@ public sealed partial class DashboardProviderPanel : UserControl
                 if (_rows.Remove(stale, out var staleRow)) staleRow.Cleanup();
             }
             foreach (var row in _rows.Values) if (row.Parent is Panel parent) parent.Children.Remove(row);
+            if (_weekText.Parent is Panel weekParent) weekParent.Children.Remove(_weekText);
             WindowsHost.Children.Clear();
             WindowsHost.ColumnDefinitions.Clear();
             if (windows.Count == 0) return;
@@ -497,6 +509,7 @@ public sealed partial class DashboardProviderPanel : UserControl
             {
                 left.Children.Add(Heading($"{data!.DisplayName} models", 0));
                 AddRows(left, own);
+                left.Children.Add(_weekText);
                 var right = Column(1);
                 right.Children.Add(Heading("External · Claude and GPT", 0));
                 AddRows(right, external);
@@ -504,6 +517,7 @@ public sealed partial class DashboardProviderPanel : UserControl
             else
             {
                 AddRows(left, own);
+                left.Children.Add(_weekText);
                 if (external.Count > 0)
                 {
                     left.Children.Add(Heading("External · Claude and GPT", RowGap + 4));

@@ -130,6 +130,45 @@ internal static class DashboardFormat
     public static Uri? StatusUri(ProviderStatus? status) => ProviderStatusPresentation.StatusPageUri(status);
     public static Visibility StatusLink(ProviderStatus? status) => VisNotNull(ProviderStatusPresentation.StatusPageUri(status));
 
+    public static readonly SolidColorBrush TransparentBrush = new(Colors.Transparent);
+    /// <summary>The usage meters' own colours, shared by everything the dashboard draws per limit.</summary>
+    public static readonly SolidColorBrush NormalBrush = new(Color.FromArgb(255, 0, 120, 212));
+    public static readonly SolidColorBrush WarningBrush = new(AmberColor);
+    public static readonly SolidColorBrush CriticalBrush = new(RedColor);
+    public static SolidColorBrush LevelBrush(double usedPercent) => UsageThresholds.Level(usedPercent) switch { 2 => CriticalBrush, 1 => WarningBrush, _ => NormalBrush };
+    private static readonly Dictionary<string, SolidColorBrush> ProviderBrushes = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Each provider's own colour in the spend charts, whatever its rank: Claude orange, Codex teal, Gemini blue, grey for anything else.
+    /// Always beside a name: the orange and the teal are close for some colour-blind readers.
+    /// </summary>
+    public static SolidColorBrush ProviderBrush(string providerId)
+    {
+        var provider = DashboardLayoutPlanner.BaseProvider(providerId);
+        if (ProviderBrushes.TryGetValue(provider, out var brush)) return brush;
+        return ProviderBrushes[provider] = new SolidColorBrush(provider switch
+        {
+            "claude" => Color.FromArgb(255, 0xD9, 0x77, 0x57),
+            "codex" => GreenColor,
+            "gemini" => Color.FromArgb(255, 0x42, 0x85, 0xF4),
+            _ => GreyColor
+        });
+    }
+
+    // Set only when different: assigning an equal value still costs a property change and often a layout pass
+    public static void SetText(Microsoft.UI.Xaml.Controls.TextBlock block, string text)
+    {
+        if (!string.Equals(block.Text, text, StringComparison.Ordinal)) block.Text = text;
+    }
+    public static void SetText(Microsoft.UI.Xaml.Documents.Run run, string text)
+    {
+        if (!string.Equals(run.Text, text, StringComparison.Ordinal)) run.Text = text;
+    }
+    public static void SetVisible(UIElement element, bool visible)
+    {
+        if (element.Visibility != Vis(visible)) element.Visibility = Vis(visible);
+    }
+
     public static Geometry Icon(string? providerId) => ProviderIcons.GetGeometry(providerId ?? string.Empty);
     public static string ProviderName(string providerId) => ProviderIcons.GetDisplayName(providerId);
     public static string RefreshTitle(int count) => count == 0 ? "REFRESH LOG" : $"REFRESH LOG · LAST {count}";
@@ -243,12 +282,12 @@ internal static class DashboardFormat
         ? $"{DashboardInsights.RangeLabel(cost.RangeDays)} picked; cost data starts on {from:d MMM yyyy}, so this covers less"
         : "List-price estimate from local session logs, not your bill";
     public static string RangeTrend(DashboardCost? cost) => cost == null ? string.Empty
-        : DashboardInsights.TrendText(cost.RangeCost, cost.PreviousRangeCost, cost.RangeDays) ?? string.Empty;
+        : DashboardInsights.TrendText(cost.RangeCost, cost.PreviousRangeCost, cost.RangeDays, cost.Currency) ?? string.Empty;
     public static Visibility VisRangeTrend(DashboardCost? cost) => VisText(RangeTrend(cost));
-    /// <summary>Arrow up or down for the comparison line, a dash when about the same.</summary>
-    public static string RangeTrendGlyph(DashboardCost? cost) =>
-        cost == null || DashboardInsights.ChangePercent(cost.RangeCost, cost.PreviousRangeCost) is not { } change || Math.Abs(change) < 5
-            ? "\uE738" : change > 0 ? "\uE74A" : "\uE74B";
+    /// <summary>Arrow up or down for the comparison line, a dash when about the same, a clock beside yesterday's total.</summary>
+    public static string RangeTrendGlyph(DashboardCost? cost) => cost == null ? string.Empty
+        : TrendGlyph(DashboardInsights.TrendDirection(cost.RangeCost, cost.PreviousRangeCost, cost.RangeDays));
+    public static string TrendGlyph(int? direction) => direction switch { null => "\uE81C", 0 => "\uE738", > 0 => "\uE74A", _ => "\uE74B" };
     /// <summary>"Token mix (7 days)", "Top models (today)".</summary>
     public static string RangeHeading(string title, DashboardCost? cost) =>
         $"{title} ({(cost is { RangeDays: <= 1 } ? "today" : DashboardInsights.RangeShortLabel(cost?.RangeDays ?? DashboardViewSettings.DefaultRangeDays))})";

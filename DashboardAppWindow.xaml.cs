@@ -431,6 +431,11 @@ public sealed partial class DashboardAppWindow : Window
 
     private void OnEscapeInvoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args) => HandleEvent(() =>
     {
+        if (_page?.HandleEscape() == true)
+        {
+            args.Handled = true;
+            return;
+        }
         if (_appWindow.Presenter.Kind != AppWindowPresenterKind.FullScreen) return;
         ToggleFullScreen();
         args.Handled = true;

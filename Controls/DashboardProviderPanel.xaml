@@ -65,11 +65,13 @@
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
-                <Viewbox Grid.RowSpan="2" Width="24" Height="24" VerticalAlignment="Center">
+                <!-- Behind the icon and name: drag it to move the card to another place or column -->
+                <controls:DragHandle x:Name="Handle" Grid.RowSpan="2" Grid.ColumnSpan="2" ToolTipService.ToolTip="Drag to move this card"/>
+                <Viewbox Grid.RowSpan="2" Width="24" Height="24" VerticalAlignment="Center" IsHitTestVisible="False">
                     <PathIcon x:Name="ProviderIcon"
                               Foreground="{ThemeResource TextFillColorPrimaryBrush}"/>
                 </Viewbox>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" IsHitTestVisible="False">
                     <TextBlock Text="{x:Bind Data.DisplayName, Mode=OneWay}" FontSize="20" FontWeight="SemiBold"
                                TextTrimming="CharacterEllipsis"/>
                     <Border Style="{StaticResource Chip}" VerticalAlignment="Center"
