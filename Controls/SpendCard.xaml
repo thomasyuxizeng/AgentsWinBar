@@ -26,6 +26,11 @@
             <Setter Property="TextAlignment" Value="Right"/>
             <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
         </Style>
+        <Style x:Key="ColumnCaption" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="TextAlignment" Value="Right"/>
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorTertiaryBrush}"/>
+        </Style>
         <Style x:Key="RowTrack" TargetType="Border">
             <Setter Property="CornerRadius" Value="3"/>
             <Setter Property="Background" Value="{ThemeResource SubtleFillColorTertiaryBrush}"/>
@@ -53,8 +58,8 @@
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock Text="EST. SPEND" AutomationProperties.Name="Estimated spend" Style="{StaticResource SectionCaption}" VerticalAlignment="Center" Margin="0,0,0,3" TextTrimming="CharacterEllipsis"
-                               ToolTipService.ToolTip="Estimated from the session logs on this PC at list prices. Not your bill."/>
+                    <TextBlock Text="AT LIST PRICES" AutomationProperties.Name="Use at list prices, not your bill" Style="{StaticResource SectionCaption}" VerticalAlignment="Center" Margin="0,0,0,3" TextTrimming="CharacterEllipsis"
+                               ToolTipService.ToolTip="Estimated from the session logs on this PC. Not your bill."/>
                     <SelectorBar x:Name="GroupBar" Grid.Column="1" Padding="0" SelectionChanged="OnGroupChanged"
                                  AutomationProperties.Name="Split the spend by">
                         <SelectorBarItem Text="Provider" Style="{StaticResource GroupItem}" AutomationProperties.Name="Spend by provider"/>
@@ -67,7 +72,7 @@
                     <TextBlock FontSize="24" FontWeight="SemiBold" LineHeight="30" TextTrimming="CharacterEllipsis">
                         <Run x:Name="Total"/><Run x:Name="Period" FontSize="13" FontWeight="Normal" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                     </TextBlock>
-                    <!-- The change against the period before (in words in the tooltip), then the tokens -->
+                    <!-- The change against the period before, then the tokens -->
                     <StackPanel x:Name="TrendPanel" Orientation="Horizontal" Spacing="4" Background="Transparent">
                         <FontIcon x:Name="TrendIcon" FontFamily="Segoe Fluent Icons" FontSize="11" VerticalAlignment="Center"/>
                         <TextBlock x:Name="Trend" FontSize="12" FontWeight="SemiBold" Margin="0,0,10,0" Typography.NumeralAlignment="Tabular"/>

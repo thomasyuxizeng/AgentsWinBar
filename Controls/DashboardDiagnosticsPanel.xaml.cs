@@ -1,3 +1,4 @@
+using AgentsWinBar.Helpers;
 using AgentsWinBar.Models;
 using AgentsWinBar.Views;
 using Microsoft.UI.Xaml;
@@ -118,13 +119,17 @@ public sealed partial class DashboardDiagnosticsPanel : UserControl
             new("Samples stored", d.HistorySampleCount.ToString("N0")),
             new("Oldest", DashboardFormat.Local(d.HistoryOldestUtc)),
             new("Newest", DashboardFormat.Local(d.HistoryNewestUtc)),
-            new("File size", DashboardFormat.Bytes(d.HistoryFileBytes))
+            new("File size", DashboardFormat.Bytes(d.HistoryFileBytes)),
+            .. d.Records.Select(r => new DashboardFact(r.Name, r.Samples > 0
+                ? $"{DashboardFormat.Plural(r.Samples, "sample")} since {DashboardFormat.LocalDate(r.SamplesSinceUtc)}" : "0 samples"))
         ];
 
         var costCacheFacts = d.CostCache.Select(c => new DashboardFact(DashboardFormat.ProviderName(c.ProviderId),
             c.LastAttemptUtc.HasValue
                 ? $"{DashboardFormat.Ago(c.LastAttemptUtc.Value)} · {(c.HasData ? "has data" : "no data")}"
                 : "not scanned yet")).ToList();
+        foreach (var record in d.Records.Where(r => r.CostCoverage != null))
+            costCacheFacts.Add(new($"{record.Name} log entries", $"{CostFormatter.Coverage(record.CostCoverage!)}\nRead {DashboardFormat.Local(record.CostScannedAtUtc)}"));
 
         if (!SystemFacts.SequenceEqual(systemFacts)) SystemFacts = systemFacts;
         if (!SettingsFacts.SequenceEqual(settingsFacts)) SettingsFacts = settingsFacts;

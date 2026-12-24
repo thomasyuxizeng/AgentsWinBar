@@ -38,12 +38,6 @@
             <Setter Property="TextAlignment" Value="Right"/>
             <Setter Property="Foreground" Value="{ThemeResource TextFillColorTertiaryBrush}"/>
         </Style>
-        <Style x:Key="PreviousKey" TargetType="Ellipse">
-            <Setter Property="Width" Value="5"/>
-            <Setter Property="Height" Value="5"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="Fill" Value="{ThemeResource TextFillColorPrimaryBrush}"/>
-        </Style>
         <Style x:Key="SubHeading" TargetType="TextBlock">
             <Setter Property="FontSize" Value="12"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
@@ -124,72 +118,19 @@
                     </Grid>
                 </Grid>
 
-                <!-- One service status indicator: a dot, and what is wrong when something is (the full description is in the tooltip); a link to the status page when there is one -->
+                <!-- The provider's own service, only while something is wrong with it: a dot and what -->
                 <StackPanel x:Name="StatusHeaderPanel" Grid.Row="1" Grid.Column="2" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" VerticalAlignment="Center"
-                            Visibility="{x:Bind views:DashboardFormat.VisStatus(Data.ServiceStatus), Mode=OneWay}">
+                            Background="Transparent" Visibility="{x:Bind views:DashboardFormat.VisStatus(Data.ServiceStatus), Mode=OneWay}">
                     <Ellipse x:Name="StatusDot" Width="8" Height="8" VerticalAlignment="Center"/>
-                    <HyperlinkButton Padding="0" FontSize="12" VerticalAlignment="Center"
-                                     Foreground="{ThemeResource TextFillColorPrimaryBrush}"
-                                     NavigateUri="{x:Bind views:DashboardFormat.StatusUri(Data.ServiceStatus), Mode=OneWay}"
-                                     AutomationProperties.Name="{x:Bind views:DashboardFormat.StatusText(Data.ServiceStatus), Mode=OneWay}"
-                                     AutomationProperties.HelpText="Opens the status page"
-                                     Visibility="{x:Bind views:DashboardFormat.VisStatusLink(Data.ServiceStatus), Mode=OneWay}">
-                        <StackPanel Orientation="Horizontal" Spacing="4">
-                            <TextBlock Text="{x:Bind views:DashboardFormat.StatusShort(Data.ServiceStatus), Mode=OneWay}"
-                                       MaxWidth="150" TextTrimming="CharacterEllipsis"
-                                       Visibility="{x:Bind views:DashboardFormat.VisStatusShort(Data.ServiceStatus), Mode=OneWay}"/>
-                            <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE8A7;" FontSize="10" VerticalAlignment="Center"
-                                      Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                        </StackPanel>
-                    </HyperlinkButton>
-                    <TextBlock FontSize="12" MaxWidth="164" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
-                               Text="{x:Bind views:DashboardFormat.StatusShort(Data.ServiceStatus), Mode=OneWay}"
-                               Visibility="{x:Bind views:DashboardFormat.VisStatusPlain(Data.ServiceStatus), Mode=OneWay}"/>
+                    <TextBlock FontSize="12" MaxWidth="190" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                               Text="{x:Bind views:DashboardFormat.StatusText(Data.ServiceStatus), Mode=OneWay}"/>
                 </StackPanel>
             </Grid>
 
-            <!-- Signed out: the provider's CLI needs a new login. Replaces the generic fetch-error banner below; the numbers further down are last-known -->
-            <InfoBar x:Name="SignedOutBar" IsOpen="{x:Bind views:DashboardFormat.IsSignedOut(Data), Mode=OneWay}" IsClosable="False"
-                     Visibility="{x:Bind views:DashboardFormat.VisSignedOut(Data), Mode=OneWay}"
-                     Severity="Error" Title="Signed out" AutomationProperties.Name="Signed out">
-                <StackPanel Spacing="8" Margin="0,-8,12,12">
-                    <TextBlock Text="{x:Bind views:DashboardFormat.SignedOutHint(Data), Mode=OneWay}" TextWrapping="Wrap" FontSize="12"
-                               IsTextSelectionEnabled="True"/>
-                    <Button x:Name="SignInButton" Content="Sign in" FontSize="12" Padding="10,4" Click="OnSignInClicked"
-                            Visibility="{x:Bind views:DashboardFormat.VisSignInButton(Data), Mode=OneWay}"
-                            AutomationProperties.Name="{x:Bind views:DashboardFormat.SignInButtonName(Data), Mode=OneWay}"/>
-                </StackPanel>
-            </InfoBar>
-
-            <!-- Incident detail (only when the status page has more to say than the header's description) -->
-            <InfoBar x:Name="IncidentBar" IsOpen="{x:Bind views:DashboardFormat.HasIncident(Data), Mode=OneWay}" IsClosable="False"
-                     Visibility="{x:Bind views:DashboardFormat.VisIncident(Data), Mode=OneWay}"
-                     Severity="{x:Bind views:DashboardFormat.IncidentSeverity(Data.ServiceStatus), Mode=OneWay}"
-                     Title="{x:Bind views:DashboardFormat.IncidentHeading(Data), Mode=OneWay}">
-                <StackPanel Spacing="4" Margin="0,-8,12,12">
-                    <TextBlock Text="{x:Bind views:DashboardFormat.IncidentBody(Data), Mode=OneWay}"
-                               TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" FontSize="12"
-                               ToolTipService.ToolTip="{x:Bind views:DashboardFormat.IncidentBody(Data), Mode=OneWay}"
-                               Visibility="{x:Bind views:DashboardFormat.VisIncidentBody(Data), Mode=OneWay}"/>
-                    <StackPanel Orientation="Horizontal" Spacing="12">
-                        <TextBlock x:Name="IncidentAgeText" Style="{StaticResource Caption}" VerticalAlignment="Center"
-                                   Text="{x:Bind views:DashboardFormat.IncidentAge(Data), Mode=OneWay}"
-                                   Visibility="{x:Bind views:DashboardFormat.VisIncidentAge(Data), Mode=OneWay}"/>
-                        <HyperlinkButton Content="Open status page" Padding="0" FontSize="12"
-                                         NavigateUri="{x:Bind views:DashboardFormat.StatusUri(Data.ServiceStatus), Mode=OneWay}"
-                                         Visibility="{x:Bind views:DashboardFormat.StatusLink(Data.ServiceStatus), Mode=OneWay}"/>
-                    </StackPanel>
-                </StackPanel>
-            </InfoBar>
-
-            <!-- Fetch error -->
-            <InfoBar x:Name="FetchErrorBar" IsOpen="{x:Bind views:DashboardFormat.HasFetchError(Data), Mode=OneWay}" IsClosable="False"
-                     Visibility="{x:Bind views:DashboardFormat.VisFetchError(Data), Mode=OneWay}"
-                     Severity="Error" Title="Last fetch failed">
-                <StackPanel Spacing="4" Margin="0,-8,12,12">
-                    <TextBlock Text="{x:Bind Data.Error, Mode=OneWay}" TextWrapping="Wrap" FontSize="12" IsTextSelectionEnabled="True"/>
-                </StackPanel>
-            </InfoBar>
+            <!-- What is wrong, each in one row with what to do about it (UpdateNotices) -->
+            <controls:NoticeRow x:Name="SignedOutNotice" ActionRequested="OnSignInClicked"/>
+            <controls:NoticeRow x:Name="FailedNotice" ActionRequested="OnRetryClicked"/>
+            <controls:NoticeRow x:Name="IncidentNotice"/>
 
             <!-- Nothing to show and no banner to say why -->
             <TextBlock Style="{StaticResource Caption}" Text="{x:Bind views:DashboardFormat.NoUsageText(Data), Mode=OneWay}"
@@ -222,7 +163,7 @@
                     </HyperlinkButton>
                 </Grid>
 
-                <!-- Ok: spent of the pool, what is left, the bar with the cycle's elapsed-time tick, who used it -->
+                <!-- Ok: spent of the pool, what is left, the bar with where it is heading, who used it -->
                 <StackPanel x:Name="ApiOkPanel" Spacing="8" Visibility="{x:Bind views:DashboardFormat.VisApiOk(Data.ApiCredits), Mode=OneWay}">
                     <Grid ColumnSpacing="12">
                         <Grid.ColumnDefinitions>
@@ -246,16 +187,19 @@
                     </Grid>
 
                     <controls:UsageMeter x:Name="ApiMeter" Height="8"
-                                         Percent="{x:Bind Data.ApiCredits.PercentUsed, Mode=OneWay}"
-                                         TimePercent="{x:Bind views:DashboardFormat.ApiTime(Data.ApiCredits), Mode=OneWay}"
                                          AutomationProperties.Name="{x:Bind views:DashboardFormat.ApiAutomationName(Data.ApiCredits), Mode=OneWay}"/>
                     <StackPanel Orientation="Horizontal" Spacing="20">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
+                        <StackPanel x:Name="ApiAtResetFact" Orientation="Horizontal" Spacing="6">
+                            <TextBlock Text="At reset" Style="{StaticResource FactLabel}" VerticalAlignment="Center"/>
+                            <controls:StateChip x:Name="ApiChip" Visibility="Collapsed"/>
+                            <TextBlock x:Name="ApiAtResetText" Style="{StaticResource FactValue}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                             <TextBlock Text="Resets in" Style="{StaticResource FactLabel}"/>
                             <TextBlock Text="{x:Bind views:DashboardFormat.ApiResetsIn(Data.ApiCredits), Mode=OneWay}" Style="{StaticResource FactValue}"/>
                         </StackPanel>
-                        <StackPanel Orientation="Horizontal" Spacing="6" Visibility="{x:Bind views:DashboardFormat.VisApiPace(Data.ApiCredits), Mode=OneWay}">
-                            <TextBlock Text="Budget" Style="{StaticResource FactLabel}"/>
+                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Visibility="{x:Bind views:DashboardFormat.VisApiPace(Data.ApiCredits), Mode=OneWay}">
+                            <TextBlock Text="Left per day" Style="{StaticResource FactLabel}"/>
                             <TextBlock Text="{x:Bind views:DashboardFormat.ApiPace(Data.ApiCredits), Mode=OneWay}" Style="{StaticResource FactValue}"/>
                         </StackPanel>
                     </StackPanel>
@@ -267,7 +211,7 @@
                                    Text="{x:Bind views:DashboardFormat.ApiStaleText(Data.ApiCredits), Mode=OneWay}"/>
                     </StackPanel>
 
-                    <!-- Who used the shared pool: one line per member (You first); bars are shares of the pool -->
+                    <!-- Who used the shared pool: one line per member (You first); bars are shares of what was spent -->
                     <StackPanel Spacing="6" Margin="0,4,0,0"
                                 Visibility="{x:Bind views:DashboardFormat.VisApiBreakdown(Data.ApiCredits), Mode=OneWay}">
                         <TextBlock Text="Used by" Style="{StaticResource SubHeading}"/>
@@ -326,7 +270,8 @@
                            Text="{x:Bind Data.ApiCredits.Message, Mode=OneWay}"
                            Visibility="{x:Bind views:DashboardFormat.VisApiMessage(Data.ApiCredits), Mode=OneWay}"/>
                 <TextBlock Style="{StaticResource Caption}"
-                           Text="{x:Bind views:DashboardFormat.ApiNoKeyText(Data.ApiCredits), Mode=OneWay}"
+                           Text="No Admin key" ToolTipService.ToolTip="{x:Bind views:DashboardFormat.ApiNoKeyHelp()}"
+                           AutomationProperties.Name="{x:Bind views:DashboardFormat.ApiNoKeyHelp()}"
                            Visibility="{x:Bind views:DashboardFormat.VisApiNoKey(Data.ApiCredits), Mode=OneWay}"/>
                 <StackPanel Orientation="Horizontal" Spacing="12"
                             Visibility="{x:Bind views:DashboardFormat.VisApiKeyLink(Data.ApiCredits), Mode=OneWay}">
@@ -444,8 +389,8 @@
             <StackPanel Spacing="8" x:Name="CostSection"
                         Visibility="{x:Bind views:DashboardFormat.VisNotNull(Data.Cost), Mode=OneWay}">
                 <Border Style="{StaticResource Divider}" Margin="0,0,0,8"/>
-                <TextBlock Text="EST. COST" Style="{StaticResource SectionCaption}" AutomationProperties.Name="Estimated cost"
-                           ToolTipService.ToolTip="Estimated from the session logs on this PC at list prices. Not your bill."/>
+                <TextBlock Text="AT LIST PRICES" Style="{StaticResource SectionCaption}" AutomationProperties.Name="Use at list prices, not your bill"
+                           ToolTipService.ToolTip="Estimated from the session logs on this PC. Not your bill."/>
                 <StackPanel Orientation="Horizontal" Spacing="6" Background="Transparent"
                             ToolTipService.ToolTip="{x:Bind views:DashboardFormat.CostStaleTip(Data.Cost), Mode=OneWay}"
                             Visibility="{x:Bind views:DashboardFormat.VisCostStale(Data.Cost), Mode=OneWay}">
@@ -471,25 +416,33 @@
                          against the period of the same length before it, when the data reaches back that far -->
                     <StackPanel Grid.Column="1" Background="Transparent" Visibility="{x:Bind views:DashboardFormat.VisRangeTile(Data.Cost), Mode=OneWay}"
                                 ToolTipService.ToolTip="{x:Bind views:DashboardFormat.RangeTileTip(Data.Cost), Mode=OneWay}">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <TextBlock Text="{x:Bind views:DashboardFormat.RangeTileLabel(Data.Cost), Mode=OneWay}" Style="{StaticResource FactLabel}"/>
-                            <StackPanel Orientation="Horizontal" Spacing="2" Visibility="{x:Bind views:DashboardFormat.VisRangeTrend(Data.Cost), Mode=OneWay}">
-                                <FontIcon FontFamily="Segoe Fluent Icons" FontSize="10" VerticalAlignment="Center"
-                                          Glyph="{x:Bind views:DashboardFormat.RangeTrendGlyph(Data.Cost), Mode=OneWay}"/>
-                                <TextBlock Style="{StaticResource FactValue}" VerticalAlignment="Center"
-                                           Text="{x:Bind views:DashboardFormat.RangeTrend(Data.Cost), Mode=OneWay}"
-                                           AutomationProperties.Name="{x:Bind views:DashboardFormat.RangeTrendTip(Data.Cost), Mode=OneWay}"/>
-                            </StackPanel>
-                        </StackPanel>
+                        <TextBlock Text="{x:Bind views:DashboardFormat.RangeTileLabel(Data.Cost), Mode=OneWay}" Style="{StaticResource FactLabel}"/>
                         <TextBlock Style="{StaticResource Hero}"
                                    Text="{x:Bind views:DashboardFormat.RangeTileMoney(Data.Cost), Mode=OneWay}"/>
                         <TextBlock Style="{StaticResource Caption}"
                                    Text="{x:Bind views:DashboardFormat.RangeTileTokens(Data.Cost), Mode=OneWay}"/>
+                        <StackPanel Orientation="Horizontal" Spacing="3" Margin="0,2,0,0" Visibility="{x:Bind views:DashboardFormat.VisRangeTrend(Data.Cost), Mode=OneWay}">
+                            <FontIcon FontFamily="Segoe Fluent Icons" FontSize="10" VerticalAlignment="Center"
+                                      Glyph="{x:Bind views:DashboardFormat.RangeTrendGlyph(Data.Cost), Mode=OneWay}"
+                                      Visibility="{x:Bind views:DashboardFormat.VisRangeTrendGlyph(Data.Cost), Mode=OneWay}"/>
+                            <TextBlock Style="{StaticResource FactValue}" VerticalAlignment="Center"
+                                       Text="{x:Bind views:DashboardFormat.RangeTrend(Data.Cost), Mode=OneWay}"
+                                       AutomationProperties.Name="{x:Bind views:DashboardFormat.RangeTrendTip(Data.Cost), Mode=OneWay}"/>
+                        </StackPanel>
                     </StackPanel>
                 </Grid>
-                <!-- Details: token mix, top models and how the numbers were made -->
+                <!-- Details: token mix, top models and the busiest day -->
                 <StackPanel Spacing="8" Margin="0,8,0,0" Visibility="{x:Bind views:DashboardFormat.Vis(ShowDetails), Mode=OneWay}">
-                    <TextBlock Text="{x:Bind views:DashboardFormat.RangeHeading('Token mix', Data.Cost), Mode=OneWay}" Style="{StaticResource SubHeading}"/>
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="72"/>
+                            <ColumnDefinition Width="52"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{x:Bind views:DashboardFormat.RangeHeading('Token mix', Data.Cost), Mode=OneWay}" Style="{StaticResource SubHeading}"/>
+                        <TextBlock Grid.Column="1" Text="Tokens" Style="{StaticResource ColumnCaption}" VerticalAlignment="Bottom"/>
+                        <TextBlock Grid.Column="2" Text="Share" Style="{StaticResource ColumnCaption}" VerticalAlignment="Bottom"/>
+                    </Grid>
                     <ItemsControl x:Name="TokenMixList" ItemsSource="{x:Bind TokenRows, Mode=OneWay}" IsTabStop="False">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate><StackPanel Spacing="6"/></ItemsPanelTemplate>
@@ -498,40 +451,54 @@
                             <DataTemplate x:DataType="controls:DashboardBarRow">
                                 <Grid ColumnSpacing="12">
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="2*" MinWidth="80"/>
-                                        <ColumnDefinition Width="3*"/>
-                                        <!-- A fixed width, so every bar is the same length -->
-                                        <ColumnDefinition Width="92"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="72"/>
+                                        <ColumnDefinition Width="72"/>
+                                        <ColumnDefinition Width="52"/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Text="{x:Bind Label}" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-                                    <ProgressBar Grid.Column="1" Minimum="0" Maximum="100" Value="{x:Bind Percent}" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{x:Bind Label}" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTipService.ToolTip="{x:Bind Label}"/>
+                                    <ProgressBar Grid.Column="1" Minimum="0" Maximum="100" Value="{x:Bind Percent}" VerticalAlignment="Center"
+                                                 AutomationProperties.Name="{x:Bind Label}"/>
                                     <TextBlock Grid.Column="2" Text="{x:Bind Value}" FontSize="12" VerticalAlignment="Center" TextAlignment="Right"
-                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                               Typography.NumeralAlignment="Tabular"/>
+                                    <TextBlock Grid.Column="3" Text="{x:Bind Second}" FontSize="12" VerticalAlignment="Center" TextAlignment="Right"
+                                               Typography.NumeralAlignment="Tabular" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                                 </Grid>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
 
-                    <TextBlock Text="{x:Bind views:DashboardFormat.RangeHeading('Top models', Data.Cost), Mode=OneWay}" Style="{StaticResource SubHeading}" Margin="0,4,0,0"
-                               Visibility="{x:Bind views:DashboardFormat.VisCount(ModelRows.Count), Mode=OneWay}"/>
+                    <Grid ColumnSpacing="12" Margin="0,4,0,0"
+                          Visibility="{x:Bind views:DashboardFormat.VisCount(ModelRows.Count), Mode=OneWay}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="72"/>
+                            <ColumnDefinition Width="52"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{x:Bind views:DashboardFormat.RangeHeading('Top models', Data.Cost), Mode=OneWay}" Style="{StaticResource SubHeading}"/>
+                        <TextBlock Grid.Column="1" Text="Cost" Style="{StaticResource ColumnCaption}" VerticalAlignment="Bottom"/>
+                        <TextBlock Grid.Column="2" Text="Tokens" Style="{StaticResource ColumnCaption}" VerticalAlignment="Bottom"/>
+                    </Grid>
                     <ItemsControl x:Name="TopModelsList" ItemsSource="{x:Bind ModelRows, Mode=OneWay}" IsTabStop="False">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate><StackPanel Spacing="6"/></ItemsPanelTemplate>
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="controls:DashboardBarRow">
-                                <Grid ColumnSpacing="8" RowSpacing="2">
+                                <Grid ColumnSpacing="12">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="72"/>
+                                        <ColumnDefinition Width="72"/>
+                                        <ColumnDefinition Width="52"/>
                                     </Grid.ColumnDefinitions>
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="Auto"/>
-                                    </Grid.RowDefinitions>
-                                    <TextBlock Text="{x:Bind Label}" FontSize="12" TextTrimming="CharacterEllipsis"/>
-                                    <TextBlock Grid.Column="1" Text="{x:Bind Value}" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                                    <ProgressBar Grid.Row="1" Grid.ColumnSpan="2" Minimum="0" Maximum="100" Value="{x:Bind Percent}"/>
+                                    <TextBlock Text="{x:Bind Label}" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTipService.ToolTip="{x:Bind Label}"/>
+                                    <ProgressBar Grid.Column="1" Minimum="0" Maximum="100" Value="{x:Bind Percent}" VerticalAlignment="Center"
+                                                 AutomationProperties.Name="{x:Bind Label}"/>
+                                    <TextBlock Grid.Column="2" Text="{x:Bind Value}" FontSize="12" VerticalAlignment="Center" TextAlignment="Right"
+                                               Typography.NumeralAlignment="Tabular"/>
+                                    <TextBlock Grid.Column="3" Text="{x:Bind Second}" FontSize="12" VerticalAlignment="Center" TextAlignment="Right"
+                                               Typography.NumeralAlignment="Tabular" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                                 </Grid>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
@@ -557,7 +524,7 @@
                 </StackPanel>
             </StackPanel>
 
-            <!-- Footer: the details toggle, and in the details how much usage history this provider has -->
+            <!-- Footer: the details toggle, and in the details the link to the provider's status page -->
             <Grid ColumnSpacing="12" Margin="0,-4,0,-4">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
@@ -572,9 +539,15 @@
                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                     </StackPanel>
                 </Button>
-                <TextBlock Grid.Column="1" Style="{StaticResource Caption}" x:Name="HistoryText" VerticalAlignment="Center"
-                           TextAlignment="Right" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
-                           Visibility="{x:Bind views:DashboardFormat.Vis(ShowDetails), Mode=OneWay}"/>
+                <HyperlinkButton Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center" Padding="0" FontSize="12"
+                                 NavigateUri="{x:Bind views:DashboardFormat.StatusUri(Data.ServiceStatus), Mode=OneWay}"
+                                 AutomationProperties.Name="Status page"
+                                 Visibility="{x:Bind views:DashboardFormat.VisDetailsLink(ShowDetails, Data.ServiceStatus), Mode=OneWay}">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                        <TextBlock Text="Status page"/>
+                        <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE8A7;" FontSize="11"/>
+                    </StackPanel>
+                </HyperlinkButton>
             </Grid>
         </StackPanel>
     </Border>

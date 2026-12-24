@@ -122,10 +122,16 @@ public static class DashboardInsights
         days <= 1 || ChangePercent(current, previous) is not { } change ? null
             : Math.Abs(change) < Math.Max(5, 100.0 / days) ? 0 : Math.Sign(change);
 
-    /// <summary>The change alone, for beside an arrow: "23%", "12x", "≈" when about the same; empty when there is nothing to compare or for today.</summary>
-    public static string TrendShort(decimal current, decimal? previous, int days) =>
-        ChangePercent(current, previous) is not { } change || TrendDirection(current, previous, days) is not { } direction ? string.Empty
-            : direction == 0 ? "≈" : change >= 900 ? $"{1 + change / 100:0}x" : $"{Math.Abs(change):0}%";
+    /// <summary>
+    /// The change, for beside an arrow: "23% vs prior 7 days", "12x prior 7 days", "Same as prior 7 days"; empty when there is nothing to
+    /// compare or for today.
+    /// </summary>
+    public static string TrendShort(decimal current, decimal? previous, int days)
+    {
+        if (ChangePercent(current, previous) is not { } change || TrendDirection(current, previous, days) is not { } direction) return string.Empty;
+        var before = $"prior {days} days";
+        return direction == 0 ? $"Same as {before}" : change >= 900 ? $"{1 + change / 100:0}x {before}" : $"{Math.Abs(change):0}% vs {before}";
+    }
 
     /// <summary>
     /// "Up 23% on the previous 7 days", "About the same as the previous 30 days", "12x the previous 7 days", for today

@@ -146,12 +146,12 @@ public class DashboardInsightsTests
     }
 
     [TestMethod]
-    public void TrendShort_IsTheChangeAlone()
+    public void TrendShort_NamesWhatItComparesWith()
     {
-        DashboardInsights.TrendShort(123, 100, 7).Should().Be("23%");
-        DashboardInsights.TrendShort(80, 100, 30).Should().Be("20%");
-        DashboardInsights.TrendShort(102, 100, 30).Should().Be("≈");
-        DashboardInsights.TrendShort(1200, 100, 7).Should().Be("12x");
+        DashboardInsights.TrendShort(123, 100, 7).Should().Be("23% vs prior 7 days");
+        DashboardInsights.TrendShort(80, 100, 30).Should().Be("20% vs prior 30 days");
+        DashboardInsights.TrendShort(102, 100, 30).Should().Be("Same as prior 30 days");
+        DashboardInsights.TrendShort(1200, 100, 7).Should().Be("12x prior 7 days");
         DashboardInsights.TrendShort(10, null, 7).Should().BeEmpty();
         DashboardInsights.TrendShort(20, 112.3m, 1).Should().BeEmpty();
     }

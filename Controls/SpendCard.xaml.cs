@@ -73,10 +73,14 @@ public sealed partial class SpendCard : UserControl
         DashboardFormat.SetText(Period, s.CostRangeDays <= 1 ? "  today" : coveredFrom is { } from ? $"  since {from:d MMM}" : $"  {s.CostRangeDays} days");
         var trend = DashboardInsights.TrendText(s.TotalCostRange, s.TotalCostPreviousRange, s.CostRangeDays, s.CostCurrency);
         // With Today picked the period before is yesterday, a whole day against part of one: an amount, not a change
-        var change = s.CostRangeDays <= 1 ? trend ?? string.Empty : DashboardInsights.TrendShort(s.TotalCostRange, s.TotalCostPreviousRange, s.CostRangeDays);
+        var today = s.CostRangeDays <= 1;
+        var change = today ? s.TotalCostPreviousRange is > 0 and { } before ? $"Yesterday {DashboardFormat.Money(before, s.CostCurrency)}" : string.Empty
+            : DashboardInsights.TrendShort(s.TotalCostRange, s.TotalCostPreviousRange, s.CostRangeDays);
         var tokens = DashboardFormat.TokenCount(s.TotalTokensRange);
         DashboardFormat.SetText(Trend, change);
         DashboardFormat.SetVisible(Trend, change.Length > 0);
+        var weight = today ? Microsoft.UI.Text.FontWeights.Normal : Microsoft.UI.Text.FontWeights.SemiBold;
+        if (Trend.FontWeight.Weight != weight.Weight) Trend.FontWeight = weight;
         DashboardFormat.SetText(Tokens, tokens);
         var trendTip = trend is null ? tokens : $"{trend}\n{tokens}";
         if (ToolTipService.GetToolTip(TrendPanel) as string != trendTip)
@@ -84,9 +88,9 @@ public sealed partial class SpendCard : UserControl
             ToolTipService.SetToolTip(TrendPanel, trendTip);
             AutomationProperties.SetName(Trend, trend ?? string.Empty);
         }
-        DashboardFormat.SetVisible(TrendIcon, trend != null);
         var glyph = DashboardFormat.TrendGlyph(DashboardInsights.TrendDirection(s.TotalCostRange, s.TotalCostPreviousRange, s.CostRangeDays));
         if (TrendIcon.Glyph != glyph) TrendIcon.Glyph = glyph;
+        DashboardFormat.SetVisible(TrendIcon, glyph.Length > 0);
 
         var byDay = _view.SpendBy == SpendGrouping.Day;
         DashboardFormat.SetVisible(Rows, !byDay);
@@ -116,7 +120,7 @@ public sealed partial class SpendCard : UserControl
 
     private void UpdateRows(IReadOnlyList<SpendRow> rows, string currency)
     {
-        if (_rows.SequenceEqual(rows) && Rows.Children.Count == rows.Count) return;
+        if (_rows.SequenceEqual(rows) && Rows.Children.Count == (rows.Count > 0 ? rows.Count + 1 : 0)) return;
         _rows = rows;
         foreach (var child in Rows.Children) ToolTipService.SetToolTip(child, null);
         Rows.Children.Clear();
@@ -125,21 +129,39 @@ public sealed partial class SpendCard : UserControl
         var largest = rows.Count > 0 ? rows.Max(r => r.Percent) : 0;
         // One width for every amount, or the bars beside them would not line up
         var amountWidth = Math.Max(64, rows.Select(r => DashboardFormat.Money(r.Cost, currency).Length).DefaultIfEmpty(0).Max() * 7.6);
+        if (rows.Count > 0) Rows.Children.Add(BuildCaptions(multiples, amountWidth));
         foreach (var row in rows) Rows.Children.Add(BuildRow(row, currency, largest, multiples, amountWidth));
     }
 
-    private Grid BuildRow(SpendRow row, string currency, double largest, bool multiples, double amountWidth)
+    /// <summary>The rows' columns: icon, name, bar, cost, share and, when a price is known, the multiple of the plan.</summary>
+    private Grid RowGrid(bool multiples, double amountWidth)
     {
-        var model = _view.SpendBy == SpendGrouping.Model;
         var grid = new Grid { ColumnSpacing = 8, Background = DashboardFormat.TransparentBrush };
         void Column(double width, GridUnitType unit) => grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(width, unit) });
         Column(16, GridUnitType.Pixel);
-        Column(model ? 1.6 : 1, GridUnitType.Star);
+        Column(_view.SpendBy == SpendGrouping.Model ? 1.6 : 1, GridUnitType.Star);
         Column(1, GridUnitType.Star);
         Column(amountWidth, GridUnitType.Pixel);
         Column(34, GridUnitType.Pixel);
         if (multiples) Column(44, GridUnitType.Pixel);
+        return grid;
+    }
 
+    private Grid BuildCaptions(bool multiples, double amountWidth)
+    {
+        var grid = RowGrid(multiples, amountWidth);
+        foreach (var (text, column) in multiples ? new[] { ("Cost", 3), ("Share", 4), ("vs plan", 5) } : [("Cost", 3), ("Share", 4)])
+        {
+            var caption = new TextBlock { Text = text, Style = (Style)Resources["ColumnCaption"] };
+            Grid.SetColumn(caption, column);
+            grid.Children.Add(caption);
+        }
+        return grid;
+    }
+
+    private Grid BuildRow(SpendRow row, string currency, double largest, bool multiples, double amountWidth)
+    {
+        var grid = RowGrid(multiples, amountWidth);
         void Add(FrameworkElement element, int column)
         {
             Grid.SetColumn(element, column);

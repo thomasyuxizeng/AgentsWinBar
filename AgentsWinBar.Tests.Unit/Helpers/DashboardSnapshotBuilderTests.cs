@@ -179,7 +179,7 @@ public class DashboardSnapshotBuilderTests
         snapshot.Summary.WindowsNearLimit.Should().Be(2);
         snapshot.Summary.WindowsAheadOfPace.Should().Be(3);
         snapshot.Summary.MostUsedWindow.Should().BeEquivalentTo(new DashboardWindowRef
-        { ProviderId = "codex", ProviderName = "Codex", WindowTitle = "Session", UsedPercent = 100, ResetsAtUtc = Now.AddMinutes(50) });
+        { ProviderId = "codex", ProviderName = "Codex", WindowTitle = "5-hour", UsedPercent = 100, ResetsAtUtc = Now.AddMinutes(50) });
         snapshot.Summary.NextResetWindow.Should().BeEquivalentTo(snapshot.Summary.MostUsedWindow);
         snapshot.Summary.LastRefreshUtc.Should().Be(Now.AddSeconds(-20));
         snapshot.Summary.NextRefreshUtc.Should().Be(Now.AddSeconds(100));
@@ -275,7 +275,7 @@ public class DashboardSnapshotBuilderTests
         windows.Select(w => w.Key).Should().Equal("session", "weekly", "tertiary", "extra:pool", "extra:fable only");
         windows.Select(w => w.Kind).Should().Equal(DashboardWindowKind.Session, DashboardWindowKind.Weekly,
             DashboardWindowKind.Tertiary, DashboardWindowKind.Extra, DashboardWindowKind.Extra);
-        windows.Select(w => w.Title).Should().Equal("Session", "Weekly", "Current week (Sonnet)", "Claude and GPT", " Fable only ");
+        windows.Select(w => w.Title).Should().Equal("5-hour", "Weekly", "Sonnet weekly", "Claude and GPT", " Fable only ");
         windows.Select(w => w.Accent).Should().Equal(WindowAccent.None, WindowAccent.None, WindowAccent.Claude,
             WindowAccent.ClaudeAndOpenAi, WindowAccent.Claude);
         snapshot.Providers[1].Windows.Single().Title.Should().Be("5-hour");
@@ -559,5 +559,14 @@ public class DashboardSnapshotBuilderTests
             Daily = [new() { Date = Today, TotalTokens = 1 }] } }));
         snapshot.Summary.TotalCostToday.Should().Be(0); snapshot.Summary.TotalCost30Days.Should().Be(0);
         snapshot.Summary.TotalTokensToday.Should().Be(0); snapshot.Summary.TotalTokens30Days.Should().Be(0);
+    }
+
+    [TestMethod]
+    public void Build_Diagnostics_ListsWhatEachProvidersNumbersRestOn()
+    {
+        var records = DashboardSnapshotBuilder.Build(Inputs(Provider() with { Session = Window(20) }, Provider("codex"))).Diagnostics.Records;
+
+        records.Should().HaveCount(2);
+        records.Should().OnlyContain(r => r.Samples == 0 && r.CostCoverage == null);
     }
 }

@@ -111,6 +111,10 @@ public sealed record DashboardProvider
     public string? Error { get; init; }
     public bool AuthRequired { get; init; }
     public string? AuthHint { get; init; }
+    /// <summary>The stored sign-in expired; the provider's own tool can renew it, or a new sign-in replaces it.</summary>
+    public bool SignInExpired { get; init; }
+    /// <summary>An additional account's folder, which its sign-in has to use; null for a main account.</summary>
+    public string? AccountFolder { get; init; }
     public DateTime FetchedAtUtc { get; init; }
     /// <summary>The reading's own time when it is much older than the fetch (a cached result); otherwise null.</summary>
     public DateTime? OldReadingUtc { get; init; }
@@ -272,7 +276,12 @@ public sealed record DashboardDiagnostics
     public IReadOnlyList<DashboardAlertEntry> RecentAlerts { get; init; } = [];
 
     public IReadOnlyList<DashboardCostCacheEntry> CostCache { get; init; } = [];
+
+    public IReadOnlyList<DashboardProviderRecord> Records { get; init; } = [];
 }
+
+/// <summary>What one account's figures rest on: its stored usage samples, and when its logs were scanned and how much of them had a price.</summary>
+public sealed record DashboardProviderRecord(string Name, int Samples, DateTime? SamplesSinceUtc, DateTime? CostScannedAtUtc, CostCoverage? CostCoverage);
 
 /// <summary>The outcome of fetching one provider during a refresh.</summary>
 public sealed record DashboardRefreshEntry

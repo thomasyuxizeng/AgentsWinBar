@@ -100,6 +100,8 @@ public static class DashboardSnapshotBuilder
                 .Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet(StringComparer.Ordinal);
             var windows = new List<DashboardWindow>();
             var keys = new HashSet<string>(StringComparer.Ordinal);
+            var oldReading = DataAge.OldReadingUtc(Utc(data.FetchedAt), data.DataUpdatedAt);
+            var fresh = oldReading == null && !data.UsageIsStale && !data.AuthRequired && !data.SignInExpired;
             void Add(string key, DashboardWindowKind kind, string title, UsageWindow? window)
             {
                 if (window == null) return;
@@ -124,7 +126,7 @@ public static class DashboardSnapshotBuilder
                     PaceSummary = PaceCalculator.Summarize(pace),
                     // Duplicate source keys cannot identify which window produced a sample.
                     History = BurndownBuilder.Build(ambiguousKeys.Contains(historyKey)
-                        ? [] : history.Where(s => s.WindowKey == historyKey), window, now),
+                        ? [] : history.Where(s => s.WindowKey == historyKey), window, now, forecast: fresh),
                     DailyPeaks = settings.Dashboard is { GraphsByDay: true, ShowGraphs: true } && !ambiguousKeys.Contains(historyKey)
                         ? DailyPeakBuilder.Build(history.Where(s => s.WindowKey == historyKey), today, DailyPeakBuilder.Days(rangeDays), TimeZoneInfo.Local) : [],
                     EarlyResetAtUtc = windowReset != null ? Utc(windowReset.DetectedAtUtc) : null,
@@ -150,7 +152,6 @@ public static class DashboardSnapshotBuilder
                     Utc(cost.LastSuccessfulFetch ?? cost.FetchedAt), TimeZoneInfo.Local));
                 cost = cost.WithLedgerLast30Days(ledger30, today, readingDay);
             }
-            var oldReading = DataAge.OldReadingUtc(Utc(data.FetchedAt), data.DataUpdatedAt);
             var usageAt = Utc(data.LastSuccessfulFetch) ?? (data.HasUsage ? Utc(data.FetchedAt) : (DateTime?)null);
             var staleTimes = new List<DateTime>();
             if (data.UsageIsStale && usageAt.HasValue) staleTimes.Add(usageAt.Value);
@@ -173,7 +174,11 @@ public static class DashboardSnapshotBuilder
                 IncidentUpdateAtUtc = incidentUpdateAtUtc,
                 IsLoading = data.IsLoading,
                 AuthRequired = data.AuthRequired,
-                AuthHint = data.AuthRequired && AccountKey.IsValidProvider(id) ? AuthFailureDetector.GetSignInHint(id) : null,
+                AuthHint = AccountKey.IsValidProvider(id) ? data.AuthRequired ? AuthFailureDetector.GetSignInHint(id)
+                    : data.SignInExpired ? SignInStatus.Text(id, SignInState.Expired) : null : null,
+                SignInExpired = data.SignInExpired,
+                AccountFolder = AccountKey.IsAdditional(id) ? settings.Providers.Where(p => p != null).SelectMany(p => (p.AdditionalAccounts ?? [])
+                    .Where(a => a != null && string.Equals($"{p.Id}:{a.Id}", id, StringComparison.OrdinalIgnoreCase))).FirstOrDefault()?.Home : null,
                 IsStale = data.UsageIsStale || data.StatusIsStale || cost?.IsStale == true || now - Utc(data.FetchedAt) > TimeSpan.FromMinutes(5) || oldReading != null,
                 UsageIsStale = data.UsageIsStale, StatusIsStale = data.StatusIsStale,
                 LastSuccessfulFetchUtc = lastSuccess, LastSuccessfulUsageFetchUtc = usageAt,
@@ -249,7 +254,9 @@ public static class DashboardSnapshotBuilder
                     .OrderByDescending(e => Utc(e.TimestampUtc)).Take(40).ToArray(),
                 RecentAlerts = (inputs.RecentAlerts ?? []).OfType<DashboardAlertEntry>()
                     .OrderByDescending(e => Utc(e.TimestampUtc)).Take(20).ToArray(),
-                CostCache = (inputs.CostCache ?? []).ToArray()
+                CostCache = (inputs.CostCache ?? []).ToArray(),
+                Records = providers.Select(p => new DashboardProviderRecord(p.DisplayName, p.HistorySampleCount, p.HistoryOldestUtc,
+                    p.Cost?.CapturedAtUtc, p.Cost?.Coverage)).ToArray()
             }
         };
     }

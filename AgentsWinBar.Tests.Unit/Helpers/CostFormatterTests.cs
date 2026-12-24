@@ -28,10 +28,10 @@ public class CostFormatterTests
     public void Money_WhenOtherCurrency_KeepsItsCode() => CostFormatter.Money(4m, "EUR").Should().Be("EUR 4.00");
 
     [TestMethod]
-    public void Summary_WhenDataPresent_ExplicitlyCallsItAnEstimate()
+    public void Summary_WhenDataPresent_HasBothPeriods()
     {
         var text = CostFormatter.Summary(new CostData { TodayCostUSD = 1.25m, TodayTokens = 15000, Last30DaysCostUSD = 12m, Last30DaysTokens = 218000000 });
-        text.Should().Be("Est. today $1.25, 15K tokens · 30 days $12.00, 218M tokens");
+        text.Should().Be("Today $1.25, 15K tokens · 30 days $12.00, 218M tokens");
     }
 
     [TestMethod]
@@ -50,4 +50,17 @@ public class CostFormatterTests
         CostFormatter.Coverage(new CostCoverage { Priced = 1200, Estimated = 12 }).Should().Be("1,200 priced · 12 estimated");
         CostFormatter.Coverage(new CostCoverage()).Should().Be("—");
     }
+
+    [TestMethod]
+    [DataRow(842.1, "$842.10")]
+    [DataRow(9999.99, "$9,999.99")]
+    [DataRow(12345.6, "$12,346")]
+    [DataRow(999999.4, "$999,999")]
+    [DataRow(999999.5, "$1.00M")]
+    [DataRow(2961234, "$2.96M")]
+    public void ShortMoney_ShortensOnlyLargeAmounts(double value, string expected) =>
+        CostFormatter.ShortMoney((decimal)value).Should().Be(expected);
+
+    [TestMethod]
+    public void ShortMoney_KeepsAnotherCurrencysName() => CostFormatter.ShortMoney(2_961_234m, "EUR").Should().Be("EUR 2.96M");
 }

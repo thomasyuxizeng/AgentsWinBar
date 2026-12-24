@@ -44,7 +44,7 @@
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
                 <StackPanel x:Name="AllClear" Orientation="Horizontal" Spacing="6" Margin="0,0,12,0" VerticalAlignment="Center" Visibility="Collapsed"
-                            ToolTipService.ToolTip="No incidents, nothing near a limit, no failed or stale data">
+                            ToolTipService.ToolTip="Every account was read, every service is up, and nothing runs out before it resets">
                     <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE73E;" FontSize="12"
                               Foreground="{ThemeResource SystemFillColorSuccessBrush}"/>
                     <TextBlock Text="All clear" FontSize="13" Foreground="{ThemeResource SystemFillColorSuccessBrush}"/>
@@ -103,35 +103,23 @@
                         <StackPanel Spacing="4">
                             <TextBlock Text="NEEDS ATTENTION" Style="{StaticResource SectionCaption}"/>
                             <ItemsRepeater x:Name="AttentionRepeater">
-                                <!-- Not UniformGridLayout: its native measure threw DivideByZeroException while the window
-                                     was resized, which crashed the app -->
                                 <ItemsRepeater.Layout>
-                                    <controls:ColumnsLayout MinItemWidth="380" ColumnSpacing="16" RowSpacing="2"/>
+                                    <controls:WrapLayout ColumnSpacing="28" RowSpacing="2"/>
                                 </ItemsRepeater.Layout>
                                 <ItemsRepeater.ItemTemplate>
                                     <DataTemplate x:DataType="helpers:AttentionItem">
-                                        <HyperlinkButton Padding="0,2" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                        <HyperlinkButton Padding="0,3" HorizontalContentAlignment="Left"
                                                          Tag="{x:Bind ProviderId}"
-                                                         AutomationProperties.Name="{x:Bind views:DashboardFormat.AttentionText(Label, Detail, Hint)}"
-                                                         ToolTipService.ToolTip="{x:Bind views:DashboardFormat.AttentionText(Label, Detail, Hint)}">
-                                            <!-- A Grid, not a horizontal StackPanel: the StackPanel measures its text with unlimited
-                                                 width, so a long list was clipped by the button without ever reaching the ellipsis.
-                                                 The full text is the button's tooltip. -->
+                                                         AutomationProperties.Name="{x:Bind views:DashboardFormat.AttentionText((helpers:AttentionItem))}"
+                                                         ToolTipService.ToolTip="{x:Bind views:DashboardFormat.AttentionText((helpers:AttentionItem))}">
                                             <Grid ColumnSpacing="8">
                                                 <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="Auto"/>
                                                     <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
                                                 </Grid.ColumnDefinitions>
-                                                <Grid Width="8" Height="8" VerticalAlignment="Center">
-                                                    <Ellipse Fill="{ThemeResource SystemFillColorCriticalBrush}"
-                                                             Visibility="{x:Bind views:DashboardFormat.VisCritical(Severity)}"/>
-                                                    <Ellipse Fill="{ThemeResource SystemFillColorCautionBrush}"
-                                                             Visibility="{x:Bind views:DashboardFormat.VisCaution(Severity)}"/>
-                                                </Grid>
-                                                <TextBlock Grid.Column="1" FontSize="13" TextTrimming="CharacterEllipsis"
-                                                           Foreground="{ThemeResource TextFillColorPrimaryBrush}">
-                                                    <Run Text="{x:Bind Label}" FontWeight="SemiBold"/><Run Text="   "/><Run Text="{x:Bind Detail}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                                                </TextBlock>
+                                                <TextBlock Text="{x:Bind Name}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center"
+                                                           Foreground="{ThemeResource TextFillColorPrimaryBrush}"/>
+                                                <controls:StateChip Grid.Column="1" State="{x:Bind Chip}" VerticalAlignment="Center"/>
                                             </Grid>
                                         </HyperlinkButton>
                                     </DataTemplate>
@@ -171,7 +159,7 @@
                         </Grid.RowDefinitions>
                         <TextBlock Text="GRAPHS" Style="{StaticResource SectionCaption}" VerticalAlignment="Center"/>
                         <SelectorBar x:Name="GraphsBar" Grid.Column="1" Padding="0" SelectionChanged="OnGraphsBarChanged" AutomationProperties.Name="What the limit graphs show">
-                            <SelectorBarItem Text="This window" AutomationProperties.Name="Graphs: this window"
+                            <SelectorBarItem Text="Since last reset" AutomationProperties.Name="Graphs: since the last reset"
                                              ToolTipService.ToolTip="Each limit's use since its last reset, and where it is heading"/>
                             <SelectorBarItem Text="Day by day" AutomationProperties.Name="Graphs: day by day"
                                              ToolTipService.ToolTip="How high each limit got each day of the period, up to the 14 days kept"/>

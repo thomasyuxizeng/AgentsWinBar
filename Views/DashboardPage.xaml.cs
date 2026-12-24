@@ -312,14 +312,14 @@ public sealed partial class DashboardPage : Page
     /// </summary>
     private void UpdateSummary(DashboardSnapshot snapshot)
     {
-        var attention = DashboardGlance.Attention(snapshot.Providers);
+        var attention = DashboardGlance.Attention(snapshot.Providers, snapshot.GeneratedAtUtc);
         if (!_attention.SequenceEqual(attention))
         {
             _attention = attention;
             AttentionRepeater.ItemsSource = attention.ToList();
         }
         DashboardFormat.SetVisible(AttentionCard, attention.Count > 0);
-        DashboardFormat.SetVisible(AllClear, DashboardGlance.IsAllClear(snapshot.Providers) && snapshot.Summary.LastRefreshUtc.HasValue);
+        DashboardFormat.SetVisible(AllClear, DashboardGlance.IsAllClear(snapshot.Providers, snapshot.GeneratedAtUtc) && snapshot.Summary.LastRefreshUtc.HasValue);
 
         var hidden = HiddenCards();
         var allowances = _view.ShowAllowances
@@ -402,6 +402,7 @@ public sealed partial class DashboardPage : Page
                 panel = new DashboardProviderPanel { VerticalAlignment = VerticalAlignment.Top };
                 panel.DragHandle.CardId = provider.Id;
                 _drag.Attach(panel.DragHandle);
+                panel.RetryRequested += OnRetryRequested;
                 _panels[provider.Id] = panel;
             }
             if (panel.CurrentData != null && DashboardContent.ProviderPanelStaticEquals(panel.CurrentData, provider))
@@ -419,6 +420,7 @@ public sealed partial class DashboardPage : Page
     private void RemovePanel(DashboardProviderPanel panel)
     {
         _drag.Detach(panel.DragHandle);
+        panel.RetryRequested -= OnRetryRequested;
         panel.Cleanup();
     }
 
@@ -603,11 +605,11 @@ public sealed partial class DashboardPage : Page
     private static double EstimateHeight(DashboardProvider? provider) =>
         provider == null ? 0
             : 115 + provider.Windows.Count * 40
-              + (provider.AuthRequired ? 90 : string.IsNullOrWhiteSpace(provider.Error) ? 0 : 110)
-              + (DashboardFormat.HasIncident(provider) ? 130 : 0)
+              + (DashboardGlance.IsSignedOut(provider) || !string.IsNullOrWhiteSpace(provider.Error) ? 56 : 0)
+              + (DashboardFormat.HasIncident(provider) ? 64 : 0)
               + (provider.Credits != null ? 30 : 0)
               + (provider.Week != null ? 28 : 0)
-              + (provider.Cost != null ? 145 : 0)
+              + (provider.Cost != null ? 165 : 0)
               + ApiSectionHeight(provider.ApiCredits)
               + GeminiApiSectionHeight(provider.GeminiApi);
 
@@ -765,6 +767,7 @@ public sealed partial class DashboardPage : Page
     }
 
     private void OnRefreshClicked(object sender, RoutedEventArgs e) => RefreshRequested?.Invoke(this, EventArgs.Empty);
+    private void OnRetryRequested(object? sender, EventArgs e) => RefreshRequested?.Invoke(this, EventArgs.Empty);
     private void OnSettingsClicked(object sender, RoutedEventArgs e) => SettingsRequested?.Invoke(this, EventArgs.Empty);
     private void OnTopmostClicked(object sender, RoutedEventArgs e) => TopmostChanged?.Invoke(this, TopmostToggle.IsChecked == true);
     private void OnFullScreenClicked(object sender, RoutedEventArgs e) => FullScreenChanged?.Invoke(this, FullScreenToggle.IsChecked == true);
