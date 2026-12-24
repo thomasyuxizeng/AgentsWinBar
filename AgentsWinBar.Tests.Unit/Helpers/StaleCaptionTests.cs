@@ -107,4 +107,13 @@ public class StaleCaptionTests
 
     [TestMethod]
     public void Footer_BeforeAnyRefresh_SaysSo() => StaleCaption.Footer(default, Now).Should().Be("Not updated yet");
+
+    [TestMethod]
+    [DataRow(3, "<1m old")]
+    [DataRow(60, "1m old")]
+    [DataRow(19 * 3600, "19h old")]
+    public void Old_IsTheAgeAlone(int secondsAgo, string expected) => StaleCaption.Old(Now.AddSeconds(-secondsAgo), Now).Should().Be(expected);
+
+    [TestMethod]
+    public void Old_WhenTheTimeIsUnknown_StillSaysSo() => StaleCaption.Old(null, Now).Should().Be("Old");
 }

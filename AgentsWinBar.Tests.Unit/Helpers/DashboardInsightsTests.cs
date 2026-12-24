@@ -144,4 +144,15 @@ public class DashboardInsightsTests
         DashboardInsights.TrendText(10, 0, 7).Should().BeNull();
         DashboardInsights.ChangePercent(10, 0).Should().BeNull();
     }
+
+    [TestMethod]
+    public void TrendShort_IsTheChangeAlone()
+    {
+        DashboardInsights.TrendShort(123, 100, 7).Should().Be("23%");
+        DashboardInsights.TrendShort(80, 100, 30).Should().Be("20%");
+        DashboardInsights.TrendShort(102, 100, 30).Should().Be("≈");
+        DashboardInsights.TrendShort(1200, 100, 7).Should().Be("12x");
+        DashboardInsights.TrendShort(10, null, 7).Should().BeEmpty();
+        DashboardInsights.TrendShort(20, 112.3m, 1).Should().BeEmpty();
+    }
 }

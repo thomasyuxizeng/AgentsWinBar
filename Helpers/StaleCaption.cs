@@ -14,6 +14,13 @@ public static class StaleCaption
             : $"{(int)span.TotalDays}d ago";
     }
 
+    /// <summary>The short form beside a warning mark: "19h old", or "Old" when the time is not known.</summary>
+    public static string Old(DateTime? utc, DateTime nowUtc) => utc is not { } at ? "Old" : Age(at, nowUtc) switch
+    {
+        "just now" => "<1m old",
+        var age => age.Replace(" ago", " old")
+    };
+
     /// <summary>Empty when <paramref name="isStale"/> is false, so fresh data shows no extra text.</summary>
     public static string Text(bool isStale, DateTime? lastSuccessUtc, DateTime nowUtc) =>
         !isStale ? string.Empty

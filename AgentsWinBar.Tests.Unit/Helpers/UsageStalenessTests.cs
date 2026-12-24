@@ -169,4 +169,17 @@ public class UsageStalenessTests
     [TestMethod]
     public void Tooltip_WhenStaleWithoutReason_SaysNoNewNumbersCame() =>
         UsageStaleness.Tooltip(Shown() with { UsageIsStale = true }, Now).Should().Contain("did not return new numbers");
+
+    // Short
+
+    [TestMethod]
+    public void Short_WhenFresh_IsEmpty() => UsageStaleness.Short(Shown(), Now).Should().BeEmpty();
+
+    [TestMethod]
+    public void Short_WhenOld_SaysHowOldAndWhy()
+    {
+        var old = Shown() with { LastSuccessfulFetch = Now.AddHours(-19) };
+        UsageStaleness.Short(old with { SignInExpired = true }, Now).Should().Be("19h old · sign-in expired");
+        UsageStaleness.Short(old with { UsageIsStale = true }, Now).Should().Be("19h old");
+    }
 }

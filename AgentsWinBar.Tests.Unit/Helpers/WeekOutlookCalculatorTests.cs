@@ -124,4 +124,20 @@ public class WeekOutlookCalculatorTests
 
     [TestMethod]
     public void Text_WithNothingToSay_IsEmpty() => WeekOutlookCalculator.Text(null).Should().BeEmpty();
+
+    [TestMethod]
+    [DataRow(0.0, false, "<½")]
+    [DataRow(0.5, false, "≈0.5")]
+    [DataRow(2.5, false, "≈2.5")]
+    [DataRow(12.0, false, "≈12")]
+    [DataRow(12.0, true, "Plenty")]
+    public void SessionsLeft_IsTheCountAlone(double sessions, bool fitReset, string expected) =>
+        WeekOutlookCalculator.SessionsLeft(new WeekOutlook(sessions, fitReset, 94)).Should().Be(expected);
+
+    [TestMethod]
+    public void SessionsLeft_WhenUnknown_IsEmpty()
+    {
+        WeekOutlookCalculator.SessionsLeft(null).Should().BeEmpty();
+        WeekOutlookCalculator.SessionsLeft(new WeekOutlook(null, false, 94)).Should().BeEmpty();
+    }
 }
