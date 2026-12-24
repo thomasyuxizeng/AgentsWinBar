@@ -26,7 +26,7 @@
     <!-- Name, value, detail -->
     <Grid x:Name="Root" ColumnSpacing="10" RowSpacing="2" Background="Transparent">
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="*" MinWidth="44"/>
             <ColumnDefinition Width="Auto"/>
             <ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>

@@ -7,7 +7,7 @@ namespace AgentsWinBar.Controls;
 /// <summary>"Where to work next": every account's allowance in the order it is best used (see <see cref="AllowanceRanking"/>). Rows are reused in place.</summary>
 public sealed partial class AllowancesCard : UserControl
 {
-    private const double CompactBelow = 640;
+    private const double CompactBelow = 670;
     private readonly List<AllowanceRow> _rows = [];
     private bool _compact;
     private bool _disposed;
@@ -63,7 +63,7 @@ public sealed partial class AllowancesCard : UserControl
             var compact = e.NewSize.Width < CompactBelow;
             if (compact == _compact) return;
             _compact = compact;
-            NoteCaptionColumn.Width = new GridLength(compact ? 0 : 156);
+            NoteCaptionColumn.Width = new GridLength(compact ? 0 : 184);
             NameCaptionColumn.Width = new GridLength(compact ? 156 : 148);
             Captions.Margin = new Thickness(0, 0, compact ? -12 : 0, 0);
             foreach (var row in _rows) row.SetCompact(compact);

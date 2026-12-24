@@ -13,7 +13,7 @@ namespace AgentsWinBar.Controls;
 /// </summary>
 public sealed partial class WindowHeader : UserControl
 {
-    public const double PaceWidth = 84, ResetWidth = 54, UsedWidth = 42, Gap = 8;
+    public const double PaceWidth = 102, ResetWidth = 54, UsedWidth = 42, Gap = 8;
 
     public static readonly DependencyProperty LineProperty = DependencyProperty.Register(nameof(Line), typeof(WindowLine), typeof(WindowHeader),
         new PropertyMetadata(null, static (d, _) => ((WindowHeader)d).Apply()));

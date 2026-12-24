@@ -90,7 +90,7 @@ public sealed partial class AllowanceRow : UserControl
     {
         if (_compact == compact) return;
         _compact = compact;
-        NoteColumn.Width = new GridLength(compact ? 0 : 156);
+        NoteColumn.Width = new GridLength(compact ? 0 : 184);
         NameColumn.Width = new GridLength(compact ? 156 : 148);
         Grid.SetRow(NoteHost, compact ? 1 : 0);
         Grid.SetColumn(NoteHost, compact ? 1 : 6);

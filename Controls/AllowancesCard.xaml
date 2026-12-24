@@ -40,7 +40,7 @@
                         <ColumnDefinition Width="40"/>
                         <ColumnDefinition Width="56"/>
                         <ColumnDefinition Width="68"/>
-                        <ColumnDefinition x:Name="NoteCaptionColumn" Width="156"/>
+                        <ColumnDefinition x:Name="NoteCaptionColumn" Width="184"/>
                     </Grid.ColumnDefinitions>
                     <TextBlock Grid.Column="3" Text="Left" Style="{StaticResource ColumnCaption}"/>
                     <TextBlock Grid.Column="4" Text="Resets in" Style="{StaticResource ColumnCaption}"/>

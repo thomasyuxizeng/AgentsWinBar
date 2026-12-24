@@ -17,7 +17,7 @@
                 <ColumnDefinition Width="40"/>
                 <ColumnDefinition Width="56"/>
                 <ColumnDefinition Width="68"/>
-                <ColumnDefinition x:Name="NoteColumn" Width="156"/>
+                <ColumnDefinition x:Name="NoteColumn" Width="184"/>
             </Grid.ColumnDefinitions>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
