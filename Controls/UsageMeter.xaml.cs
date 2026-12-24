@@ -66,7 +66,7 @@ public sealed partial class UsageMeter : UserControl
         set => SetValue(AccentProperty, value);
     }
 
-    /// <summary>Amber and red replace the window's own colour too, as the taskbar strip and the overlay have no chip to say the state.</summary>
+    /// <summary>Amber and red replace the window's own colour too, as the taskbar strip and the overlay have no words to say the state.</summary>
     public static readonly DependencyProperty StateFirstProperty = DependencyProperty.Register(nameof(StateFirst),
         typeof(bool), typeof(UsageMeter), new PropertyMetadata(false, OnPercentChanged));
 

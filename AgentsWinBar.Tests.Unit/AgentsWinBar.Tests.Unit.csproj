@@ -93,6 +93,7 @@
     <Compile Include="..\Helpers\IncidentCaption.cs" Link="Linked\IncidentCaption.cs" />
     <Compile Include="..\Helpers\StatusDetailCaption.cs" Link="Linked\StatusDetailCaption.cs" />
     <Compile Include="..\Helpers\UsageThresholds.cs" Link="Linked\UsageThresholds.cs" />
+    <Compile Include="..\Helpers\StateEmphasis.cs" Link="Linked\StateEmphasis.cs" />
     <Compile Include="..\Services\IActivityLog.cs" Link="Linked\IActivityLog.cs" />
     <Compile Include="..\Services\ActivityLog.cs" Link="Linked\ActivityLog.cs" />
     <Compile Include="..\Services\IDashboardService.cs" Link="Linked\IDashboardService.cs" />

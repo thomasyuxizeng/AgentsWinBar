@@ -9,12 +9,7 @@
     <!-- A button: a row leads to its card, by mouse and by keyboard. The margin keeps its text on the card's own edge -->
     <Button x:Name="RowButton" Click="OnClick" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
             Background="Transparent" BorderThickness="0" Padding="8,4" Margin="-8,0" CornerRadius="4">
-        <Grid x:Name="Root" RowSpacing="2">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto"/>
-            </Grid.RowDefinitions>
-
+        <Grid x:Name="Root">
             <Viewbox Width="16" Height="16" VerticalAlignment="Center">
                 <PathIcon x:Name="Icon" Foreground="{ThemeResource TextFillColorPrimaryBrush}"/>
             </Viewbox>
@@ -28,6 +23,8 @@
                         Background="{ThemeResource AccentFillColorDefaultBrush}">
                     <TextBlock Text="Use next" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"/>
                 </Border>
+                <!-- In the pill's place: how old the numbers are; such an account is never the one to use next -->
+                <controls:StateText x:Name="AgeText" Grid.Column="1" Visibility="Collapsed"/>
             </Grid>
 
             <!-- The week's own bar, as on the account's card -->
@@ -41,8 +38,8 @@
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
             <TextBlock x:Name="UnusedText" Grid.Column="6" FontSize="12" Typography.NumeralAlignment="Tabular" TextAlignment="Right" VerticalAlignment="Center"
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-            <!-- What stands in the way instead; under the name when a narrow row has no room for its words -->
-            <controls:StateChip x:Name="Chip" Grid.Column="6" HorizontalAlignment="Right" VerticalAlignment="Center" Visibility="Collapsed"/>
+            <!-- What can stop the work before the week does -->
+            <TextBlock x:Name="SessionText" Grid.Column="7" FontSize="12" Typography.NumeralAlignment="Tabular" TextAlignment="Right" VerticalAlignment="Center"/>
         </Grid>
     </Button>
 </UserControl>

@@ -34,6 +34,7 @@
                     <TextBlock Grid.Column="4" Text="Resets in" Style="{StaticResource ColumnCaption}"/>
                     <TextBlock Grid.Column="5" Text="Left per day" Style="{StaticResource ColumnCaption}"/>
                     <TextBlock Grid.Column="6" Text="Unused at reset" Style="{StaticResource ColumnCaption}"/>
+                    <TextBlock Grid.Column="7" Text="5-hour used" Style="{StaticResource ColumnCaption}"/>
                 </Grid>
             </Grid>
             <StackPanel x:Name="Rows" Spacing="0"/>

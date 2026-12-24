@@ -150,7 +150,7 @@ public sealed partial class ProviderDetailPage : Page
                 Helpers.BurndownBuilder.Build(_history?.Get(data.Provider, key) ?? [], window, now, forecast: oldReading == null));
         WindowsHost.Opacity = oldReading != null ? DashboardFormat.OldNumbersOpacity : 1;
         DashboardFormat.SetVisible(WindowsHost, windows.Count > 0);
-        AgeChip.Set(oldReading != null ? Helpers.PaceMark.RunsOut : Helpers.PaceMark.None, oldReading is { } read ? Helpers.StaleCaption.Old(read, now) : string.Empty);
+        AgeText.Set(oldReading is { } read ? new(Helpers.StateEmphasis.Caution, Helpers.StaleCaption.Old(read, now)) : null);
     }
 
     /// <summary>What is wrong, one row each: no sign-in, a failed refresh (unless that is why), an incident at the provider.</summary>

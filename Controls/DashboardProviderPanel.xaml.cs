@@ -414,10 +414,9 @@ public sealed partial class DashboardProviderPanel : UserControl
     {
         var line = WindowLine.For(api, DateTime.UtcNow);
         ApiMeter.Show(line);
-        ApiChip.Set(line.Mark, line.AtReset);
-        var chip = line.Mark is PaceMark.RunsOut;
-        DashboardFormat.SetText(ApiAtResetText, chip ? string.Empty : line.AtReset);
-        DashboardFormat.SetVisible(ApiAtResetText, !chip);
+        DashboardFormat.SetText(ApiAtResetText, line.AtReset);
+        // As in the table above: the chip, if any, is in Needs attention
+        BarColours.Emphasise(ApiAtResetText, line.Emphasis == StateEmphasis.Chip ? StateEmphasis.Caution : line.Emphasis);
         // Over the budget the red amount beside the total already says it
         DashboardFormat.SetVisible(ApiAtResetFact, line.Mark != PaceMark.AtLimit);
     }

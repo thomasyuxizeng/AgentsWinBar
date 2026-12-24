@@ -3,11 +3,8 @@ using AgentsWinBar.Models;
 
 namespace AgentsWinBar.Helpers;
 
-/// <summary>The one state a usage window's row marks, by urgency; <see cref="Forecast"/> is a plain number, the others are chips.</summary>
-public enum PaceMark { None, Forecast, ResetEarly, RunsOut, AtLimit }
-
-/// <summary>A chip: its colour (<see cref="PaceMark.AtLimit"/> red, <see cref="PaceMark.RunsOut"/> amber) and its two or three words.</summary>
-public sealed record ChipState(PaceMark Mark, string Text);
+/// <summary>Where a usage window is heading: no forecast, a percentage at the reset, out before it, or already at the limit.</summary>
+public enum PaceMark { None, Forecast, RunsOut, AtLimit }
 
 /// <summary>
 /// One usage window as a row of short values, the same on every screen: name, percent used, where it will be at the reset and the time
@@ -27,6 +24,9 @@ public sealed record WindowLine(string Title, string Percent, string Reset, Pace
 {
     /// <summary>The bar's own tooltip: the facts of <see cref="Tip"/>, with the forecast under the name of the bar's marker.</summary>
     public string BarTip { get; init; } = Tip;
+
+    /// <summary>How strongly <see cref="AtReset"/> is shown.</summary>
+    public StateEmphasis Emphasis { get; init; }
 
     public const string NoValue = "—";
 
@@ -104,7 +104,7 @@ public sealed record WindowLine(string Title, string Percent, string Reset, Pace
         return new WindowLine(title, percent, shortReset.Length > 0 ? shortReset : NoValue, mark, atReset, used,
             mark switch { PaceMark.RunsOut => 100, PaceMark.Forecast => Math.Round(forecast.ProjectedUsedAtReset), _ => -1 },
             elapsed is { } share ? $"{share:F0}%" : NoValue, earlyDetail.Length > 0,
-            Tip(paceLine), TimePercent: elapsed is { } passed ? Math.Round(passed, 1) : -1) { BarTip = Tip(markerLine) };
+            Tip(paceLine), TimePercent: elapsed is { } passed ? Math.Round(passed, 1) : -1) { BarTip = Tip(markerLine), Emphasis = ChipRule.For(mark, forecast.MinutesToLimit) };
     }
 
     /// <summary>

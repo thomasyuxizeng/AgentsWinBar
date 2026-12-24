@@ -96,7 +96,7 @@
             <Border x:Name="ArrangeHost" Visibility="Collapsed"/>
             <StackPanel x:Name="ContentStack" Spacing="16">
 
-                <!-- What is wrong, across providers; each entry leads to its card. Gone when nothing is -->
+                <!-- What is urgent now, across providers; each entry leads to its card. Gone when nothing is -->
                 <Border x:Name="AttentionCard" Visibility="Collapsed" Padding="20,10,20,8" CornerRadius="8" BorderThickness="1"
                         Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                         BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
@@ -119,7 +119,7 @@
                                                 </Grid.ColumnDefinitions>
                                                 <TextBlock Text="{x:Bind Name}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center"
                                                            Foreground="{ThemeResource TextFillColorPrimaryBrush}"/>
-                                                <controls:StateChip Grid.Column="1" State="{x:Bind Chip}" VerticalAlignment="Center"/>
+                                                <controls:StateText Grid.Column="1" State="{x:Bind State}" FontSize="13"/>
                                             </Grid>
                                         </HyperlinkButton>
                                     </DataTemplate>

@@ -9,16 +9,16 @@ public static class CardNarration
     /// The account's state for the card's corner: "Signed out", the age of numbers that could not be refreshed ("19h old"), or "Refresh failed"
     /// without any. Null while all is well.
     /// </summary>
-    public static ChipState? State(UsageData data, DateTime nowUtc) =>
-        UsageStaleness.IsSignedOut(data) ? new(PaceMark.RunsOut, "Signed out")
-        : UsageStaleness.OldReadingUtc(data) is { } read ? new(PaceMark.RunsOut, StaleCaption.Old(read, nowUtc))
-        : data.HasError && !HasNumbers(data) ? new(PaceMark.RunsOut, "Refresh failed") : null;
+    public static StateLabel? State(UsageData data, DateTime nowUtc) =>
+        UsageStaleness.IsSignedOut(data) ? new(StateEmphasis.Critical, "Signed out")
+        : UsageStaleness.OldReadingUtc(data) is { } read ? new(StateEmphasis.Caution, StaleCaption.Old(read, nowUtc))
+        : data.HasError && !HasNumbers(data) ? new(StateEmphasis.Critical, "Refresh failed") : null;
 
     /// <summary>What <see cref="State"/> leaves out, for the line under it: the age of a signed-out account's numbers, or that a refresh failed.</summary>
-    public static string StateDetail(UsageData data, DateTime nowUtc) =>
-        UsageStaleness.OldReadingUtc(data) is not { } read ? string.Empty
-        : UsageStaleness.IsSignedOut(data) ? StaleCaption.Old(read, nowUtc)
-        : data.HasError ? "Refresh failed" : string.Empty;
+    public static StateLabel? StateDetail(UsageData data, DateTime nowUtc) =>
+        UsageStaleness.OldReadingUtc(data) is not { } read ? null
+        : UsageStaleness.IsSignedOut(data) ? new(StateEmphasis.Caution, StaleCaption.Old(read, nowUtc))
+        : data.HasError ? new(StateEmphasis.Critical, "Refresh failed") : null;
 
     /// <summary>The card's line in place of its bars; empty when <see cref="State"/> already says why there are none.</summary>
     public static string NoNumbers(UsageData data) =>
@@ -47,7 +47,7 @@ public static class CardNarration
                 return;
             }
             var reset = window.ResetText;
-            // The card's chip, in words; an old reading says nothing about the pace since
+            // The card's forecast, in words; an old reading says nothing about the pace since
             var pace = oldReading != null ? new(PaceKind.Unknown) : PaceCalculator.Project(window.Percent, window.WindowMinutes, window.ResetAt, nowUtc);
             parts.Add($"{title} {window.PercentText} used" + (reset.Length > 0 ? $", {char.ToLowerInvariant(reset[0])}{reset[1..]}" : string.Empty)
                 + (pace.Kind == PaceKind.WillRunOut ? $", runs out in {PaceCalculator.FormatDuration(pace.MinutesToLimit)}" : string.Empty));

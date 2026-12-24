@@ -9,12 +9,12 @@ namespace AgentsWinBar.Controls;
 /// <summary>
 /// The line over a usage bar, under the headings of a <see cref="WindowCaptions"/>. In the dashboard (<see cref="IsTable"/>) its columns are used now,
 /// at the reset, how much of the time has passed (details only) and the time to the reset. The narrow flyout has the time to the reset and
-/// the percent used, with a chip beside the name when the limit is reached or will be: there the pale part of the bar shows the forecast.
+/// the percent used, and before them the state when it matters now (<see cref="ChipRule"/>): a later forecast is the bar's marker.
 /// </summary>
 public sealed partial class WindowHeader : UserControl
 {
     private const double UsedWidth = 42, AtResetWidth = 90, ElapsedWidth = 46, ResetWidth = 52, Gap = 8;
-    private const double NarrowResetWidth = 45, NarrowUsedWidth = 32, NarrowGap = 5, NarrowChipGap = 4;
+    private const double NarrowResetWidth = 45, NarrowUsedWidth = 32, NarrowGap = 5, NarrowStateGap = 4, NarrowAfterStateGap = 9;
 
     public static readonly DependencyProperty LineProperty = DependencyProperty.Register(nameof(Line), typeof(WindowLine), typeof(WindowHeader),
         new PropertyMetadata(null, static (d, e) =>
@@ -41,7 +41,8 @@ public sealed partial class WindowHeader : UserControl
             _table = value;
             TitleText.FontSize = UsedText.FontSize = value ? 14 : 12;
             TitleText.FontWeight = value ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
-            Chip.IsNarrow = !value;
+            // The dashboard has its chip in Needs attention
+            AtReset.CanFill = !value;
             ArrangeColumns();
             Apply();
         }
@@ -57,7 +58,6 @@ public sealed partial class WindowHeader : UserControl
     public WindowHeader()
     {
         InitializeComponent();
-        Chip.IsNarrow = true;
         ArrangeColumns();
     }
 
@@ -86,9 +86,9 @@ public sealed partial class WindowHeader : UserControl
         }
         else
         {
-            // A row's time takes only its own width, still ending under its heading: the chip and the name need the rest
-            if (showAtReset) Column(atReset, 0, NarrowChipGap, auto: true);
-            Column(reset, NarrowResetWidth, NarrowGap, auto: showAtReset);
+            // A row's time takes only its own width, still ending under its heading: the state and the name need the rest
+            if (showAtReset) Column(atReset, 0, NarrowStateGap, auto: true);
+            Column(reset, NarrowResetWidth, showAtReset ? NarrowAfterStateGap : NarrowGap, auto: showAtReset);
             Column(used, NarrowUsedWidth, NarrowGap);
         }
     }
@@ -101,12 +101,10 @@ public sealed partial class WindowHeader : UserControl
         BarColours.ShowState(UsedText, line);
         DashboardFormat.SetText(ElapsedText, line.Elapsed);
         DashboardFormat.SetText(ResetText, line.Reset);
-        Chip.Set(line.Mark, line.AtReset);
-        var plain = _table && line.Mark is not (PaceMark.AtLimit or PaceMark.RunsOut);
-        DashboardFormat.SetVisible(AtResetText, plain);
-        if (plain) DashboardFormat.SetText(AtResetText, line.AtReset);
-        // A narrow row has room for one chip, and the warning matters more
-        EarlyChip.Set(line.ResetEarly && (_table || line.Mark is not (PaceMark.AtLimit or PaceMark.RunsOut)) ? PaceMark.ResetEarly : PaceMark.None, "Reset early");
+        var matters = line.Emphasis != StateEmphasis.Plain;
+        AtReset.Set(_table || matters ? new(line.Emphasis, line.AtReset) : null);
+        // A narrow row has room for one of them, and the warning matters more
+        DashboardFormat.SetVisible(EarlyText, line.ResetEarly && (_table || !matters));
         ToolTipService.SetToolTip(Root, line.Tip.Length > 0 ? line.Tip : null);
         AutomationProperties.SetName(this, line.Tip.Replace("\n", ". "));
     }

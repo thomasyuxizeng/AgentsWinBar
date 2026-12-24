@@ -103,11 +103,10 @@ public sealed partial class ProviderCard : UserControl
 
         // What is wrong with the account, in the corner; the headings give way to it
         var state = Helpers.CardNarration.State(Data, now);
-        StateChip.Set(state?.Mark ?? Helpers.PaceMark.None, state?.Text ?? string.Empty);
-        DashboardFormat.SetText(StateDetailText, Helpers.CardNarration.StateDetail(Data, now));
+        AccountState.Set(state);
         var stateTip = string.Join('\n', new[] { Helpers.UsageStaleness.Caption(Data, now), Helpers.UsageStaleness.Tooltip(Data, now) }.Where(t => t.Length > 0));
         if (stateTip.Length == 0 && state != null) stateTip = Helpers.CardNarration.ProblemDetail(Data);
-        ToolTipService.SetToolTip(StateChip, stateTip.Length > 0 ? stateTip : null);
+        ToolTipService.SetToolTip(AccountState, stateTip.Length > 0 ? stateTip : null);
         Grid.SetRow(Captions, state != null ? 1 : 0);
 
         var incident = Helpers.ProviderStatusPresentation.IsIncident(Data.ServiceStatus);
@@ -154,7 +153,7 @@ public sealed partial class ProviderCard : UserControl
         ExtraList.Visibility = extras.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
         DashboardFormat.SetVisible(Captions, hasAnyData);
-        DashboardFormat.SetVisible(StateDetailText, hasAnyData && StateDetailText.Text.Length > 0);
+        StateDetailText.Set(hasAnyData ? Helpers.CardNarration.StateDetail(Data, now) : null);
         SessionSection.Opacity = WeeklySection.Opacity = ExtraList.Opacity = oldReading != null ? DashboardFormat.OldNumbersOpacity : 1;
         if (hasAnyData)
         {

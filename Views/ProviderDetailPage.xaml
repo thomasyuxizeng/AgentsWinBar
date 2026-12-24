@@ -65,7 +65,7 @@
                 Style="{StaticResource BodyStrongTextBlockStyle}"
                 VerticalAlignment="Center"/>
             <!-- How old the numbers are, when they could not be refreshed -->
-            <controls:StateChip x:Name="AgeChip" Grid.Column="3" Margin="8,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"/>
+            <controls:StateText x:Name="AgeText" Grid.Column="3" Margin="8,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"/>
         </Grid>
 
         <!-- Content -->

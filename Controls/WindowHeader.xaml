@@ -13,14 +13,13 @@
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
             <TextBlock x:Name="TitleText" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-            <controls:StateChip x:Name="EarlyChip" Grid.Column="1" Visibility="Collapsed"/>
+            <TextBlock x:Name="EarlyText" Grid.Column="1" Text="Reset early" FontSize="11" VerticalAlignment="Center" Visibility="Collapsed"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
         </Grid>
         <TextBlock x:Name="UsedText" FontSize="12" FontWeight="SemiBold" TextAlignment="Right" VerticalAlignment="Center"
                    Typography.NumeralAlignment="Tabular"/>
         <Grid x:Name="AtResetHost">
-            <controls:StateChip x:Name="Chip" HorizontalAlignment="Right" Visibility="Collapsed"/>
-            <TextBlock x:Name="AtResetText" FontSize="12" TextAlignment="Right" VerticalAlignment="Center" Visibility="Collapsed"
-                       Typography.NumeralAlignment="Tabular" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+            <controls:StateText x:Name="AtReset" HorizontalAlignment="Right" Visibility="Collapsed"/>
         </Grid>
         <TextBlock x:Name="ElapsedText" FontSize="12" TextAlignment="Right" VerticalAlignment="Center" Visibility="Collapsed"
                    Typography.NumeralAlignment="Tabular" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>

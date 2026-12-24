@@ -17,8 +17,8 @@ public class DashboardGlanceTests
         };
         var items = DashboardGlance.Attention([Provider("codex") with { Error = "Network error" }, signedOut], Now);
         items.Should().HaveCount(2);
-        items[0].Should().Be(new AttentionItem("Codex", new(PaceMark.AtLimit, "Refresh failed"), "codex", "Network error"));
-        items[1].Should().Be(new AttentionItem("Claude", new(PaceMark.AtLimit, "Signed out"), "claude", "Sign in again in WSL."));
+        items[0].Should().Be(new AttentionItem("Codex", new(StateEmphasis.Critical, "Refresh failed"), "codex", "Network error"));
+        items[1].Should().Be(new AttentionItem("Claude", new(StateEmphasis.Critical, "Signed out"), "claude", "Sign in again in WSL."));
     }
 
     private static readonly DateTime Reset = new(2026, 10, 15, 21, 0, 0, DateTimeKind.Utc);
@@ -45,27 +45,27 @@ public class DashboardGlanceTests
     public void Attention_WhenNull_ReturnsEmpty() => DashboardGlance.Attention(null, Now).Should().BeEmpty();
 
     [TestMethod]
-    public void Attention_ListsEveryWindowOnItsOwn_ReachedThenSoonestToRunOutThenNearlyOut()
+    public void Attention_ListsLimitsReachedThenThoseOutWithinTheHour_AndNoLaterForecast()
     {
         var providers = new[]
         {
             Provider("claude", Window("5-hour", 92), Window("Weekly", 78, pace: PaceKind.WillRunOut, minutesToLimit: 1920)),
-            Provider("codex", Window("5-hour", 96, pace: PaceKind.WillRunOut, minutesToLimit: 5), Window("Weekly", 100))
+            Provider("codex", Window("5-hour", 96, pace: PaceKind.WillRunOut, minutesToLimit: 5), Window("Weekly", 100, Now.AddHours(50))),
+            Provider("gemini", Window("5-hour", 80, pace: PaceKind.WillRunOut, minutesToLimit: 60), Window("Weekly", 93, pace: PaceKind.WillRunOut, minutesToLimit: 61))
         };
 
         DashboardGlance.Attention(providers, Now).Should().Equal(
-            new AttentionItem("Codex weekly", new(PaceMark.AtLimit, "At limit"), "codex"),
-            new AttentionItem("Codex 5-hour", new(PaceMark.RunsOut, "Out in 5m"), "codex"),
-            new AttentionItem("Claude weekly", new(PaceMark.RunsOut, "Out in 1d 8h"), "claude"),
-            new AttentionItem("Claude 5-hour", new(PaceMark.AtLimit, "92% used"), "claude"));
+            new AttentionItem("Codex weekly", new(StateEmphasis.Critical, "At limit, back in 2d 2h"), "codex"),
+            new AttentionItem("Codex 5-hour", new(StateEmphasis.Chip, "Out in 5m"), "codex"),
+            new AttentionItem("Gemini 5-hour", new(StateEmphasis.Chip, "Out in 1h 0m"), "gemini"));
     }
 
     [TestMethod]
-    public void Attention_AWindowThatLastsToItsReset_IsNotListedBelowTheCriticalMark() =>
-        DashboardGlance.Attention([Provider("claude", Window("Weekly", 87))], Now).Should().BeEmpty();
+    public void Attention_AWindowThatLastsToItsReset_IsNotListed() =>
+        DashboardGlance.Attention([Provider("claude", Window("Weekly", 97))], Now).Should().BeEmpty();
 
     [TestMethod]
-    public void Attention_WhenIncidentAndFetchError_OrdersTheFailureFirst()
+    public void Attention_WhenTheServiceIsOnlyDisturbed_ListsTheFailedRefreshAlone()
     {
         var minor = Provider("codex") with
         {
@@ -74,8 +74,7 @@ public class DashboardGlanceTests
         var failed = Provider("gemini") with { Error = "Request timed out", UsageIsStale = true };
 
         DashboardGlance.Attention([minor, failed], Now).Should().Equal(
-            new AttentionItem("Gemini", new(PaceMark.AtLimit, "Refresh failed"), "gemini", "Request timed out"),
-            new AttentionItem("Codex service", new(PaceMark.RunsOut, "Partial System Degradation"), "codex"));
+            new AttentionItem("Gemini", new(StateEmphasis.Critical, "Refresh failed"), "gemini", "Request timed out"));
     }
 
     [TestMethod]
@@ -83,7 +82,7 @@ public class DashboardGlanceTests
     {
         var major = Provider("claude") with { ServiceStatus = new ProviderStatus { Indicator = ProviderStatusIndicator.Major } };
 
-        DashboardGlance.Attention([major], Now).Should().ContainSingle().Which.Chip.Mark.Should().Be(PaceMark.AtLimit);
+        DashboardGlance.Attention([major], Now).Should().ContainSingle().Which.State.Emphasis.Should().Be(StateEmphasis.Critical);
     }
 
     [TestMethod]
@@ -96,12 +95,12 @@ public class DashboardGlanceTests
     }
 
     [TestMethod]
-    public void Attention_WhenUsageIsOld_SaysHowOldAndMakesNoForecast()
+    public void Attention_WhenUsageIsOld_MakesNoForecastFromIt()
     {
         var old = Provider("claude", Window("5-hour", 80, pace: PaceKind.WillRunOut)) with { OldReadingUtc = Now.AddHours(-19) };
         var statusOnly = Provider("codex", Window("5-hour", 20)) with { StatusIsStale = true };
 
-        DashboardGlance.Attention([old, statusOnly], Now).Should().Equal(new AttentionItem("Claude", new(PaceMark.RunsOut, "19h old"), "claude"));
+        DashboardGlance.Attention([old, statusOnly], Now).Should().BeEmpty();
     }
 
     [TestMethod]
@@ -109,16 +108,12 @@ public class DashboardGlanceTests
     {
         var claude = Provider("claude") with { ApiCredits = Api(114.6, over: true) with { SpentUsd = 229.13m } };
 
-        DashboardGlance.Attention([claude], Now).Should().Equal(new AttentionItem("API credits", new(PaceMark.AtLimit, "Over by $29.13"), "claude"));
+        DashboardGlance.Attention([claude], Now).Should().Equal(new AttentionItem("API credits", new(StateEmphasis.Critical, "Over by $29.13"), "claude"));
     }
 
     [TestMethod]
-    public void Attention_WhenApiCreditsNearlyUsed_SaysHowMuch()
-    {
-        DashboardGlance.Attention([Provider("claude") with { ApiCredits = Api(90.9) }], Now).Should().Equal(
-            new AttentionItem("API credits", new(PaceMark.AtLimit, "91% used"), "claude"));
-        DashboardGlance.Attention([Provider("claude") with { ApiCredits = Api(80.9) }], Now).Should().BeEmpty();
-    }
+    public void Attention_WhenApiCreditsAreOnlyNearlyUsed_LeavesThemToTheCard() =>
+        DashboardGlance.Attention([Provider("claude") with { ApiCredits = Api(90.9) }], Now).Should().BeEmpty();
 
     [TestMethod]
     public void Attention_WhenApiCreditsNotOk_AddsNothing()
@@ -178,6 +173,27 @@ public class DashboardGlanceTests
         DashboardGlance.IsAllClear([Provider("claude")], Now).Should().BeFalse();
         DashboardGlance.IsAllClear([Provider("claude", Window("5-hour", 95))], Now).Should().BeFalse();
         DashboardGlance.IsAllClear([Provider("claude", Window("5-hour", 20)), Provider("codex")], Now).Should().BeTrue();
+        // A forecast days out is no warning
+        DashboardGlance.IsAllClear([Provider("claude", Window("Weekly", 20, pace: PaceKind.WillRunOut, minutesToLimit: 2000))], Now).Should().BeTrue();
+    }
+
+    [TestMethod]
+    public void IsAllClear_WhenACardHasAWarningThatIsNotListed_IsFalse()
+    {
+        var fine = Provider("claude", Window("5-hour", 20));
+        DashboardProvider[] warned =
+        [
+            fine with { OldReadingUtc = Now.AddHours(-1) },
+            fine with { ServiceStatus = new ProviderStatus { Indicator = ProviderStatusIndicator.Minor } },
+            fine with { ApiCredits = Api(95) },
+            Provider("claude", Window("Weekly", 60, pace: PaceKind.WillRunOut, minutesToLimit: 500))
+        ];
+
+        foreach (var provider in warned)
+        {
+            DashboardGlance.Attention([provider], Now).Should().BeEmpty();
+            DashboardGlance.IsAllClear([provider], Now).Should().BeFalse();
+        }
     }
 
     [TestMethod]

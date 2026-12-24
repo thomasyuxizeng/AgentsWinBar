@@ -25,6 +25,9 @@ public sealed record Allowance(string ProviderId, string Name, AllowanceState St
 {
     /// <summary>Points an hour that would use the budget up by its reset: the higher, the more is lost by not using it.</summary>
     public double? PerHour { get; init; }
+
+    /// <summary>The account's 5-hour window, which can stop the work long before the week does; null without one.</summary>
+    public WindowLine? Session { get; init; }
 }
 
 /// <summary>
@@ -37,6 +40,7 @@ public sealed record Allowance(string ProviderId, string Name, AllowanceState St
 public static class AllowanceRanking
 {
     private const int WeekMinutes = 7 * 1440;
+    private const int SessionMinutes = 300;
 
     public static IReadOnlyList<Allowance> Rank(IEnumerable<DashboardProvider>? providers, DateTime nowUtc)
     {
@@ -80,10 +84,13 @@ public static class AllowanceRanking
         double? hours = budget.ResetsAtUtc is { } reset && DashboardValues.Utc(reset) > now ? (DashboardValues.Utc(reset) - now).TotalHours : null;
         // The column is headed "Weekly used": another window says which it is
         if (budget.Kind != DashboardWindowKind.Weekly && budget.WindowMinutes != WeekMinutes) name = $"{name} {WindowTitles.AfterProvider(WindowTitles.InGroup(budget.Title))}";
-        return new Allowance(id, name, state, WindowLine.For(budget, now, oldReading), left, hours >= 24 ? left / (hours.Value / 24) : null,
+        var line = WindowLine.For(budget, now, oldReading);
+        var session = windows.FirstOrDefault(w => w.WindowMinutes == SessionMinutes);
+        return new Allowance(id, name, state, line, left, hours >= 24 ? left / (hours.Value / 24) : null,
             budget.Pace, holding, ReferenceEquals(holding, budget), oldReading)
         {
-            PerHour = hours is { } h ? left / Math.Max(h, 0.25) : null
+            PerHour = hours is { } h ? left / Math.Max(h, 0.25) : null,
+            Session = session == null ? null : ReferenceEquals(session, budget) ? line : WindowLine.For(session, now, oldReading)
         };
     }
 
@@ -103,39 +110,30 @@ public static class AllowanceRanking
         _ => WindowLine.NoValue
     };
 
-    /// <summary>
-    /// What stands in the way, as a chip in place of <see cref="Unused"/>: "1d old", the week's own "At limit" or "Out in 1d 8h", or the session's
-    /// "5-hour back in 2h 41m" and "5-hour out in 5m". Null when nothing does.
-    /// </summary>
-    public static ChipState? Chip(Allowance allowance, DateTime nowUtc)
+    /// <summary>"5-hour: 100% used, back in 2h 30m": the session in words, with what it does to the account; null without one.</summary>
+    private static string? SessionTip(Allowance allowance)
     {
-        if (allowance.OldReadingUtc is { } read) return new(PaceMark.RunsOut, StaleCaption.Old(read, nowUtc));
-        if (allowance is { State: not AllowanceState.Open, HoldingIsBudget: false, Holding: { } holding })
+        if (allowance.Session is not { } session || session.Percent == WindowLine.NoValue) return null;
+        var use = $"{WindowTitles.InGroup(session.Title)}: {session.Percent} used";
+        return session.Mark switch
         {
-            var title = WindowTitles.InGroup(holding.Title);
-            var line = WindowLine.For(holding, nowUtc);
-            return line.Mark switch
-            {
-                PaceMark.AtLimit => new(PaceMark.AtLimit, holding.ResetsAtUtc == null ? $"{title} at limit" : $"{title} back in {line.Reset}"),
-                PaceMark.RunsOut => new(PaceMark.RunsOut, $"{title} out in {PaceCalculator.FormatShort(holding.Pace.MinutesToLimit)}"),
-                _ => new(PaceMark.AtLimit, $"{title} {line.Percent} used")
-            };
-        }
-        return allowance.Line.Mark is PaceMark.AtLimit or PaceMark.RunsOut ? new(allowance.Line.Mark, allowance.Line.AtReset) : null;
+            PaceMark.AtLimit => $"{use}, {(session.Reset == WindowLine.NoValue ? "at limit" : $"back in {session.Reset}")}",
+            PaceMark.RunsOut => $"{use}, {char.ToLowerInvariant(session.AtReset[0])}{session.AtReset[1..]}",
+            _ => use
+        };
     }
 
     /// <summary>The row in full for its tooltip, one labelled fact a line.</summary>
-    public static string Tip(Allowance allowance, DateTime nowUtc)
+    public static string Tip(Allowance allowance)
     {
         var perDay = LeftPerDay(allowance);
         var unused = Unused(allowance);
-        var held = allowance is { State: not AllowanceState.Open, HoldingIsBudget: false } ? Chip(allowance, nowUtc)?.Text : null;
         return string.Join('\n', new[]
         {
             $"{allowance.Name}: {allowance.Line.Tip}",
             perDay == WindowLine.NoValue ? null : $"Left per day until the reset: {perDay}",
             unused == WindowLine.NoValue ? null : $"Unused at the reset at this pace: {unused}",
-            held
+            ReferenceEquals(allowance.Session, allowance.Line) ? null : SessionTip(allowance)
         }.Where(line => !string.IsNullOrEmpty(line)));
     }
 }

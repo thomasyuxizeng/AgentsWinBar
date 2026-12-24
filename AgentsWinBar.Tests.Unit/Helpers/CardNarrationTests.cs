@@ -33,9 +33,9 @@ public class CardNarrationTests
     {
         var data = Empty with { Session = Window(5), SignInExpired = true, Error = "401", LastSuccessfulFetch = Now.AddHours(-19) };
 
-        CardNarration.State(data, Now)!.Text.Should().Be("Signed out");
-        CardNarration.StateDetail(data, Now).Should().Be("19h old");
-        CardNarration.StateDetail(Empty with { AuthRequired = true }, Now).Should().BeEmpty();
+        CardNarration.State(data, Now).Should().Be(new StateLabel(StateEmphasis.Critical, "Signed out"));
+        CardNarration.StateDetail(data, Now).Should().Be(new StateLabel(StateEmphasis.Caution, "19h old"));
+        CardNarration.StateDetail(Empty with { AuthRequired = true }, Now).Should().BeNull();
     }
 
     [TestMethod]
@@ -43,8 +43,8 @@ public class CardNarrationTests
     {
         var data = Empty with { Session = Window(5), Error = "HTTP 503", UsageIsStale = true, LastSuccessfulFetch = Now.AddMinutes(-47) };
 
-        CardNarration.State(data, Now)!.Text.Should().Be("47m old");
-        CardNarration.StateDetail(data, Now).Should().Be("Refresh failed");
+        CardNarration.State(data, Now).Should().Be(new StateLabel(StateEmphasis.Caution, "47m old"));
+        CardNarration.StateDetail(data, Now).Should().Be(new StateLabel(StateEmphasis.Critical, "Refresh failed"));
         CardNarration.State(Empty with { Error = "HTTP 503" }, Now)!.Text.Should().Be("Refresh failed");
     }
 

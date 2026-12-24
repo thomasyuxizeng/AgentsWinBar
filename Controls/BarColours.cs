@@ -8,7 +8,7 @@ namespace AgentsWinBar.Controls;
 
 /// <summary>
 /// The colour of every usage bar and chart, on every screen. A window with a colour of its own (Fable orange, External orange to green)
-/// keeps it whatever is used: its chip and its number say the state. Every other bar turns amber and red (<see cref="UsageThresholds.Level"/>).
+/// keeps it whatever is used: its number says the state. Every other bar turns amber and red (<see cref="UsageThresholds.Level"/>).
 /// </summary>
 internal static class BarColours
 {
@@ -68,9 +68,25 @@ internal static class BarColours
     /// <summary>A Used number beside a bar that keeps its own colour carries the state instead: amber or red, readable in both themes.</summary>
     public static void ShowState(TextBlock number, WindowLine line)
     {
-        var level = WindowAccents.KeepsColour(line.Accent) ? UsageThresholds.Level(line.UsedPercent, line.RunsOut) : 0;
-        var style = level == 0 ? null : (Style)Application.Current.Resources[level == 2 ? "UsedCriticalStyle" : "UsedCautionStyle"];
-        if (!ReferenceEquals(number.Style, style)) number.Style = style;
+        var level = WindowAccents.KeepsColour(line.Accent) ? UsageThresholds.Level(line.UsedPercent, line.Emphasis != StateEmphasis.Plain) : 0;
+        Emphasise(number, Emphasis(level));
+    }
+
+    /// <summary>A level of use as text: red, amber or ordinary.</summary>
+    public static StateEmphasis Emphasis(int level) => level switch { 2 => StateEmphasis.Critical, 1 => StateEmphasis.Caution, _ => StateEmphasis.Plain };
+
+    /// <summary>Colours a text by its state, readable in both themes. <paramref name="quiet"/>: ordinary text is the secondary grey, not the primary.</summary>
+    public static void Emphasise(TextBlock text, StateEmphasis emphasis, bool quiet = false)
+    {
+        var key = emphasis switch
+        {
+            StateEmphasis.Chip => "StateChipStyle",
+            StateEmphasis.Critical => "UsedCriticalStyle",
+            StateEmphasis.Caution => "UsedCautionStyle",
+            _ => quiet ? "StateQuietStyle" : null
+        };
+        var style = key == null ? null : (Style)Application.Current.Resources[key];
+        if (!ReferenceEquals(text.Style, style)) text.Style = style;
     }
 
     /// <summary>

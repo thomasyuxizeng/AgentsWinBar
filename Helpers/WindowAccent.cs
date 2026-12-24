@@ -26,7 +26,7 @@ public static class WindowAccents
     private static readonly string[] ClaudeWords = ["claude", "fable", "sonnet", "opus", "haiku", "anthropic"];
     private static readonly string[] OpenAiWords = ["gpt", "openai", "codex"];
 
-    /// <summary>The bar has a colour of its own that no state changes; the chip and the number say the state.</summary>
+    /// <summary>The bar has a colour of its own that no state changes; its number says the state.</summary>
     public static bool KeepsColour(WindowAccent accent) => accent is WindowAccent.Claude or WindowAccent.ClaudeAndOpenAi;
 
     /// <summary>

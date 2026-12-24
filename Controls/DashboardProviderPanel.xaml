@@ -185,8 +185,7 @@
                     <StackPanel Orientation="Horizontal" Spacing="20">
                         <StackPanel x:Name="ApiAtResetFact" Orientation="Horizontal" Spacing="6">
                             <TextBlock Text="At reset" Style="{StaticResource FactLabel}" VerticalAlignment="Center"/>
-                            <controls:StateChip x:Name="ApiChip" Visibility="Collapsed"/>
-                            <TextBlock x:Name="ApiAtResetText" Style="{StaticResource FactValue}" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="ApiAtResetText" FontSize="12" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center"/>
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                             <TextBlock Text="Resets in" Style="{StaticResource FactLabel}"/>

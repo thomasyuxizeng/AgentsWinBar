@@ -107,7 +107,6 @@ public class AllowanceRankingTests
         ranked[1].Line.Reset.Should().Be("—");
         AllowanceRanking.LeftPerDay(ranked[1]).Should().Be("—");
         AllowanceRanking.Unused(ranked[1]).Should().Be("—");
-        AllowanceRanking.Chip(ranked[1], Now).Should().BeNull();
     }
 
     [TestMethod]
@@ -119,7 +118,7 @@ public class AllowanceRankingTests
 
         ranked.Select(a => a.ProviderId).Should().Equal("open", "full", "old");
         ranked.Select(AllowanceRanking.CanUseNext).Should().Equal(true, false, false);
-        AllowanceRanking.Chip(ranked[2], Now).Should().Be(new ChipState(PaceMark.RunsOut, "1d old"));
+        ranked[2].OldReadingUtc.Should().NotBeNull();
         AllowanceRanking.LeftPerDay(ranked[2]).Should().Be("—");
         AllowanceRanking.Unused(ranked[2]).Should().Be("—");
     }
@@ -142,26 +141,32 @@ public class AllowanceRankingTests
     }
 
     [TestMethod]
-    public void Chip_NamesTheWindowThatStandsInTheWay()
+    public void Session_IsTheAccountsFiveHourWindow()
     {
-        ChipState? Chip(params DashboardWindow[] windows) => AllowanceRanking.Chip(Rank(Provider("a", windows)).Single(), Now);
-
-        Chip(Session(100, 2.5), Weekly(20, 50)).Should().Be(new ChipState(PaceMark.AtLimit, "5-hour back in 2h 30m"));
-        // Half the session gone and 96% used: 6 minutes to go
-        Chip(Session(96, 2.5), Weekly(20, 50)).Should().Be(new ChipState(PaceMark.RunsOut, "5-hour out in 6m"));
-        // It will just last to its reset, but carries little work
-        Chip(Session(96.4, 0.1), Weekly(20, 50)).Should().Be(new ChipState(PaceMark.AtLimit, "5-hour 96% used"));
-        Chip(Session(10), Weekly(100, 50)).Should().Be(new ChipState(PaceMark.AtLimit, "At limit"));
-        Chip(Session(10), Weekly(75, 84)).Should().Be(new ChipState(PaceMark.RunsOut, "Out in 1d 4h"));
-        Chip(Session(10), Weekly(55, 30)).Should().BeNull();
+        Rank(Provider("a", Session(89, 0.68), Weekly(20, 30))).Single().Session!.Percent.Should().Be("89%");
+        Rank(Provider("a", Weekly(20, 30))).Single().Session.Should().BeNull();
+        var only = Rank(Provider("a", Session(20))).Single();
+        only.Session.Should().BeSameAs(only.Line);
     }
 
     [TestMethod]
     public void Tip_HasEveryColumnInWords()
     {
-        var tip = AllowanceRanking.Tip(Rank(Provider("a", Session(100, 2.5), Weekly(55, 30))).Single(), Now);
+        var tip = AllowanceRanking.Tip(Rank(Provider("a", Session(100, 2.5), Weekly(55, 30))).Single());
 
         tip.Should().StartWith("a: Weekly: 55% used");
-        tip.Should().Contain("Left per day until the reset: 36%").And.Contain("Unused at the reset at this pace: 33%").And.EndWith("5-hour back in 2h 30m");
+        tip.Should().Contain("Left per day until the reset: 36%").And.Contain("Unused at the reset at this pace: 33%").And.EndWith("5-hour: 100% used, back in 2h 30m");
+    }
+
+    [TestMethod]
+    public void Tip_SaysWhatTheSessionDoesToTheAccount()
+    {
+        string LastLine(params DashboardWindow[] windows) => AllowanceRanking.Tip(Rank(Provider("a", windows)).Single()).Split('\n')[^1];
+
+        // Half the session gone and 96% used: 6 minutes to go
+        LastLine(Session(96, 2.5), Weekly(20, 50)).Should().Be("5-hour: 96% used, out in 6m");
+        LastLine(Session(10), Weekly(20, 50)).Should().Be("5-hour: 10% used");
+        // Not twice when it is the row's own window
+        AllowanceRanking.Tip(Rank(Provider("a", Session(20))).Single()).Split('\n').Count(l => l.Contains("20% used")).Should().Be(1);
     }
 }

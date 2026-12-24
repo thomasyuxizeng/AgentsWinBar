@@ -331,7 +331,7 @@ internal static class DashboardFormat
     }
 
     // "Needs attention" entries
-    public static string AttentionText(AttentionItem item) => string.IsNullOrWhiteSpace(item.Hint) ? $"{item.Name}: {item.Chip.Text}" : $"{item.Name}: {item.Chip.Text}\n{item.Hint}";
+    public static string AttentionText(AttentionItem item) => string.IsNullOrWhiteSpace(item.Hint) ? $"{item.Name}: {item.State.Text}" : $"{item.Name}: {item.State.Text}\n{item.Hint}";
 
     public static Brush OkBrush(bool ok) => new SolidColorBrush(ok ? GreenColor : Controls.BarColours.Level(2));
     public static string OkGlyph(bool ok) => ok ? "" : "";   // check / cancel

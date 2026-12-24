@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="AgentsWinBar.Controls.StateText"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    IsTabStop="False" VerticalAlignment="Center" FontSize="12">
+    <!-- Text in the size of the control; as a chip the same pill as "Use next", in solid amber -->
+    <Border x:Name="Back" CornerRadius="9">
+        <TextBlock x:Name="Label" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Typography.NumeralAlignment="Tabular"/>
+    </Border>
+</UserControl>
