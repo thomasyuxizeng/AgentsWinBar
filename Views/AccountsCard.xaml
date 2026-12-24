@@ -60,18 +60,6 @@
                            Foreground="{ThemeResource SystemFillColorCriticalBrush}"/>
             </StackPanel>
 
-            <!-- Which account the compact widgets show -->
-            <StackPanel Spacing="6" Margin="0,4,0,0">
-                <StackPanel>
-                    <TextBlock Text="Taskbar strip and overlay show"/>
-                    <TextBlock x:Name="CompactHint" TextWrapping="Wrap"
-                               Style="{StaticResource CaptionTextBlockStyle}"
-                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                </StackPanel>
-                <ComboBox x:Name="CompactAccountComboBox" HorizontalAlignment="Stretch"
-                          AutomationProperties.Name="Account the taskbar strip and overlay show"
-                          SelectionChanged="OnCompactAccountChanged"/>
-            </StackPanel>
         </StackPanel>
     </Grid>
 </UserControl>

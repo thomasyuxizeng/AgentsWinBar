@@ -197,6 +197,7 @@
 
                 <local:AccountsCard x:Name="ClaudeAccounts"/>
                 <local:AccountsCard x:Name="GeminiAccounts"/>
+                <local:MiniDisplaysCard x:Name="MiniDisplays"/>
 
                 <!-- Behavior Section -->
                 <Grid Padding="16,12" Margin="0,8,0,0" CornerRadius="8"

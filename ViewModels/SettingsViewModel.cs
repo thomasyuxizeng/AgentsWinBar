@@ -102,7 +102,8 @@ public partial class SettingsViewModel : ObservableObject
                 IsEnabled = provider.IsEnabled,
                 ShowGraphs = provider.ShowGraphs,
                 AdditionalAccounts = new(provider.AdditionalAccounts),
-                CompactAccountId = provider.CompactAccountId,
+                StripChoice = provider.GetMiniDisplay(MiniDisplay.Strip),
+                OverlayChoice = provider.GetMiniDisplay(MiniDisplay.Overlay),
                 Order = i
             });
         }
@@ -176,7 +177,8 @@ public partial class SettingsViewModel : ObservableObject
                 existing.IsEnabled = provider.IsEnabled;
                 existing.ShowGraphs = provider.ShowGraphs;
                 existing.AdditionalAccounts = [.. provider.AdditionalAccounts];
-                existing.CompactAccountId = provider.CompactAccountId;
+                existing.SetMiniDisplay(MiniDisplay.Strip, provider.StripChoice);
+                existing.SetMiniDisplay(MiniDisplay.Overlay, provider.OverlayChoice);
                 existing.NormalizeAccounts();
                 existing.Order = provider.Order;
             }
@@ -261,8 +263,21 @@ public partial class ProviderConfigViewModel : ObservableObject
 {
     public ObservableCollection<ProviderAccount> AdditionalAccounts { get; init; } = [];
 
+    /// <summary>What the taskbar strip shows for this provider.</summary>
     [ObservableProperty]
-    private string? _compactAccountId;
+    private MiniDisplayChoice _stripChoice = MiniDisplayChoice.Main;
+
+    /// <summary>What the overlay shows for this provider.</summary>
+    [ObservableProperty]
+    private MiniDisplayChoice _overlayChoice = MiniDisplayChoice.Main;
+
+    public MiniDisplayChoice GetChoice(MiniDisplay display) => display == MiniDisplay.Strip ? StripChoice : OverlayChoice;
+
+    public void SetChoice(MiniDisplay display, MiniDisplayChoice choice)
+    {
+        if (display == MiniDisplay.Strip) StripChoice = choice;
+        else OverlayChoice = choice;
+    }
 
     public ProviderAccount AddAccount(string label, string home)
     {
@@ -285,7 +300,10 @@ public partial class ProviderConfigViewModel : ObservableObject
 
     public void RemoveAccount(ProviderAccount account)
     {
-        if (AdditionalAccounts.Remove(account) && CompactAccountId == account.Id) CompactAccountId = null;
+        if (!AdditionalAccounts.Remove(account)) return;
+        // A display that showed the removed account shows the main account instead
+        if (StripChoice.AccountId == account.Id) StripChoice = MiniDisplayChoice.Main;
+        if (OverlayChoice.AccountId == account.Id) OverlayChoice = MiniDisplayChoice.Main;
     }
 
     [ObservableProperty]

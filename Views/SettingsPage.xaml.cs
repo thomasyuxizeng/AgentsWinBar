@@ -83,6 +83,7 @@ public sealed partial class SettingsPage : Page
         ProvidersItemsControl.ItemsSource = null;
         ClaudeAccounts.SetProvider(null);
         GeminiAccounts.SetProvider(null);
+        MiniDisplays.SetProviders(null);
         SignInsItemsControl.ItemsSource = null;
         SaveErrorBar.IsOpen = false;
         // An in-flight save or removal still completes (the variable must not be left half written); its result is not shown.
@@ -174,6 +175,7 @@ public sealed partial class SettingsPage : Page
         ProvidersItemsControl.ItemsSource = ViewModel.Providers;
         ClaudeAccounts.SetProvider(ViewModel.Providers.FirstOrDefault(p => p.Id == "claude"));
         GeminiAccounts.SetProvider(ViewModel.Providers.FirstOrDefault(p => p.Id == "gemini"));
+        MiniDisplays.SetProviders(ViewModel.Providers);
 
         // Set theme
         ThemeComboBox.SelectedIndex = ViewModel.SelectedThemeIndex;

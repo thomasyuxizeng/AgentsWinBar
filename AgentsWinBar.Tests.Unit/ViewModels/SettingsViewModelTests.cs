@@ -80,9 +80,11 @@ public class SettingsViewModelTests
     {
         var vm = Create();
         var provider = vm.Providers.Single(p => p.Id == id);
-        provider.CompactAccountId.Should().BeNull();
+        provider.StripChoice.Should().Be(MiniDisplayChoice.Main);
+        provider.OverlayChoice.Should().Be(MiniDisplayChoice.Main);
         var account = provider.AddAccount("Work", @"C:\profiles\work");
-        provider.CompactAccountId = account.Id;
+        provider.StripChoice = MiniDisplayChoice.Account(account.Id);
+        provider.OverlayChoice = MiniDisplayChoice.Account(account.Id);
         provider.SetAccountGraphs(account, false);
         account = account with { ShowGraphs = false };
         _settings.Providers.Single(p => p.Id == id).AdditionalAccounts.Should().BeEmpty();
@@ -90,11 +92,16 @@ public class SettingsViewModelTests
         vm.Load();
         provider = vm.Providers.Single(p => p.Id == id);
         provider.AdditionalAccounts.Should().Equal(account);
-        provider.CompactAccountId.Should().Be(account.Id);
+        provider.StripChoice.Should().Be(MiniDisplayChoice.Account(account.Id));
+        provider.OverlayChoice = MiniDisplayChoice.None;
         provider.RemoveAccount(account);
+        provider.StripChoice.Should().Be(MiniDisplayChoice.Main);
+        provider.OverlayChoice.Should().Be(MiniDisplayChoice.None);
         await vm.SaveCommand.ExecuteAsync(null);
-        _settings.Providers.Single(p => p.Id == id).CompactAccountId.Should().BeNull();
-        _settings.Providers.Single(p => p.Id == id).AdditionalAccounts.Should().BeEmpty();
+        var saved = _settings.Providers.Single(p => p.Id == id);
+        saved.GetMiniDisplay(MiniDisplay.Strip).Should().Be(MiniDisplayChoice.Main);
+        saved.GetMiniDisplay(MiniDisplay.Overlay).Should().Be(MiniDisplayChoice.None);
+        saved.AdditionalAccounts.Should().BeEmpty();
     }
 
     [TestMethod]

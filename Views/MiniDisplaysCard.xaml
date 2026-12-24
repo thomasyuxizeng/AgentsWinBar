@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="AgentsWinBar.Views.MiniDisplaysCard"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid Padding="16" Margin="0,8,0,0" CornerRadius="8"
+          Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+          BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+        <StackPanel Spacing="10">
+            <StackPanel>
+                <TextBlock Text="Taskbar strip and overlay"/>
+                <TextBlock Text="Pick the account each one shows, or None to leave a provider off it. The flyout and dashboard always show every account."
+                           TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+            </StackPanel>
+
+            <!-- One row per provider: icon and name, then the strip's and the overlay's choice. Rows are built in code
+                 (plain ComboBoxItems, as elsewhere on this page, so the closed box always shows the saved choice). -->
+            <Grid x:Name="ChoicesGrid" ColumnSpacing="8" RowSpacing="6">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+            </Grid>
+
+            <TextBlock x:Name="EmptyNote" Visibility="Collapsed" TextWrapping="Wrap"
+                       Style="{StaticResource CaptionTextBlockStyle}"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                       AutomationProperties.LiveSetting="Polite"/>
+        </StackPanel>
+    </Grid>
+</UserControl>
