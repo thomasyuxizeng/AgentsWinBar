@@ -3,7 +3,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <StackPanel Spacing="4">
         <TextBlock x:Name="TitleText" Text="Usage history" FontSize="11" FontWeight="SemiBold"/>
-        <Grid>
+        <Grid x:Name="PlotHost" Background="Transparent">
             <Border x:Name="CompactBackdrop" Visibility="Collapsed" CornerRadius="4"
                     Background="{ThemeResource SubtleFillColorSecondaryBrush}"/>
             <Canvas x:Name="Plot" Height="100" SizeChanged="OnPlotSizeChanged"/>
@@ -11,7 +11,7 @@
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
         </Grid>
         <Grid x:Name="AxisLabels">
-            <TextBlock Text="Window start" FontSize="10" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+            <TextBlock Text="Start" FontSize="10" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
             <TextBlock Text="Reset" FontSize="10" HorizontalAlignment="Right"
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
         </Grid>

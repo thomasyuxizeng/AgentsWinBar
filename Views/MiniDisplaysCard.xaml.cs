@@ -126,7 +126,7 @@ public sealed partial class MiniDisplaysCard : UserControl
         return row;
     }
 
-    /// <summary>The main account, every additional account and "None"; the saved choice selected (main when its account is gone).</summary>
+    /// <summary>The main account, every additional account and "Off"; the saved choice selected (main when its account is gone).</summary>
     private void LoadChoices(Row row)
     {
         var choice = row.Provider.GetChoice(row.Display);
@@ -142,9 +142,9 @@ public sealed partial class MiniDisplaysCard : UserControl
                 return item;
             }
 
-            var main = Add("Main account", MiniDisplayChoice.Main);
+            var main = Add("Main", MiniDisplayChoice.Main);
             foreach (var account in row.Provider.AdditionalAccounts) Add(account.Label, MiniDisplayChoice.Account(account.Id));
-            Add("None", MiniDisplayChoice.None);
+            Add("Off", MiniDisplayChoice.None);
             row.Box.SelectedItem ??= main;
             // The view model follows what the box shows, so a choice whose account is gone reads as main everywhere
             row.Provider.SetChoice(row.Display, SelectedChoice(row));
@@ -188,8 +188,8 @@ public sealed partial class MiniDisplaysCard : UserControl
     private void ShowNote(TextBlock note, bool isOn, bool hasContent)
     {
         note.Text = _watched.Count == 0 ? string.Empty
-            : !isOn ? "Switched off under Behavior."
-            : !hasContent ? "Hidden, as nothing is picked for it."
+            : !isOn ? "Off in Behavior"
+            : !hasContent ? "Hidden: nothing picked"
             : string.Empty;
         note.Visibility = note.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
