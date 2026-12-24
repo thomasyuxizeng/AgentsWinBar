@@ -366,7 +366,8 @@ public sealed partial class MainWindow : Window
         // Initialize tray icon for this window (may fail when running without an Explorer shell, e.g. virtual desktops)
         try
         {
-            _trayIcon.ForceCreate();
+            // Its efficiency mode also drops the process to idle priority (see EfficiencyMode), here and in Hide and Show
+            _trayIcon.ForceCreate(enablesEfficiencyMode: false);
         }
         catch (Exception ex)
         {
@@ -378,7 +379,7 @@ public sealed partial class MainWindow : Window
         // App activated the window (off-screen) at launch. HideWindow() only hides a flyout that is open, so a minimized
         // start hides it here: otherwise the window stays shown off-screen, rendering and holding its surfaces, until
         // the flyout is first opened and closed. Same call as the end of the hide animation.
-        if (_settingsService.Settings.StartMinimized) WindowExtensions.Hide(this);
+        if (_settingsService.Settings.StartMinimized) HideFlyoutWindow();
         else ShowWindow();
 
         // Always-on overlay (restores the saved on/off state, and follows later settings changes)
@@ -679,7 +680,8 @@ public sealed partial class MainWindow : Window
         // Position window at start location (off-screen right)
         AppWindow.MoveAndResize(new RectInt32(_startX, _fixedY, WindowWidth, height));
 
-        WindowExtensions.Show(this);
+        WindowExtensions.Show(this, disableEfficiencyMode: false);
+        EfficiencyMode.Set(false);
         Activate();
         _isWindowVisible = true;
         // A page that is already laid out (the first open) raises no size change: check its height once now
@@ -818,7 +820,7 @@ public sealed partial class MainWindow : Window
 
             if (!isShowing)
             {
-                WindowExtensions.Hide(this);
+                HideFlyoutWindow();
                 _isWindowVisible = false;
                 if (ContentFrame.Content is MainPage mainPage)
                 {
@@ -831,6 +833,12 @@ public sealed partial class MainWindow : Window
                 ReleaseFlyoutPage();
             }
         }
+    }
+
+    private void HideFlyoutWindow()
+    {
+        WindowExtensions.Hide(this, enableEfficiencyMode: false);
+        EfficiencyMode.Set(true);
     }
 
     /// <summary>

@@ -86,6 +86,7 @@
     <Compile Include="..\Helpers\DataAge.cs" Link="Linked\DataAge.cs" />
     <Compile Include="..\Helpers\CardNarration.cs" Link="Linked\CardNarration.cs" />
     <Compile Include="..\Helpers\WindowPixels.cs" Link="Linked\WindowPixels.cs" />
+    <Compile Include="..\Helpers\EfficiencyMode.cs" Link="Linked\EfficiencyMode.cs" />
     <Compile Include="..\Helpers\StaleCaption.cs" Link="Linked\StaleCaption.cs" />
     <Compile Include="..\Helpers\UsageStaleness.cs" Link="Linked\UsageStaleness.cs" />
     <Compile Include="..\Helpers\IncidentCaption.cs" Link="Linked\IncidentCaption.cs" />
