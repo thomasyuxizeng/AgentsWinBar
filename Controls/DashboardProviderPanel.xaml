@@ -48,11 +48,6 @@
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="LineHeight" Value="32"/>
         </Style>
-        <Style x:Key="Chip" TargetType="Border">
-            <Setter Property="Padding" Value="8,2"/>
-            <Setter Property="CornerRadius" Value="10"/>
-            <Setter Property="Background" Value="{ThemeResource SubtleFillColorSecondaryBrush}"/>
-        </Style>
         <Style x:Key="Divider" TargetType="Border">
             <Setter Property="Height" Value="1"/>
             <Setter Property="Background" Value="{ThemeResource DividerStrokeColorDefaultBrush}"/>
@@ -94,10 +89,9 @@
                     </Grid.ColumnDefinitions>
                     <TextBlock Text="{x:Bind Data.DisplayName, Mode=OneWay}" FontSize="20" FontWeight="SemiBold"
                                TextTrimming="CharacterEllipsis"/>
-                    <Border Grid.Column="1" Style="{StaticResource Chip}" VerticalAlignment="Center" MaxWidth="160"
-                            Visibility="{x:Bind views:DashboardFormat.VisText(Data.Plan), Mode=OneWay}">
-                        <TextBlock Text="{x:Bind Data.Plan, Mode=OneWay}" FontSize="12" TextTrimming="CharacterEllipsis"/>
-                    </Border>
+                    <TextBlock Grid.Column="1" Text="{x:Bind Data.Plan, Mode=OneWay}" FontSize="13" TextTrimming="CharacterEllipsis" MaxWidth="160"
+                               VerticalAlignment="Bottom" Margin="0,0,0,2" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               Visibility="{x:Bind views:DashboardFormat.VisText(Data.Plan), Mode=OneWay}"/>
                 </Grid>
 
                 <!-- Freshness and source, said once; amber with a warning glyph when the numbers are last-known -->
