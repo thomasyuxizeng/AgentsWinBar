@@ -34,7 +34,7 @@ public sealed record PaceProjection(
     double MinutesUntilReset = 0);
 
 /// <summary>
-/// Projects usage forward from the rate so far in the current window, and describes it in a few words.
+/// Projects usage forward from the rate so far in the current window, and describes it in plain English.
 /// </summary>
 public static class PaceCalculator
 {
@@ -79,17 +79,27 @@ public static class PaceCalculator
                 MinutesUntilReset: remaining);
     }
 
+    /// <summary>The projection in a few words, for a tooltip line that starts with "Pace:"; alerts use the sentence from <see cref="Summarize"/>.</summary>
+    public static string Brief(PaceProjection projection) => projection.Kind switch
+    {
+        PaceKind.LimitReached => $"at the limit, resets in {FormatDuration(projection.MinutesUntilReset)}",
+        PaceKind.WillRunOut => $"out in {FormatDuration(projection.MinutesToLimit)}, {FormatDuration(projection.MinutesBeforeReset)} before the reset",
+        PaceKind.OnTrack => $"about {Math.Round(projection.ProjectedUsedAtReset):F0}% used at the reset",
+        PaceKind.NotStarted => "too early to tell",
+        _ => string.Empty
+    };
+
     /// <summary>
-    /// The projection in a few words for a tooltip ("out in 5m, 2h 36m before the reset"), or an empty string when there is nothing to say.
+    /// One sentence describing the projection, or an empty string when there is nothing to say.
     /// </summary>
     public static string Summarize(PaceProjection projection) => projection.Kind switch
     {
-        PaceKind.LimitReached => $"at the limit, resets in {FormatDuration(projection.MinutesUntilReset)}",
+        PaceKind.LimitReached => $"Limit reached, resets in {FormatDuration(projection.MinutesUntilReset)}",
         PaceKind.WillRunOut =>
-            $"out in {FormatDuration(projection.MinutesToLimit)}, " +
+            $"At this pace you'll hit the limit in {FormatDuration(projection.MinutesToLimit)}, " +
             $"{FormatDuration(projection.MinutesBeforeReset)} before the reset",
-        PaceKind.OnTrack => $"about {Math.Round(projection.ProjectedUsedAtReset):F0}% used at the reset",
-        PaceKind.NotStarted => "too early to tell",
+        PaceKind.OnTrack => $"At this pace you'll use about {Math.Round(projection.ProjectedUsedAtReset):F0}% by the reset",
+        PaceKind.NotStarted => "Not enough usage yet to project a pace",
         _ => string.Empty
     };
 

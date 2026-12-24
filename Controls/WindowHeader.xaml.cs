@@ -16,7 +16,11 @@ public sealed partial class WindowHeader : UserControl
     public const double PaceWidth = 102, ResetWidth = 54, UsedWidth = 42, Gap = 8;
 
     public static readonly DependencyProperty LineProperty = DependencyProperty.Register(nameof(Line), typeof(WindowLine), typeof(WindowHeader),
-        new PropertyMetadata(null, static (d, _) => ((WindowHeader)d).Apply()));
+        new PropertyMetadata(null, static (d, e) =>
+        {
+            // The dashboard's clock sends a new line every tick; most say the same as before
+            if (!Equals(e.OldValue, e.NewValue)) ((WindowHeader)d).Apply();
+        }));
 
     public WindowLine? Line
     {

@@ -47,7 +47,7 @@ public sealed record WindowLine(string Title, string Percent, string Reset, Pace
         };
 
         var level = UsageThresholds.Label(used);
-        var summary = PaceCalculator.Summarize(pace);
+        var summary = PaceCalculator.Brief(pace);
         var elapsed = ResetTimeFormatter.ElapsedPercent(resetsAt, minutes, nowUtc);
         var lines = new List<string?>
         {

@@ -178,7 +178,7 @@ public record UsageWindow
         Helpers.PaceCalculator.Project(Percent, WindowMinutes, ResetAt, DateTime.UtcNow);
 
     /// <summary>
-    /// The pace in a few words for tooltips (empty when unknown).
+    /// One-sentence pace summary for tooltips (empty when unknown).
     /// </summary>
     public string PaceSummary => Helpers.PaceCalculator.Summarize(Pace);
     public TimeSpan? TimeUntilReset => ResetAt.HasValue ? ResetAt.Value - DateTime.UtcNow : null;
