@@ -97,12 +97,15 @@ public class AccountUsageTests
         settings.Normalize();
         var config = settings.Providers.Single();
         config.AdditionalAccounts.Should().BeEmpty();
-        config.CompactAccountId.Should().BeNull();
+        config.StripAccountId.Should().BeNull();
+        config.OverlayAccountId.Should().BeNull();
         config.AdditionalAccounts = [Work, Work, Work with { Id = "../invalid" }];
-        config.CompactAccountId = "missing";
+        config.StripAccountId = "missing";
+        config.OverlayAccountId = "missing";
         settings.Normalize();
         settings.Providers.Single().AdditionalAccounts.Should().Equal(Work);
-        settings.Providers.Single().CompactAccountId.Should().BeNull();
+        settings.Providers.Single().StripAccountId.Should().BeNull();
+        settings.Providers.Single().OverlayAccountId.Should().BeNull();
         ProviderConstants.IsValidProvider($"{provider}:work").Should().BeFalse();
         AccountKey.IsValidProvider("codex:work").Should().BeFalse();
         AccountKey.ValidateAndNormalize($"{provider.ToUpperInvariant()}:Work").Should().Be($"{provider}:work");

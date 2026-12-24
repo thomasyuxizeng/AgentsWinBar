@@ -116,12 +116,14 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>Provider order, main first. Key identifies the history series, Reading.Provider the provider.</summary>
     public IReadOnlyList<AccountReading> AccountReadings => ReadAccounts().ToList();
 
-    public IReadOnlyList<AccountReading> CompactReadings => ReadAccounts().GroupBy(a => AccountKey.Provider(a.Key))
-        .Select(group =>
-        {
-            var selected = _settingsService.Settings.Providers.FirstOrDefault(p => p.Id == group.Key)?.CompactAccountId;
-            return group.FirstOrDefault(a => a.AccountId == selected) ?? group.First();
-        }).ToList();
+    /// <summary>What the taskbar strip shows: at most one account per provider, as chosen in Settings.</summary>
+    public IReadOnlyList<AccountReading> StripReadings => MiniDisplayReadings(MiniDisplay.Strip);
+
+    /// <summary>What the overlay shows: at most one account per provider, as chosen in Settings.</summary>
+    public IReadOnlyList<AccountReading> OverlayReadings => MiniDisplayReadings(MiniDisplay.Overlay);
+
+    private IReadOnlyList<AccountReading> MiniDisplayReadings(MiniDisplay display) => MiniDisplaySelection.Pick(
+        ReadAccounts(), a => AccountKey.Provider(a.Key), a => a.AccountId, _settingsService.Settings.Providers, display);
 
     private IEnumerable<AccountReading> ReadAccounts()
     {
@@ -144,7 +146,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private void NotifyAccounts()
     {
         OnPropertyChanged(nameof(AccountReadings));
-        OnPropertyChanged(nameof(CompactReadings));
+        OnPropertyChanged(nameof(StripReadings));
+        OnPropertyChanged(nameof(OverlayReadings));
     }
 
     private IEnumerable<FileAccount> FileAccounts(string? provider = null) =>

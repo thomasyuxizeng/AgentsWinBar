@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace AgentsWinBar.Models;
 
 /// <summary>
@@ -13,7 +15,33 @@ public record ProviderConfig
     public bool ShowGraphs { get; set; } = true;
     public string? IconPath { get; init; }
     public List<ProviderAccount> AdditionalAccounts { get; set; } = [];
+
+    /// <summary>The one account choice for both mini displays in older settings: read into the strip and overlay choices, never written.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? CompactAccountId { get; set; }
+
+    /// <summary>Whether the taskbar strip shows this provider (shown by default, also for settings saved before it existed).</summary>
+    public bool ShowOnStrip { get; set; } = true;
+
+    /// <summary>The additional account the taskbar strip shows; null is the main account.</summary>
+    public string? StripAccountId { get; set; }
+
+    /// <summary>Whether the overlay shows this provider (shown by default, also for settings saved before it existed).</summary>
+    public bool ShowOnOverlay { get; set; } = true;
+
+    /// <summary>The additional account the overlay shows; null is the main account.</summary>
+    public string? OverlayAccountId { get; set; }
+
+    /// <summary>What <paramref name="display"/> shows for this provider. A hidden provider has no account.</summary>
+    public MiniDisplayChoice GetMiniDisplay(MiniDisplay display) => display == MiniDisplay.Strip
+        ? (ShowOnStrip ? MiniDisplayChoice.Account(StripAccountId) : MiniDisplayChoice.None)
+        : (ShowOnOverlay ? MiniDisplayChoice.Account(OverlayAccountId) : MiniDisplayChoice.None);
+
+    public void SetMiniDisplay(MiniDisplay display, MiniDisplayChoice choice)
+    {
+        if (display == MiniDisplay.Strip) (ShowOnStrip, StripAccountId) = (choice.Shown, choice.AccountId);
+        else (ShowOnOverlay, OverlayAccountId) = (choice.Shown, choice.AccountId);
+    }
 
     internal void NormalizeAccounts()
     {
@@ -22,7 +50,16 @@ public record ProviderConfig
                 .DistinctBy(a => a.Id, StringComparer.OrdinalIgnoreCase)
                 .DistinctBy(a => a.Home, StringComparer.OrdinalIgnoreCase).ToList()
             : [];
-        if (!AdditionalAccounts.Any(a => a.Id == CompactAccountId)) CompactAccountId = null;
+        // Older settings had one choice for both mini displays: it becomes both choices once, then is dropped
+        if (CompactAccountId != null)
+        {
+            StripAccountId ??= CompactAccountId;
+            OverlayAccountId ??= CompactAccountId;
+            CompactAccountId = null;
+        }
+        // A removed account falls back to the main account; whether the provider is shown stays as chosen
+        if (!AdditionalAccounts.Any(a => a.Id == StripAccountId)) StripAccountId = null;
+        if (!AdditionalAccounts.Any(a => a.Id == OverlayAccountId)) OverlayAccountId = null;
     }
 
     public int Order { get; set; }
@@ -122,4 +159,21 @@ internal static class AccountKey
     internal static string For(string provider, ProviderAccount account) => ValidateAndNormalize($"{provider}:{account.Id}");
 
     internal static string Provider(string key) => ProviderConstants.ValidateAndNormalize(IsAdditional(key) ? key[..key.IndexOf(':')] : key);
+}
+
+/// <summary>The two mini displays: the taskbar strip and the always-on overlay.</summary>
+public enum MiniDisplay
+{
+    Strip,
+    Overlay
+}
+
+/// <summary>What a mini display shows for one provider: nothing, its main account (no id) or an additional account.</summary>
+public readonly record struct MiniDisplayChoice(bool Shown, string? AccountId)
+{
+    public static MiniDisplayChoice Main => new(true, null);
+
+    public static MiniDisplayChoice None => new(false, null);
+
+    public static MiniDisplayChoice Account(string? accountId) => new(true, accountId);
 }

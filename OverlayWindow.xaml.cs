@@ -545,10 +545,10 @@ public sealed partial class OverlayWindow : Window
         DispatcherQueue.TryEnqueue(Rebuild);
     }
 
-    /// <summary>The compact account's reading (or the choice of account) changed without touching Providers.</summary>
+    /// <summary>The shown account's reading (or the choice of account) changed without touching Providers.</summary>
     private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(MainViewModel.CompactReadings)) DispatcherQueue.TryEnqueue(Rebuild);
+        if (e.PropertyName == nameof(MainViewModel.OverlayReadings)) DispatcherQueue.TryEnqueue(Rebuild);
     }
 
     internal static int RoundTimePercent(double? elapsed) => WidgetSignature.RoundTimePercent(elapsed);
@@ -588,8 +588,8 @@ public sealed partial class OverlayWindow : Window
         if (DeferRebuildWhileResetPlays()) return;
         var nowUtc = DateTime.UtcNow;
         Func<string, DateTime?, DateTime?> resetStamp = (bar, stamp) => _resetGate.Resolve(bar, stamp, nowUtc);
-        // One account per provider: the main one unless Settings picks an additional account for the compact widgets
-        var providers = _viewModel.CompactReadings.Select(a => a.Reading).ToList();
+        // At most one account per provider: the one Settings picks for this display (main by default), none when set to None
+        var providers = _viewModel.OverlayReadings.Select(a => a.Reading).ToList();
         var signature = ComputeSignature(providers, nowUtc, resetStamp);
         if (_lastSignature != null && _lastSignature == signature)
         {
