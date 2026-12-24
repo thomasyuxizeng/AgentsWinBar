@@ -45,12 +45,9 @@
             </VisualStateGroup>
         </VisualStateManager.VisualStateGroups>
         <StackPanel Spacing="16">
-            <StackPanel>
-                <TextBlock Text="Taskbar display and overlay" TextWrapping="Wrap"/>
-                <TextBlock Text="Choose the account each one shows, or None to leave a provider off. The flyout and dashboard still show every account."
-                           TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}"
-                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-            </StackPanel>
+            <TextBlock Text="Taskbar display and overlay" TextWrapping="Wrap"
+                       ToolTipService.ToolTip="The account each one shows, or Off to leave a provider out. The flyout and dashboard still show every account."
+                       AutomationProperties.HelpText="The account each one shows, or Off to leave a provider out. The flyout and dashboard still show every account."/>
 
             <!-- Per display: its name, a note while it isn't on screen, and one row per provider (icon, name, choice). The rows
                  are built in code (plain ComboBoxItems, as elsewhere on this page, so the closed box always shows the saved choice). -->

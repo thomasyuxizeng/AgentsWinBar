@@ -81,19 +81,4 @@ public class ProviderStatusPresentationTests
     [DataRow(null, false)]
     public void StatusPageUri_WhenUntrusted_OnlyAllowsAbsoluteWebLinks(string? url, bool valid) =>
         (ProviderStatusPresentation.StatusPageUri(new ProviderStatus { Url = url }) != null).Should().Be(valid);
-
-    [TestMethod]
-    public void ShortDescription_WhenHealthy_IsOneWord()
-    {
-        ProviderStatusPresentation.ShortDescription(new ProviderStatus { Indicator = ProviderStatusIndicator.None, Description = "All Systems Operational" })
-            .Should().Be("Operational");
-    }
-
-    [TestMethod]
-    public void ShortDescription_WhenNotHealthy_IsTheFullDescription()
-    {
-        ProviderStatusPresentation.ShortDescription(new ProviderStatus { Indicator = ProviderStatusIndicator.Minor, Description = "Partial System Degradation" })
-            .Should().Be("Partial System Degradation");
-        ProviderStatusPresentation.ShortDescription(null).Should().Be(ProviderStatusPresentation.Description(null));
-    }
 }

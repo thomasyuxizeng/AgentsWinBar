@@ -39,6 +39,13 @@
             <Setter Property="Background" Value="{ThemeResource ControlFillColorDefaultBrush}"/>
             <Setter Property="BorderBrush" Value="{ThemeResource ControlStrokeColorDefaultBrush}"/>
         </Style>
+        <!-- An empty column: a dashed place to drop a card -->
+        <Style x:Key="DropFrame" TargetType="Rectangle">
+            <Setter Property="RadiusX" Value="6"/>
+            <Setter Property="RadiusY" Value="6"/>
+            <Setter Property="StrokeThickness" Value="1.5"/>
+            <Setter Property="Stroke" Value="{ThemeResource ControlStrongStrokeColorDefaultBrush}"/>
+        </Style>
         <Style x:Key="TileIcon" TargetType="PathIcon">
             <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}"/>
         </Style>
@@ -58,11 +65,8 @@
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
-                <StackPanel Spacing="2" VerticalAlignment="Center">
-                    <TextBlock Text="Arrange the dashboard" FontSize="14" FontWeight="SemiBold"/>
-                    <TextBlock Style="{StaticResource Quiet}" TextWrapping="Wrap"
-                               Text="Drag a card, or use its arrows. A hidden card also leaves Where to work next and the graphs; its spend still counts. Bring it back here."/>
-                </StackPanel>
+                <TextBlock Text="Arrange cards" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"
+                           ToolTipService.ToolTip="Drag a card, or use its arrows"/>
                 <StackPanel x:Name="Actions" Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                     <TextBlock Text="Columns" FontSize="13" VerticalAlignment="Center"/>
                     <ComboBox x:Name="ColumnsBox" MinWidth="68" SelectionChanged="OnColumnsChanged" AutomationProperties.Name="Number of columns"/>
@@ -72,7 +76,7 @@
                             Style="{ThemeResource AccentButtonStyle}"/>
                 </StackPanel>
                 <StackPanel x:Name="Sections" Grid.Row="1" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="20" Margin="0,10,0,0">
-                    <TextBlock Text="Also show" FontSize="13" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                    <TextBlock Text="Show" FontSize="13" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                     <CheckBox x:Name="AllowancesBox" Content="Where to work next" MinWidth="0" Click="OnSectionClicked"/>
                     <CheckBox x:Name="SpendBox" Content="Spend" MinWidth="0" Click="OnSectionClicked"/>
                     <CheckBox x:Name="GraphsBox" Content="Graphs" MinWidth="0" Click="OnSectionClicked"/>

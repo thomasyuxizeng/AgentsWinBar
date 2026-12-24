@@ -74,109 +74,16 @@
             </Grid>
         </Grid>
 
-        <!-- Session bar section -->
-        <Grid Grid.Row="1" x:Name="SessionSection">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto"/>  <!-- Bar with label -->
-                <RowDefinition Height="Auto"/>  <!-- Percent and time -->
-            </Grid.RowDefinitions>
+        <!-- One window: its name, pace and numbers, over its bar -->
+        <StackPanel Grid.Row="1" x:Name="SessionSection" Spacing="4">
+            <local:WindowHeader x:Name="SessionHeader"/>
+            <local:UsageMeter x:Name="SessionMeter" Height="8"/>
+        </StackPanel>
 
-            <!-- Bar with label on right -->
-            <Grid Grid.Row="0">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <local:UsageMeter
-                    Grid.Column="0"
-                    x:Name="SessionMeter"
-                    Height="8"
-                    VerticalAlignment="Center"/>
-                <TextBlock
-                    Grid.Column="1"
-                    x:Name="SessionLabelText"
-                    Text="Session"
-                    Margin="8,0,0,0"
-                    Style="{StaticResource CaptionTextBlockStyle}"
-                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    VerticalAlignment="Center"
-                    MinWidth="48"
-                    TextAlignment="Right"/>
-            </Grid>
-
-            <!-- Percent (left) and time (right) -->
-            <Grid Grid.Row="1" Margin="0,3,0,0">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <TextBlock
-                    Grid.Column="0"
-                    x:Name="SessionPercentText"
-                    Style="{StaticResource CaptionTextBlockStyle}"
-                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    VerticalAlignment="Center"/>
-                <TextBlock
-                    Grid.Column="2"
-                    x:Name="SessionTimeText"
-                    Style="{StaticResource CaptionTextBlockStyle}"
-                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                    VerticalAlignment="Center"/>
-            </Grid>
-        </Grid>
-
-        <!-- Weekly bar section -->
-        <Grid Grid.Row="2" x:Name="WeeklySection" Visibility="Collapsed">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto"/>  <!-- Bar with label -->
-                <RowDefinition Height="Auto"/>  <!-- Percent and time -->
-            </Grid.RowDefinitions>
-
-            <!-- Bar with label on right -->
-            <Grid Grid.Row="0">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <local:UsageMeter
-                    Grid.Column="0"
-                    x:Name="WeeklyMeter"
-                    Height="8"
-                    VerticalAlignment="Center"/>
-                <TextBlock
-                    Grid.Column="1"
-                    x:Name="WeeklyLabelText"
-                    Text="Weekly"
-                    Margin="8,0,0,0"
-                    Style="{StaticResource CaptionTextBlockStyle}"
-                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    VerticalAlignment="Center"
-                    MinWidth="48"
-                    TextAlignment="Right"/>
-            </Grid>
-
-            <!-- Percent (left) and time (right) -->
-            <Grid Grid.Row="1" Margin="0,3,0,0">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <TextBlock
-                    Grid.Column="0"
-                    x:Name="WeeklyPercentText"
-                    Style="{StaticResource CaptionTextBlockStyle}"
-                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    VerticalAlignment="Center"/>
-                <TextBlock
-                    Grid.Column="2"
-                    x:Name="WeeklyTimeText"
-                    Style="{StaticResource CaptionTextBlockStyle}"
-                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                    VerticalAlignment="Center"/>
-            </Grid>
-        </Grid>
+        <StackPanel Grid.Row="2" x:Name="WeeklySection" Spacing="4" Visibility="Collapsed">
+            <local:WindowHeader x:Name="WeeklyHeader"/>
+            <local:UsageMeter x:Name="WeeklyMeter" Height="8"/>
+        </StackPanel>
 
         <!-- Extra windows: one bar each, same style as session/weekly -->
         <ItemsControl
@@ -186,73 +93,29 @@
             Visibility="Collapsed">
             <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate>
-                    <StackPanel Spacing="6" Margin="0,6,0,0"/>
+                    <StackPanel Spacing="10" Margin="0,10,0,0"/>
                 </ItemsPanelTemplate>
             </ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="local:CardExtraRow">
-                    <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
-                        </Grid.RowDefinitions>
-
-                        <Grid Grid.Row="0">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <local:UsageMeter
-                                Grid.Column="0"
-                                Height="8"
-                                VerticalAlignment="Center"
-                                Accent="{x:Bind Accent}"
-                                Percent="{x:Bind Percent}"
-                                TimePercent="{x:Bind TimePercent}"
-                                PaceText="{x:Bind PaceText}"
-                                ResetFromPercent="{x:Bind ResetFromUsedPercent}"
-                                ResetDetectedAtUtc="{x:Bind ResetDetectedAtUtc}"/>
-                            <TextBlock
-                                Grid.Column="1"
-                                Text="{x:Bind Title}"
-                                Margin="8,0,0,0"
-                                MinWidth="{x:Bind LabelWidth}"
-                                MaxWidth="96"
-                                TextTrimming="CharacterEllipsis"
-                                TextWrapping="NoWrap"
-                                Style="{StaticResource CaptionTextBlockStyle}"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                VerticalAlignment="Center"
-                                TextAlignment="Right"
-                                ToolTipService.ToolTip="{x:Bind Title}"/>
-                        </Grid>
-
-                        <Grid Grid.Row="1" Margin="0,3,0,0">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBlock
-                                Grid.Column="0"
-                                Text="{x:Bind PercentText}"
-                                Style="{StaticResource CaptionTextBlockStyle}"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                VerticalAlignment="Center"/>
-                            <TextBlock
-                                Grid.Column="2"
-                                Text="{x:Bind ResetText}"
-                                Style="{StaticResource CaptionTextBlockStyle}"
-                                Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                                VerticalAlignment="Center"/>
-                        </Grid>
-                    </Grid>
+                    <StackPanel Spacing="4">
+                        <local:WindowHeader Line="{x:Bind Line}"/>
+                        <local:UsageMeter
+                            Height="8"
+                            Accent="{x:Bind Accent}"
+                            Percent="{x:Bind Percent}"
+                            TimePercent="{x:Bind TimePercent}"
+                            HeadingPercent="{x:Bind Line.HeadingPercent}"
+                            Tip="{x:Bind Line.Tip}"
+                            ResetFromPercent="{x:Bind ResetFromUsedPercent}"
+                            ResetDetectedAtUtc="{x:Bind ResetDetectedAtUtc}"/>
+                    </StackPanel>
                 </DataTemplate>
             </ItemsControl.ItemTemplate>
         </ItemsControl>
 
-        <StackPanel Grid.Row="4" x:Name="NotesPanel" Margin="0,8,0,0" Spacing="2" Visibility="Collapsed">
-            <!-- Last-known-good usage numbers (a refresh failed or the sign-in expired): say how old they are -->
+        <StackPanel Grid.Row="4" x:Name="NotesPanel" Margin="0,10,0,0" Spacing="2" Visibility="Collapsed">
+            <!-- Last-known-good usage numbers (a refresh failed or the sign-in expired): how old they are and why, in full in the tooltip -->
             <!-- A grid, not a horizontal StackPanel, so a long caption wraps inside the card instead of being cut off -->
             <Grid x:Name="UsageStaleRow" ColumnSpacing="4" Visibility="Collapsed">
                 <Grid.ColumnDefinitions>
@@ -275,9 +138,7 @@
                 <TextBlock x:Name="CostStaleText" Grid.Column="1" FontSize="12" TextWrapping="Wrap"
                            Foreground="{ThemeResource SystemFillColorCautionBrush}"/>
             </Grid>
-            <TextBlock x:Name="CostSummary" Visibility="Collapsed"
-                       FontSize="12" TextWrapping="Wrap"
-                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+            <local:ValueTable x:Name="CostSummary" Visibility="Collapsed"/>
         </StackPanel>
 
         <!-- In place of the bars while there are no numbers: why (a problem has a warning mark) -->

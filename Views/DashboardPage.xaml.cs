@@ -274,35 +274,37 @@ public sealed partial class DashboardPage : Page
     }
 
     /// <summary>
-    /// The toolbar's "Updated ... · next refresh ... · every ..." line. It is redrawn by the dashboard window's 30-second
-    /// clock (a fresh snapshot each tick, stopped while the window is minimised or closed), so the relative times tick.
-    /// Each part keeps its words together (non-breaking spaces): in a narrow window the line wraps at a separator onto a
-    /// second line, and only beyond two lines is the end trimmed, with the whole line in the tooltip.
+    /// The toolbar's "Updated 1m ago", with the clock time, the next refresh and the interval in the tooltip. It is redrawn by the
+    /// dashboard window's 30-second clock (a fresh snapshot each tick, stopped while the window is minimised or closed), so the ages tick.
     /// </summary>
     private void UpdateSubtitle(DashboardSummary summary)
     {
-        var parts = new List<string>(3);
+        var lines = new List<string>(3);
+        var next = summary.NextRefreshUtc.HasValue ? $"Next refresh: {DashboardFormat.In(summary.NextRefreshUtc)}" : string.Empty;
         if (summary.LastRefreshUtc is { } last)
         {
-            parts.Add($"Updated {DashboardFormat.LocalClock(last)} ({DashboardFormat.Ago(last)})");
-            if (summary.NextRefreshUtc.HasValue) parts.Add($"next refresh {DashboardFormat.In(summary.NextRefreshUtc)}");
+            DashboardFormat.SetText(SubtitleText, $"Updated {DashboardFormat.Ago(last)}");
+            lines.Add($"Updated: {DashboardFormat.LocalClock(last)}, {DashboardFormat.Ago(last)}");
+            if (next.Length > 0) lines.Add(next);
             // "faster while Claude is in use" replaces the interval while the per-provider schedule speeds a provider up.
             // Claude alone at a 1-minute interval is held to its floor: that is its interval, not an idle back-off.
             var every = Math.Max(summary.RefreshIntervalSeconds, summary.MinimumRefreshIntervalSeconds);
-            parts.Add(RefreshCadence.Caption(summary.FasterWhileInUse, summary.FasterNearLimit) ??
+            lines.Add("Interval: " + (RefreshCadence.Caption(summary.FasterWhileInUse, summary.FasterNearLimit) ??
                 (summary.EffectiveRefreshIntervalSeconds > every
                     ? $"every {DashboardFormat.Seconds(summary.EffectiveRefreshIntervalSeconds)} while usage is idle"
-                    : $"every {DashboardFormat.Seconds(every)}"));
+                    : $"every {DashboardFormat.Seconds(every)}")));
         }
-        else parts.Add("Waiting for the first refresh…");
-        var full = string.Join(" · ", parts);
-        if (SubtitleText.Text.Length > 0 && string.Equals(ToolTipService.GetToolTip(SubtitleText) as string, full, StringComparison.Ordinal)) return;
-        // Non-breaking inside a part and before each dot, a normal space after it: lines break only after "·"
-        SubtitleText.Text = string.Join(NoBreakSpace + "· ", parts.Select(p => p.Replace(' ', NoBreakSpace)));
-        ToolTipService.SetToolTip(SubtitleText, full);
+        else DashboardFormat.SetText(SubtitleText, "Waiting for the first refresh…");
+        SetTip(SubtitleText, string.Join('\n', lines));
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(SubtitleText, string.Join(". ", lines));
+        SetTip(RefreshButton, next.Length > 0 ? $"Refresh now\n{next}" : "Refresh now");
     }
 
-    private const char NoBreakSpace = ' ';
+    private static void SetTip(FrameworkElement element, string tip)
+    {
+        if (!string.Equals(ToolTipService.GetToolTip(element) as string ?? string.Empty, tip, StringComparison.Ordinal))
+            ToolTipService.SetToolTip(element, tip.Length > 0 ? tip : null);
+    }
 
     /// <summary>
     /// Everything above the cards: what needs attention across providers (each entry scrolls to its provider), where to work next
@@ -369,12 +371,10 @@ public sealed partial class DashboardPage : Page
         var failed = d.RecentRefreshes.Count(r => !r.Success);
         var parts = new List<string?>
         {
-            version != null ? $"App {version}" : null,
+            version != null ? $"v{version}" : null,
             d.CliAvailable switch { true => $"CLI {DashboardFormat.Unknown(d.CliVersion)}", false => "CLI not found in WSL", _ => null },
-            d.RecentRefreshes.Count == 0 ? "no refreshes logged yet"
-                : DashboardFormat.Plural(d.RecentRefreshes.Count, "refresh", "refreshes") + " logged" + (failed > 0 ? $" ({failed} failed)" : string.Empty),
-            d.RecentAlerts.Count == 0 ? "no alerts this session" : DashboardFormat.Plural(d.RecentAlerts.Count, "alert") + " this session",
-            "system, settings in effect, history store, refresh log"
+            DashboardFormat.Plural(d.RecentRefreshes.Count, "refresh", "refreshes") + (failed > 0 ? $" ({failed} failed)" : string.Empty),
+            DashboardFormat.Plural(d.RecentAlerts.Count, "alert")
         };
         var text = string.Join(" · ", parts.Where(p => !string.IsNullOrWhiteSpace(p)));
         if (!string.Equals(DiagnosticsSummary.Text, text, StringComparison.Ordinal))
@@ -602,20 +602,20 @@ public sealed partial class DashboardPage : Page
     /// <summary>A rough collapsed height for balancing columns (real heights aren't known before layout).</summary>
     private static double EstimateHeight(DashboardProvider? provider) =>
         provider == null ? 0
-            : 90 + provider.Windows.Count * 64
+            : 115 + provider.Windows.Count * 40
               + (provider.AuthRequired ? 90 : string.IsNullOrWhiteSpace(provider.Error) ? 0 : 110)
               + (DashboardFormat.HasIncident(provider) ? 130 : 0)
               + (provider.Credits != null ? 30 : 0)
               + (provider.Week != null ? 28 : 0)
-              + (provider.Cost != null ? 250 : 0)
+              + (provider.Cost != null ? 145 : 0)
               + ApiSectionHeight(provider.ApiCredits)
               + GeminiApiSectionHeight(provider.GeminiApi);
 
-    /// <summary>The Claude API credits section: about 150 plus a row per rendered contributor when Ok, a line otherwise, nothing without a key.</summary>
+    /// <summary>The Claude API credits section: about 140 plus a row per rendered contributor when Ok, a line otherwise, nothing without a key.</summary>
     private static double ApiSectionHeight(ApiCreditsInfo? api) => api == null ? 0
         : api.State == ApiCreditsState.NoKey ? 0
         : api.State != ApiCreditsState.Ok ? 70
-        : 150 + 28 * DashboardProviderPanel.ApiUseRowCount(api);
+        : 140 + 28 * DashboardProviderPanel.ApiUseRowCount(api);
 
     /// <summary>The Gemini API spend section: nothing without a log, a line when unreadable, else about 130 plus a row per model and a line per route.</summary>
     private static double GeminiApiSectionHeight(GeminiApiSpendInfo? gemini) => gemini == null ? 0

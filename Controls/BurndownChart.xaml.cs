@@ -130,13 +130,22 @@ public sealed partial class BurndownChart : UserControl
         UsageKey.Stroke = ProjectionKey.Stroke = usageBrush;
         GuideKey.Stroke = guideBrush;
         var sampleText = Views.DashboardFormat.Plural(series.SampleCount, "sample");
-        Placeholder.Text = series.IsReady ? string.Empty : $"{series.Message} · {sampleText}";
-        CaptureText.Text = series.CapturedAt.HasValue
+        var samples = series.CapturedAt.HasValue
             ? $"{sampleText}, last {Views.DashboardFormat.Local(series.CapturedAt.Value)}" : "No samples in this window yet";
-        if (series.ProjectedAtReset is double projected)
-            CaptureText.Text = (projected > 100 ? "At this pace it runs out before the reset"
-                : $"At this pace {projected:F0}% by the reset") + $" · {CaptureText.Text}";
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(this, $"Usage history. {Placeholder.Text} {CaptureText.Text}");
+        var heading = UsageThresholds.IsAtLimit(percent) || series.ProjectedAtReset is not { } projected ? string.Empty
+            : projected > 100 ? "At this pace it runs out before the reset" : $"At this pace {projected:F0}% at the reset";
+        // The numbers are on the chart or beside its title; how it was read is one hover away
+        var full = string.Join('\n', new[] { series.IsReady ? string.Empty : series.Message, heading, samples }.Where(t => !string.IsNullOrEmpty(t)));
+        Placeholder.Text = series.IsReady ? string.Empty : "No data yet";
+        // Without a line there is nothing for an axis or a legend to explain: the section is one quiet line
+        Views.DashboardFormat.SetVisible(Plot, series.IsReady);
+        Views.DashboardFormat.SetVisible(AxisLabels, series.IsReady && !IsCompact);
+        Views.DashboardFormat.SetVisible(LegendPanel, series.IsReady && !IsCompact);
+        // Past the limit the bar above already warns, and the line ends in a dot
+        CaptureText.Text = !IsCompact && series.ProjectedAtReset is <= 100 and var end ? $"→ {end:F0}% at the reset" : string.Empty;
+        Views.DashboardFormat.SetVisible(CaptureText, CaptureText.Text.Length > 0);
+        ToolTipService.SetToolTip(PlotHost, full);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(this, $"Usage history. {full.Replace("\n", ". ")}");
         if (width <= 0 || !series.IsReady) return;
         // The even-use guide is only a reference: keep it faint so the observed usage line reads first.
         AddLine(series.Guide, guideBrush, width, height, dashed: false, thickness: 1.5, opacity: GuideOpacity);

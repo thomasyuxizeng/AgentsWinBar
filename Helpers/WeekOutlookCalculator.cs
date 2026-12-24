@@ -74,6 +74,11 @@ public static class WeekOutlookCalculator
         return sessionsLeft == null && lastWeek == null ? null : new WeekOutlook(sessionsLeft, fits, lastWeek);
     }
 
+    /// <summary>"≈2.5", "&lt;½", or "Plenty" when more are left than fit before the reset; empty when unknown.</summary>
+    public static string SessionsLeft(WeekOutlook? outlook) => outlook?.FullSessionsLeft is not { } sessions ? string.Empty
+        : outlook.SessionsFitReset ? "Plenty"
+        : sessions < 0.5 ? "<½" : $"≈{sessions.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)}";
+
     /// <summary>
     /// "About 2 full sessions left this week · last week 94% used". Empty when there is nothing to say; a week with
     /// more room than time says so instead of a session count nobody could use.

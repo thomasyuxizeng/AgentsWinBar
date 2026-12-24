@@ -111,7 +111,7 @@ public sealed partial class DashboardGraphCard : UserControl
                 slot.LastWindow = window;
                 if (!string.Equals(slot.TitleText.Text, window.Title, StringComparison.Ordinal))
                     slot.TitleText.Text = window.Title;
-                var used = DashboardFormat.Used(window.UsedPercent);
+                var used = $"{Math.Max(0, window.UsedPercent):F0}%";
                 if (!string.Equals(slot.UsedText.Text, used, StringComparison.Ordinal))
                     slot.UsedText.Text = used;
                 if (slot.Chart.Accent != window.Accent)
@@ -129,8 +129,11 @@ public sealed partial class DashboardGraphCard : UserControl
                 if (slot.Chart.Visibility != readyVis)
                     slot.Chart.Visibility = readyVis;
                 var missingText = DashboardFormat.NoSeriesText(window.History);
-                if (!string.Equals(slot.MissingText.Text, missingText, StringComparison.Ordinal))
-                    slot.MissingText.Text = missingText;
+                if (ToolTipService.GetToolTip(slot.MissingText) as string != missingText)
+                {
+                    ToolTipService.SetToolTip(slot.MissingText, missingText);
+                    Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(slot.MissingText, missingText);
+                }
                 var missingVis = byDay ? Visibility.Collapsed : DashboardFormat.VisSeriesMissing(window.History);
                 if (slot.MissingText.Visibility != missingVis)
                     slot.MissingText.Visibility = missingVis;
@@ -156,7 +159,7 @@ public sealed partial class DashboardGraphCard : UserControl
         {
             CostChart.SetSeries(data.Cost!.Daily, data.Cost.Currency);
             // Labelled by the days charted: "Today" charts the last week so it has days to compare with
-            var range = $"Last {data.Cost.Daily.Count} days";
+            var range = $"{data.Cost.Daily.Count} days";
             if (!string.Equals(CostRangeText.Text, range, StringComparison.Ordinal)) CostRangeText.Text = range;
         }
         else
@@ -175,13 +178,13 @@ public sealed partial class DashboardGraphCard : UserControl
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
         var titleText = new TextBlock { Style = (Style)Resources["ChartTitleStyle"] };
-        var usedText = new TextBlock { Style = (Style)Resources["ChartUsedStyle"] };
+        var usedText = new TextBlock { Style = (Style)Resources["ChartNowStyle"] };
         Grid.SetColumn(usedText, 1);
         header.Children.Add(titleText);
         header.Children.Add(usedText);
 
         var chart = new BurndownChart { IsCompact = true, PlotHeight = 88 };
-        var missingText = new TextBlock { Style = (Style)Resources["ChartMissingStyle"] };
+        var missingText = new TextBlock { Text = "No data yet", Style = (Style)Resources["ChartMissingStyle"] };
 
         root.Children.Add(header);
         root.Children.Add(chart);

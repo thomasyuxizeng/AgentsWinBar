@@ -10,76 +10,18 @@
     mc:Ignorable="d"
     HorizontalContentAlignment="Stretch">
 
-    <UserControl.Resources>
-        <Style x:Key="Caption" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
-            <Setter Property="TextWrapping" Value="Wrap"/>
-        </Style>
-        <Style x:Key="Badge" TargetType="Border">
-            <Setter Property="CornerRadius" Value="4"/>
-            <Setter Property="Padding" Value="6,1"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-        </Style>
-    </UserControl.Resources>
-
-    <!-- One usage window: title and percent, the meter, one reset caption; pace and window facts on demand -->
-    <StackPanel Spacing="4">
-        <Grid ColumnSpacing="8">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="Auto"/>
-            </Grid.ColumnDefinitions>
-            <StackPanel Orientation="Horizontal" Spacing="8">
-                <TextBlock Text="{x:Bind Data.Title, Mode=OneWay}" FontWeight="SemiBold" FontSize="14" TextTrimming="CharacterEllipsis"/>
-                <Border x:Name="LimitBadge" Style="{StaticResource Badge}"
-                        Visibility="{x:Bind views:DashboardFormat.LimitVis(Data.UsedPercent), Mode=OneWay}">
-                    <TextBlock x:Name="LimitLabelText" Text="{x:Bind views:DashboardFormat.LimitLabel(Data.UsedPercent), Mode=OneWay}" FontSize="11" FontWeight="SemiBold"/>
-                </Border>
-                <Border Style="{StaticResource Badge}" Background="{x:Bind views:DashboardFormat.EarlyBrush()}"
-                        Visibility="{x:Bind views:DashboardFormat.EarlyVis(Data), Mode=OneWay}">
-                    <TextBlock Text="{x:Bind views:DashboardFormat.EarlyChip(Data), Mode=OneWay}"
-                               FontSize="11" FontWeight="SemiBold" Foreground="#DD000000"/>
-                </Border>
-            </StackPanel>
-            <TextBlock Grid.Column="1" FontSize="14" FontWeight="SemiBold"
-                       Text="{x:Bind views:DashboardFormat.Used(Data.UsedPercent), Mode=OneWay}"/>
-        </Grid>
-        <controls:UsageMeter x:Name="Meter" Height="8" Margin="0,2,0,0"
+    <!-- One usage window: a table row over its bar; the window's own facts on demand -->
+    <StackPanel Spacing="5">
+        <controls:WindowHeader x:Name="Header" IsTable="True"/>
+        <controls:UsageMeter x:Name="Meter" Height="8"
             Percent="{x:Bind Data.UsedPercent, Mode=OneWay}"
             TimePercent="{x:Bind views:DashboardFormat.Time(Data.ElapsedPercent), Mode=OneWay}"
             Accent="{x:Bind Data.Accent, Mode=OneWay}"
-            PaceText="{x:Bind Data.PaceSummary, Mode=OneWay}"
             ResetFromPercent="{x:Bind Data.ResetFromUsedPercent, Mode=OneWay}"
             ResetDetectedAtUtc="{x:Bind Data.ResetDetectedAtUtc, Mode=OneWay}"/>
-
-        <!-- One reset caption; in a group sharing a reset only the last row shows it -->
-        <TextBlock x:Name="ResetCaptionText" Style="{StaticResource Caption}"
-                   Text="{x:Bind views:DashboardFormat.ResetCaption(Data, GroupSize), Mode=OneWay}"
-                   Visibility="{x:Bind views:DashboardFormat.Vis(ShowReset), Mode=OneWay}"/>
-        <TextBlock x:Name="EarlyDetailText" Style="{StaticResource Caption}"
-                   Text="{x:Bind views:DashboardFormat.EarlyDetail(Data), Mode=OneWay}"
-                   Visibility="{x:Bind views:DashboardFormat.VisEarlyDetail(Data), Mode=OneWay}"/>
-        <!-- Up front only when the window is on course to run out -->
-        <Grid x:Name="PaceAlertPanel" ColumnSpacing="6"
-              Visibility="{x:Bind views:DashboardFormat.VisPaceAlert(Data), Mode=OneWay}">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="*"/>
-            </Grid.ColumnDefinitions>
-            <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE7BA;" FontSize="12" VerticalAlignment="Top" Margin="0,2,0,0"
-                      Foreground="{ThemeResource SystemFillColorCautionBrush}"/>
-            <TextBlock Grid.Column="1" x:Name="PaceAlertText" FontSize="12" TextWrapping="Wrap" Foreground="{ThemeResource SystemFillColorCautionBrush}"
-                       Text="{x:Bind Data.PaceSummary, Mode=OneWay}"/>
-        </Grid>
-
-        <!-- Details on demand -->
-        <StackPanel Spacing="4" Margin="0,2,0,0" Visibility="{x:Bind views:DashboardFormat.Vis(ShowDetails), Mode=OneWay}">
-            <TextBlock x:Name="PaceDetailText" FontSize="12" TextWrapping="Wrap"
-                       Text="{x:Bind Data.PaceSummary, Mode=OneWay}"
-                       Visibility="{x:Bind views:DashboardFormat.VisPaceDetail(Data, ShowDetails), Mode=OneWay}"/>
-            <TextBlock x:Name="WindowDetailText" Style="{StaticResource Caption}"
-                       Text="{x:Bind views:DashboardFormat.WindowDetail(Data), Mode=OneWay}"/>
-        </StackPanel>
+        <TextBlock x:Name="WindowDetailText" FontSize="12" TextWrapping="Wrap" Typography.NumeralAlignment="Tabular"
+                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                   Text="{x:Bind views:DashboardFormat.WindowDetail(Data), Mode=OneWay}"
+                   Visibility="{x:Bind views:DashboardFormat.Vis(ShowDetails), Mode=OneWay}"/>
     </StackPanel>
 </UserControl>

@@ -43,7 +43,11 @@ public sealed partial class AllowanceRow : UserControl
         DashboardFormat.SetText(LeftText, left);
         DashboardFormat.SetText(ResetsText, resets);
         DashboardFormat.SetText(BudgetText, budget);
-        DashboardFormat.SetText(NoteText, note);
+        var (mark, state, quiet) = AllowanceRanking.Mark(allowance, nowUtc);
+        Chip.Set(mark, state);
+        DashboardFormat.SetText(NoteText, quiet);
+        DashboardFormat.SetVisible(NoteText, quiet.Length > 0);
+        DashboardFormat.SetVisible(StaleIcon, allowance.IsStale);
         DashboardFormat.SetVisible(NextPill, useNext);
 
         // Half a point is under a pixel here: smaller changes are not worth a layout pass. What reads "0%" draws nothing
@@ -62,20 +66,18 @@ public sealed partial class AllowanceRow : UserControl
             TimeOn.Width = new GridLength(time, GridUnitType.Star);
             TimeOff.Width = new GridLength(100 - time, GridUnitType.Star);
         }
-        // The bar is about the budget alone: with the session full but half the week left it stays calm, and the dot says to wait
+        // The bar is about the budget alone: with the session full but half the week left it stays calm, and the chip says to wait
         var held = allowance.State != AllowanceState.Open;
-        var fast = !held && allowance.Pace == AllowancePace.Fast;
         var brush = held && allowance.HoldingIsBudget ? DashboardFormat.CriticalBrush
             : allowance.Pace == AllowancePace.Fast ? DashboardFormat.WarningBrush : DashboardFormat.NormalBrush;
         if (!ReferenceEquals(Fill.Background, brush)) Fill.Background = brush;
-        DashboardFormat.SetVisible(HeldDot, held);
-        DashboardFormat.SetVisible(FastDot, fast);
-        var gap = useNext || held || fast ? 8 : 0;
-        if (NoteHost.ColumnSpacing != gap) NoteHost.ColumnSpacing = gap;
 
         var tip = string.Join("\n", new[]
         {
-            $"{allowance.Name}: {left} left, resets in {resets}", budget.Length > 0 ? $"Use {budget} to finish it by the reset" : string.Empty, note
+            $"{allowance.Name}: {left} left",
+            resets.Length > 1 ? $"Resets: in {resets}" : string.Empty,
+            budget.Length > 0 ? $"Budget: {(budget == AllowanceRanking.AllOfIt ? "all of it" : budget)} to finish it by the reset" : string.Empty,
+            note
         }.Where(t => t.Length > 0));
         if (string.Equals(_tip, tip, StringComparison.Ordinal)) return;
         _tip = tip;
@@ -88,7 +90,7 @@ public sealed partial class AllowanceRow : UserControl
     {
         if (_compact == compact) return;
         _compact = compact;
-        NoteColumn.Width = compact ? new GridLength(0) : new GridLength(2, GridUnitType.Star);
+        NoteColumn.Width = new GridLength(compact ? 0 : 184);
         NameColumn.Width = new GridLength(compact ? 156 : 148);
         Grid.SetRow(NoteHost, compact ? 1 : 0);
         Grid.SetColumn(NoteHost, compact ? 1 : 6);

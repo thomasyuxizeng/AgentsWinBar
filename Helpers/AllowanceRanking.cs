@@ -104,10 +104,33 @@ public static class AllowanceRanking
         allowance.ResetsAtUtc is { } reset && DashboardValues.Utc(reset) > nowUtc
             ? PaceCalculator.FormatDuration((DashboardValues.Utc(reset) - nowUtc).TotalMinutes) : "—";
 
-    /// <summary>"36% a day" (rounded down), "all of it" on the last day, or empty when nothing is left or no reset is known.</summary>
+    /// <summary>"36%/day" (rounded down), "all" on the last day, or empty when nothing is left or no reset is known.</summary>
     public static string BudgetText(Allowance allowance) =>
         allowance.LeftPercent < 1 || allowance.PerHour == null ? string.Empty
-            : allowance.PerDay is { } perDay ? perDay >= 1 ? $"{Math.Floor(perDay):0}% a day" : "<1% a day" : "all of it";
+            : allowance.PerDay is { } perDay ? perDay >= 1 ? $"{Math.Floor(perDay):0}%/day" : "<1%/day" : AllOfIt;
+
+    /// <summary>The budget on the last day.</summary>
+    public const string AllOfIt = "all";
+
+    /// <summary>
+    /// What the row shows of <see cref="NoteText"/>: a chip for what holds the allowance back ("Session 100%", "At limit", "Out in 1d 8h"),
+    /// and a quiet value beside it (when a held one is back, or "33% spare"). Empty when there is nothing to know.
+    /// </summary>
+    public static (PaceMark Mark, string Chip, string Quiet) Mark(Allowance allowance, DateTime nowUtc) => allowance.State switch
+    {
+        AllowanceState.AtLimit when allowance.HoldingIsBudget => (PaceMark.AtLimit, "At limit", string.Empty),
+        AllowanceState.NearlyOut when allowance.HoldingIsBudget => (PaceMark.AtLimit, "Nearly out", string.Empty),
+        AllowanceState.AtLimit or AllowanceState.NearlyOut => (PaceMark.AtLimit,
+            $"{Title(allowance.Holding)} {Math.Floor(allowance.Holding!.UsedPercent):0}%",
+            WindowLine.ResetIn(allowance.Holding.ResetsAtUtc, nowUtc) is { } back ? $"↻ {back}" : string.Empty),
+        _ => allowance.Pace switch
+        {
+            AllowancePace.Fast => (PaceMark.RunsOut, $"Out in {PaceCalculator.FormatDuration(allowance.Projection.MinutesToLimit)}", string.Empty),
+            AllowancePace.Spare => (PaceMark.None, string.Empty, $"{Math.Floor(100 - allowance.Projection.ProjectedUsedAtReset):0}% spare"),
+            AllowancePace.Steady => (PaceMark.None, string.Empty, "On pace"),
+            _ => (PaceMark.None, string.Empty, string.Empty)
+        }
+    };
 
     /// <summary>What to know before picking it: what holds it back, how early it runs out, or how much would go unused.</summary>
     public static string NoteText(Allowance allowance, DateTime nowUtc)

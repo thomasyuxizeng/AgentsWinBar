@@ -31,6 +31,15 @@ public static class DailyPeakBuilder
         return peaks.Select((peak, i) => new DailyPeak(first.AddDays(i), peak)).ToArray();
     }
 
+    /// <summary>The chart's caption: "≥90% on 3/14 days", "Max 62%" or "No readings".</summary>
+    public static string Short(IReadOnlyList<DailyPeak> peaks)
+    {
+        var known = peaks.Where(p => p.Percent.HasValue).ToList();
+        if (known.Count == 0) return "No readings";
+        var near = known.Count(p => p.Percent >= UsageThresholds.Critical);
+        return near > 0 ? $"≥{UsageThresholds.Critical:0}% on {near}/{known.Count} days" : $"Max {Math.Floor(known.Max(p => p.Percent!.Value)):0}%";
+    }
+
     /// <summary>"Reached 90% on 3 of 14 days", "Highest 62% in 7 days", or that nothing was recorded.</summary>
     public static string Summary(IReadOnlyList<DailyPeak> peaks)
     {

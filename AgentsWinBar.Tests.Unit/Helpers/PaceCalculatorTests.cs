@@ -122,4 +122,13 @@ public class PaceCalculatorTests
         var now = new DateTime(2026, 10, 5, 0, 0, 0, DateTimeKind.Utc);
         PaceCalculator.Project(percent, 300, now.AddMinutes(100), now).Kind.Should().Be(PaceKind.Unknown);
     }
+
+    [TestMethod]
+    public void Brief_SaysTheProjectionInAFewWords()
+    {
+        PaceCalculator.Brief(new PaceProjection(PaceKind.WillRunOut, MinutesToLimit: 5, MinutesBeforeReset: 156)).Should().Be("out in 5m, 2h 36m before the reset");
+        PaceCalculator.Brief(new PaceProjection(PaceKind.OnTrack, ProjectedUsedAtReset: 95.6)).Should().Be("about 96% used at the reset");
+        PaceCalculator.Brief(new PaceProjection(PaceKind.NotStarted)).Should().Be("too early to tell");
+        PaceCalculator.Brief(new PaceProjection(PaceKind.Unknown)).Should().BeEmpty();
+    }
 }

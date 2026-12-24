@@ -50,4 +50,12 @@ public class DailyPeakBuilderTests
         DailyPeakBuilder.Summary([new(Today, 62.9), new(Today, 40)]).Should().Be("Highest 62% in 2 days");
         DailyPeakBuilder.Summary([new(Today, null)]).Should().Be("No readings in these days yet");
     }
+
+    [TestMethod]
+    public void Short_IsTheSummaryAsNumbers()
+    {
+        DailyPeakBuilder.Short([new(Today, 91), new(Today, null), new(Today, 40), new(Today, 100)]).Should().Be("≥90% on 2/3 days");
+        DailyPeakBuilder.Short([new(Today, 62.9), new(Today, 40)]).Should().Be("Max 62%");
+        DailyPeakBuilder.Short([new(Today, null)]).Should().Be("No readings");
+    }
 }

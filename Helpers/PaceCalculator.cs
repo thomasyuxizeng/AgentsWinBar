@@ -79,6 +79,16 @@ public static class PaceCalculator
                 MinutesUntilReset: remaining);
     }
 
+    /// <summary>The projection in a few words, for a tooltip line that starts with "Pace:"; alerts use the sentence from <see cref="Summarize"/>.</summary>
+    public static string Brief(PaceProjection projection) => projection.Kind switch
+    {
+        PaceKind.LimitReached => $"at the limit, resets in {FormatDuration(projection.MinutesUntilReset)}",
+        PaceKind.WillRunOut => $"out in {FormatDuration(projection.MinutesToLimit)}, {FormatDuration(projection.MinutesBeforeReset)} before the reset",
+        PaceKind.OnTrack => $"about {Math.Round(projection.ProjectedUsedAtReset):F0}% used at the reset",
+        PaceKind.NotStarted => "too early to tell",
+        _ => string.Empty
+    };
+
     /// <summary>
     /// One sentence describing the projection, or an empty string when there is nothing to say.
     /// </summary>

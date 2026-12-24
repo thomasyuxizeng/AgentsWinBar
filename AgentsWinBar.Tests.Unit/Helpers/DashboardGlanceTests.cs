@@ -18,7 +18,7 @@ public class DashboardGlanceTests
         };
         var items = DashboardGlance.Attention([Provider("codex") with { Error = "Network error" }, signedOut]);
         items.Should().HaveCount(2);
-        items[0].Should().Be(new AttentionItem("Claude is signed out", "Sign in again in WSL.", AttentionSeverity.Critical, "claude"));
+        items[0].Should().Be(new AttentionItem("Signed out", "Claude", AttentionSeverity.Critical, "claude", "Sign in again in WSL."));
         items[1].Label.Should().Be("Fetch failed");
         items[1].Detail.Should().Be("Codex");
     }
@@ -69,7 +69,7 @@ public class DashboardGlanceTests
         var items = DashboardGlance.Attention(providers);
 
         items.Should().ContainSingle().Which.Should().Be(
-            new AttentionItem("Runs out before reset", "Codex Session", AttentionSeverity.Caution, "codex"));
+            new AttentionItem("Runs out early", "Codex Session", AttentionSeverity.Caution, "codex"));
     }
 
     [TestMethod]
@@ -131,19 +131,19 @@ public class DashboardGlanceTests
     [TestMethod]
     public void Attention_WhenApiCreditsOverBudget_IsCritical()
     {
-        var claude = Provider("claude") with { ApiCredits = Api(120, over: true) };
+        var claude = Provider("claude") with { ApiCredits = Api(114.6, over: true) with { SpentUsd = 229.13m } };
 
         DashboardGlance.Attention([claude]).Should().ContainSingle().Which.Should().Be(
-            new AttentionItem("API credits", "over budget", AttentionSeverity.Critical, "claude"));
+            new AttentionItem("API credits", "over by $29.13", AttentionSeverity.Critical, "claude"));
     }
 
     [TestMethod]
     public void Attention_WhenApiCreditsAboveWarning_IsCaution()
     {
-        var claude = Provider("claude") with { ApiCredits = Api(80) };
+        var claude = Provider("claude") with { ApiCredits = Api(80.9) };
 
         DashboardGlance.Attention([claude]).Should().ContainSingle().Which.Should().Be(
-            new AttentionItem("API credits", "running low", AttentionSeverity.Caution, "claude"));
+            new AttentionItem("API credits", "80% used", AttentionSeverity.Caution, "claude"));
     }
 
     [TestMethod]
@@ -164,50 +164,6 @@ public class DashboardGlanceTests
 
     [TestMethod]
     public void IsStale_WhenNull_ReturnsFalse() => DashboardGlance.IsStale(null).Should().BeFalse();
-
-    [TestMethod]
-    public void ResetGroups_WhenConsecutiveWindowsShareReset_GroupsThem()
-    {
-        var windows = new[]
-        {
-            Window("Session", 10, Reset.AddHours(-3)),
-            Window("Weekly", 20, Reset),
-            Window("Sonnet", 5, Reset.AddSeconds(30)),
-            Window("Extra", 1)
-        };
-
-        DashboardGlance.ResetGroups(windows).Should().Equal(0, 1, 1, 2);
-    }
-
-    [TestMethod]
-    public void ResetGroups_WhenSameResetIsNotAdjacent_KeepsThemApart()
-    {
-        var windows = new[] { Window("A", 1, Reset), Window("B", 1, Reset.AddDays(1)), Window("C", 1, Reset) };
-
-        DashboardGlance.ResetGroups(windows).Should().Equal(0, 1, 2);
-    }
-
-    [TestMethod]
-    public void ResetGroups_WhenResetsUnknown_NeverGroups()
-    {
-        var windows = new[] { Window("A", 1), Window("B", 1) };
-
-        DashboardGlance.ResetGroups(windows).Should().Equal(0, 1);
-    }
-
-    [TestMethod]
-    public void ResetGroups_WhenNull_ReturnsEmpty() => DashboardGlance.ResetGroups(null).Should().BeEmpty();
-
-    [TestMethod]
-    public void SameReset_WhenMoreThanAMinuteApart_ReturnsFalse() =>
-        DashboardGlance.SameReset(Reset, Reset.AddMinutes(2)).Should().BeFalse();
-
-    [TestMethod]
-    [DataRow(1, "Resets")]
-    [DataRow(2, "Both reset")]
-    [DataRow(3, "All 3 reset")]
-    public void ResetVerb_ForCount_ReturnsSentenceVerb(int count, string expected) =>
-        DashboardGlance.ResetVerb(count).Should().Be(expected);
 
     [TestMethod]
     public void ShowCombinedSpend_WhenOneProviderHasCost_ReturnsFalse()
@@ -249,7 +205,7 @@ public class DashboardGlanceTests
 
     [TestMethod]
     public void NoUsageText_WhenNoWindows_SaysSo() =>
-        DashboardGlance.NoUsageText(Provider("claude")).Should().Be("No usage reported yet.");
+        DashboardGlance.NoUsageText(Provider("claude")).Should().Be("No usage yet");
 
     [TestMethod]
     public void NoUsageText_WhenSomethingElseSaysIt_IsEmpty()

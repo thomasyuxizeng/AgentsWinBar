@@ -27,13 +27,12 @@ public sealed partial class DailyPeakChart : Grid
         RowSpacing = 4;
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         _from = new TextBlock { Style = caption, FontSize = 10 };
         _to = new TextBlock { Style = caption, FontSize = 10, HorizontalAlignment = HorizontalAlignment.Right };
-        _summary = new TextBlock { Style = caption, FontSize = 11 };
+        _summary = new TextBlock { Style = caption, FontSize = 11, HorizontalAlignment = HorizontalAlignment.Center };
         SetRow(_from, 1);
         SetRow(_to, 1);
-        SetRow(_summary, 2);
+        SetRow(_summary, 1);
         Children.Add(_plot);
         Children.Add(_from);
         Children.Add(_to);
@@ -46,13 +45,15 @@ public sealed partial class DailyPeakChart : Grid
         if (_disposed || _peaks.SequenceEqual(peaks)) return;
         _peaks = peaks;
         _drawnWidth = -1;
-        // An empty frame says less than the sentence under it
+        // Without readings the summary says so by itself
         var any = peaks.Any(p => p.Percent != null);
         DashboardFormat.SetVisible(_plot, any);
         DashboardFormat.SetVisible(_from, any);
         DashboardFormat.SetVisible(_to, any);
-        DashboardFormat.SetText(_summary, DailyPeakBuilder.Summary(peaks));
-        if (peaks.Count > 0) AutomationProperties.SetName(this, $"Highest use each day, {peaks[0].Date:d MMM} to {peaks[^1].Date:d MMM}. {_summary.Text}");
+        var full = DailyPeakBuilder.Summary(peaks);
+        DashboardFormat.SetText(_summary, DailyPeakBuilder.Short(peaks));
+        ToolTipService.SetToolTip(_summary, full);
+        if (peaks.Count > 0) AutomationProperties.SetName(this, $"Highest use each day, {peaks[0].Date:d MMM} to {peaks[^1].Date:d MMM}. {full}");
         Draw();
     }
 

@@ -14,7 +14,7 @@ public class CardNarrationTests
     [TestMethod]
     public void NoNumbers_SaysWhy()
     {
-        CardNarration.NoNumbers(Empty).Should().Be("No usage reported yet");
+        CardNarration.NoNumbers(Empty).Should().Be("No usage yet");
         CardNarration.NoNumbers(Empty with { IsLoading = true }).Should().Be("Reading usage…");
         CardNarration.NoNumbers(Empty with { Error = "Timed out", IsLoading = true }).Should().Be("Couldn't load usage");
         CardNarration.NoNumbers(Empty with { Error = "401", SignInExpired = true }).Should().Be("Sign-in expired");
@@ -44,6 +44,14 @@ public class CardNarrationTests
 
         CardNarration.Card("Claude · Work", data, Now).Should().Be(
             "Claude · Work. Session 62% used, resets soon. Weekly 78% used, resets soon. Fable only 41% used, resets soon");
+    }
+
+    [TestMethod]
+    public void Card_WhenAWindowRunsOutFirst_SaysWhen()
+    {
+        var data = Empty with { Session = new UsageWindow { ReportedPercent = 75, WindowMinutes = 300, ResetAt = Now.AddMinutes(150) } };
+
+        CardNarration.Card("Claude", data, Now).Should().EndWith(", runs out in 50m");
     }
 
     [TestMethod]

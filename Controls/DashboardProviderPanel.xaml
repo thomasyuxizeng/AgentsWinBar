@@ -24,6 +24,26 @@
             <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
             <Setter Property="TextWrapping" Value="Wrap"/>
         </Style>
+        <!-- A short fact: a quiet label, then its value -->
+        <Style x:Key="FactLabel" TargetType="TextBlock" BasedOn="{StaticResource Caption}">
+            <Setter Property="TextWrapping" Value="NoWrap"/>
+        </Style>
+        <Style x:Key="FactValue" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Typography.NumeralAlignment" Value="Tabular"/>
+        </Style>
+        <Style x:Key="ColumnCaption" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="TextAlignment" Value="Right"/>
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorTertiaryBrush}"/>
+        </Style>
+        <Style x:Key="PreviousKey" TargetType="Ellipse">
+            <Setter Property="Width" Value="5"/>
+            <Setter Property="Height" Value="5"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Fill" Value="{ThemeResource TextFillColorPrimaryBrush}"/>
+        </Style>
         <Style x:Key="SubHeading" TargetType="TextBlock">
             <Setter Property="FontSize" Value="12"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
@@ -104,7 +124,7 @@
                     </Grid>
                 </Grid>
 
-                <!-- One service status indicator: dot and a short description (the full one is in the tooltip), a link to the status page when there is one -->
+                <!-- One service status indicator: a dot, and what is wrong when something is (the full description is in the tooltip); a link to the status page when there is one -->
                 <StackPanel x:Name="StatusHeaderPanel" Grid.Row="1" Grid.Column="2" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" VerticalAlignment="Center"
                             Visibility="{x:Bind views:DashboardFormat.VisStatus(Data.ServiceStatus), Mode=OneWay}">
                     <Ellipse x:Name="StatusDot" Width="8" Height="8" VerticalAlignment="Center"/>
@@ -116,7 +136,8 @@
                                      Visibility="{x:Bind views:DashboardFormat.VisStatusLink(Data.ServiceStatus), Mode=OneWay}">
                         <StackPanel Orientation="Horizontal" Spacing="4">
                             <TextBlock Text="{x:Bind views:DashboardFormat.StatusShort(Data.ServiceStatus), Mode=OneWay}"
-                                       MaxWidth="150" TextTrimming="CharacterEllipsis"/>
+                                       MaxWidth="150" TextTrimming="CharacterEllipsis"
+                                       Visibility="{x:Bind views:DashboardFormat.VisStatusShort(Data.ServiceStatus), Mode=OneWay}"/>
                             <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE8A7;" FontSize="10" VerticalAlignment="Center"
                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                         </StackPanel>
@@ -167,8 +188,6 @@
                      Severity="Error" Title="Last fetch failed">
                 <StackPanel Spacing="4" Margin="0,-8,12,12">
                     <TextBlock Text="{x:Bind Data.Error, Mode=OneWay}" TextWrapping="Wrap" FontSize="12" IsTextSelectionEnabled="True"/>
-                    <TextBlock x:Name="LastKnownDataText" Style="{StaticResource Caption}" Text="{x:Bind views:DashboardFormat.LastKnownData(Data), Mode=OneWay}"
-                               Visibility="{x:Bind views:DashboardFormat.VisLastKnownData(Data), Mode=OneWay}"/>
                 </StackPanel>
             </InfoBar>
 
@@ -190,7 +209,7 @@
                         Visibility="{x:Bind views:DashboardFormat.VisApiSection(Data.ApiCredits, ShowDetails), Mode=OneWay}">
                 <Border Style="{StaticResource Divider}" Margin="0,0,0,8"/>
                 <Grid>
-                    <TextBlock Text="API CREDITS · THIS BILLING CYCLE" Style="{StaticResource SectionCaption}" VerticalAlignment="Center"/>
+                    <TextBlock Text="API CREDITS" Style="{StaticResource SectionCaption}" VerticalAlignment="Center"/>
                     <HyperlinkButton HorizontalAlignment="Right" Padding="0" FontSize="12"
                                      AutomationProperties.Name="Open billing page"
                                      ToolTipService.ToolTip="Open the Claude Platform billing page"
@@ -230,8 +249,16 @@
                                          Percent="{x:Bind Data.ApiCredits.PercentUsed, Mode=OneWay}"
                                          TimePercent="{x:Bind views:DashboardFormat.ApiTime(Data.ApiCredits), Mode=OneWay}"
                                          AutomationProperties.Name="{x:Bind views:DashboardFormat.ApiAutomationName(Data.ApiCredits), Mode=OneWay}"/>
-                    <TextBlock x:Name="ApiCaptionText" Style="{StaticResource Caption}"
-                               Text="{x:Bind views:DashboardFormat.ApiCaption(Data.ApiCredits), Mode=OneWay}"/>
+                    <StackPanel Orientation="Horizontal" Spacing="20">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Text="Resets in" Style="{StaticResource FactLabel}"/>
+                            <TextBlock Text="{x:Bind views:DashboardFormat.ApiResetsIn(Data.ApiCredits), Mode=OneWay}" Style="{StaticResource FactValue}"/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="6" Visibility="{x:Bind views:DashboardFormat.VisApiPace(Data.ApiCredits), Mode=OneWay}">
+                            <TextBlock Text="Budget" Style="{StaticResource FactLabel}"/>
+                            <TextBlock Text="{x:Bind views:DashboardFormat.ApiPace(Data.ApiCredits), Mode=OneWay}" Style="{StaticResource FactValue}"/>
+                        </StackPanel>
+                    </StackPanel>
                     <StackPanel Orientation="Horizontal" Spacing="6"
                                 Visibility="{x:Bind views:DashboardFormat.VisApiStale(Data.ApiCredits), Mode=OneWay}">
                         <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE7BA;" FontSize="12" VerticalAlignment="Center"
@@ -280,13 +307,13 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
                         <Grid ColumnSpacing="12" Visibility="{x:Bind views:DashboardFormat.VisApiUnattributed(Data.ApiCredits), Mode=OneWay}"
-                              ToolTipService.ToolTip="Non-token charges (for example web search), console playground use or deleted keys">
+                              ToolTipService.ToolTip="Not attributable: non-token charges (web search), console playground use or deleted keys">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto" MinWidth="56"/>
                                 <ColumnDefinition Width="36"/>
                             </Grid.ColumnDefinitions>
-                            <TextBlock Text="Other / not attributable" FontSize="13" TextTrimming="CharacterEllipsis"
+                            <TextBlock Text="Other" FontSize="13" TextTrimming="CharacterEllipsis"
                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                             <TextBlock Grid.Column="1" FontSize="13" TextAlignment="Right" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                        Text="{x:Bind views:DashboardFormat.ApiUnattributed(Data.ApiCredits), Mode=OneWay}"/>
@@ -317,13 +344,13 @@
             <StackPanel Spacing="8" x:Name="GeminiApiSection"
                         Visibility="{x:Bind views:DashboardFormat.VisGeminiSection(Data.GeminiApi), Mode=OneWay}">
                 <Border Style="{StaticResource Divider}" Margin="0,0,0,8"/>
-                <TextBlock Text="GEMINI API · THIS MONTH" Style="{StaticResource SectionCaption}"/>
+                <TextBlock Text="{x:Bind views:DashboardFormat.GeminiHeading(Data.GeminiApi), Mode=OneWay}" Style="{StaticResource SectionCaption}"/>
 
                 <!-- Ok: the month's total and call count, the routes it went through, then the models; no budget, so no bar for the total -->
                 <StackPanel Spacing="8" Visibility="{x:Bind views:DashboardFormat.VisGeminiOk(Data.GeminiApi), Mode=OneWay}">
                     <StackPanel Orientation="Horizontal" Spacing="8" Background="Transparent"
                                 AutomationProperties.Name="{x:Bind views:DashboardFormat.GeminiAutomationName(Data.GeminiApi), Mode=OneWay}"
-                                ToolTipService.ToolTip="List prices applied to the token counts in the local spend log, with cached input at the cache rate. Credits and prepaid balances are not subtracted.">
+                                ToolTipService.ToolTip="{x:Bind views:DashboardFormat.GeminiTip(Data.GeminiApi), Mode=OneWay}">
                         <TextBlock Style="{StaticResource Hero}"
                                    Text="{x:Bind views:DashboardFormat.GeminiTotal(Data.GeminiApi), Mode=OneWay}"/>
                         <TextBlock FontSize="13" VerticalAlignment="Bottom" Margin="0,0,0,5"
@@ -360,7 +387,7 @@
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto" MinWidth="56"/>
                             </Grid.ColumnDefinitions>
-                            <TextBlock Text="Route not recorded" FontSize="13" TextTrimming="CharacterEllipsis"
+                            <TextBlock Text="Unknown route" FontSize="13" TextTrimming="CharacterEllipsis"
                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                             <TextBlock Grid.Column="1" FontSize="13" TextAlignment="Right" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                        Text="{x:Bind views:DashboardFormat.GeminiUnrecorded(Data.GeminiApi), Mode=OneWay}"/>
@@ -417,9 +444,10 @@
             <StackPanel Spacing="8" x:Name="CostSection"
                         Visibility="{x:Bind views:DashboardFormat.VisNotNull(Data.Cost), Mode=OneWay}">
                 <Border Style="{StaticResource Divider}" Margin="0,0,0,8"/>
-                <TextBlock Text="ESTIMATED COST · LOCAL LOGS" Style="{StaticResource SectionCaption}"
-                           ToolTipService.ToolTip="List-price estimate from local session logs, not your bill"/>
-                <StackPanel Orientation="Horizontal" Spacing="6"
+                <TextBlock Text="EST. COST" Style="{StaticResource SectionCaption}" AutomationProperties.Name="Estimated cost"
+                           ToolTipService.ToolTip="Estimated from the session logs on this PC at list prices. Not your bill."/>
+                <StackPanel Orientation="Horizontal" Spacing="6" Background="Transparent"
+                            ToolTipService.ToolTip="{x:Bind views:DashboardFormat.CostStaleTip(Data.Cost), Mode=OneWay}"
                             Visibility="{x:Bind views:DashboardFormat.VisCostStale(Data.Cost), Mode=OneWay}">
                     <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE7BA;" FontSize="12" VerticalAlignment="Center"
                               Foreground="{ThemeResource SystemFillColorCautionBrush}"/>
@@ -439,27 +467,26 @@
                         <TextBlock Style="{StaticResource Caption}"
                                    Text="{x:Bind views:DashboardFormat.TokenCount(Data.Cost.TodayTokens), Mode=OneWay}"/>
                     </StackPanel>
-                    <!-- The owner's period (Today shows only the first tile); "since" when the data starts inside it -->
-                    <StackPanel Grid.Column="1" Visibility="{x:Bind views:DashboardFormat.VisRangeTile(Data.Cost), Mode=OneWay}">
-                        <TextBlock Text="{x:Bind views:DashboardFormat.RangeTileLabel(Data.Cost), Mode=OneWay}" Style="{StaticResource Caption}"
-                                   TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
-                                   ToolTipService.ToolTip="{x:Bind views:DashboardFormat.RangeTileTip(Data.Cost), Mode=OneWay}"/>
+                    <!-- The owner's period (with Today picked, yesterday); "since" when the data starts inside it. Beside the label, the change
+                         against the period of the same length before it, when the data reaches back that far -->
+                    <StackPanel Grid.Column="1" Background="Transparent" Visibility="{x:Bind views:DashboardFormat.VisRangeTile(Data.Cost), Mode=OneWay}"
+                                ToolTipService.ToolTip="{x:Bind views:DashboardFormat.RangeTileTip(Data.Cost), Mode=OneWay}">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBlock Text="{x:Bind views:DashboardFormat.RangeTileLabel(Data.Cost), Mode=OneWay}" Style="{StaticResource FactLabel}"/>
+                            <StackPanel Orientation="Horizontal" Spacing="2" Visibility="{x:Bind views:DashboardFormat.VisRangeTrend(Data.Cost), Mode=OneWay}">
+                                <FontIcon FontFamily="Segoe Fluent Icons" FontSize="10" VerticalAlignment="Center"
+                                          Glyph="{x:Bind views:DashboardFormat.RangeTrendGlyph(Data.Cost), Mode=OneWay}"/>
+                                <TextBlock Style="{StaticResource FactValue}" VerticalAlignment="Center"
+                                           Text="{x:Bind views:DashboardFormat.RangeTrend(Data.Cost), Mode=OneWay}"
+                                           AutomationProperties.Name="{x:Bind views:DashboardFormat.RangeTrendTip(Data.Cost), Mode=OneWay}"/>
+                            </StackPanel>
+                        </StackPanel>
                         <TextBlock Style="{StaticResource Hero}"
-                                   Text="{x:Bind views:DashboardFormat.Money(Data.Cost.RangeCost, Data.Cost.Currency), Mode=OneWay}"/>
+                                   Text="{x:Bind views:DashboardFormat.RangeTileMoney(Data.Cost), Mode=OneWay}"/>
                         <TextBlock Style="{StaticResource Caption}"
-                                   Text="{x:Bind views:DashboardFormat.TokenCount(Data.Cost.RangeTokens), Mode=OneWay}"/>
+                                   Text="{x:Bind views:DashboardFormat.RangeTileTokens(Data.Cost), Mode=OneWay}"/>
                     </StackPanel>
                 </Grid>
-                <!-- Against the period of the same length before it, only when the data reaches back that far -->
-                <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,-2,0,0"
-                            Visibility="{x:Bind views:DashboardFormat.VisRangeTrend(Data.Cost), Mode=OneWay}">
-                    <FontIcon FontFamily="Segoe Fluent Icons" FontSize="11" VerticalAlignment="Center"
-                              Glyph="{x:Bind views:DashboardFormat.RangeTrendGlyph(Data.Cost), Mode=OneWay}"
-                              Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                    <TextBlock Style="{StaticResource Caption}" VerticalAlignment="Center"
-                               Text="{x:Bind views:DashboardFormat.RangeTrend(Data.Cost), Mode=OneWay}"/>
-                </StackPanel>
-
                 <!-- Details: token mix, top models and how the numbers were made -->
                 <StackPanel Spacing="8" Margin="0,8,0,0" Visibility="{x:Bind views:DashboardFormat.Vis(ShowDetails), Mode=OneWay}">
                     <TextBlock Text="{x:Bind views:DashboardFormat.RangeHeading('Token mix', Data.Cost), Mode=OneWay}" Style="{StaticResource SubHeading}"/>

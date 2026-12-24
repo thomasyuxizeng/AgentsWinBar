@@ -81,7 +81,7 @@
                         BorderThickness="1" CornerRadius="6"
                         Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
                     <StackPanel Spacing="6">
-                        <TextBlock Text="Provider service status" FontWeight="SemiBold"/>
+                        <TextBlock Text="Service status" FontWeight="SemiBold"/>
                         <TextBlock x:Name="ServiceStatusDescription" TextWrapping="Wrap"/>
                         <TextBlock x:Name="ServiceStatusIncidentTitle" TextWrapping="Wrap" FontWeight="Medium" Visibility="Collapsed"/>
                         <TextBlock x:Name="ServiceStatusIncidentBody" TextWrapping="Wrap" MaxLines="3"
@@ -97,184 +97,49 @@
                 </Border>
 
                 <!-- Session Usage -->
-                <Grid
+                <StackPanel
                     x:Name="SessionSection"
                     Padding="12"
+                    Spacing="6"
                     Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                     BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                     BorderThickness="1"
                     CornerRadius="6">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                    </Grid.RowDefinitions>
-
-                    <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="8" Margin="0,0,0,6">
-                        <TextBlock x:Name="SessionSectionTitle"
-                        Text="Session usage"
-                        Style="{StaticResource CaptionTextBlockStyle}"
-                        FontWeight="SemiBold"
-                        />
-                        <Border x:Name="SessionEarlyChip" CornerRadius="3" Padding="6,1" VerticalAlignment="Center" Visibility="Collapsed"
-                                Background="{x:Bind local:DashboardFormat.EarlyBrush()}">
-                            <TextBlock Text="RESET EARLY" FontSize="9" FontWeight="Bold" Foreground="#CC000000"/>
-                        </Border>
-                    </StackPanel>
-
-                    <controls:UsageMeter
-                        Grid.Row="1"
-                        x:Name="SessionMeter"
-                        Height="10"/>
-
-                    <Grid Grid.Row="2" Margin="0,6,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-
-                        <TextBlock
-                            Grid.Column="0"
-                            x:Name="SessionPercentText"
-                            TextWrapping="NoWrap"
-                            Style="{StaticResource CaptionTextBlockStyle}"/>
-                        <TextBlock
-                            Grid.Column="1"
-                            x:Name="SessionResetText"
-                            TextWrapping="NoWrap"
-                            TextTrimming="CharacterEllipsis"
-                            Style="{StaticResource CaptionTextBlockStyle}"
-                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                            VerticalAlignment="Center"/>
-                    </Grid>
-
-                    <TextBlock Grid.Row="3" x:Name="SessionEarlyDetail" Margin="0,4,0,0" Visibility="Collapsed"
-                               Style="{StaticResource CaptionTextBlockStyle}"
-                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
-                </Grid>
+                    <controls:WindowHeader x:Name="SessionHeader"/>
+                    <controls:UsageMeter x:Name="SessionMeter" Height="10"/>
+                </StackPanel>
 
                 <!-- Weekly Usage -->
                 <controls:BurndownChart x:Name="SessionHistory" Margin="12,0"/>
 
-                <Grid
+                <StackPanel
                     x:Name="WeeklySection"
                     Padding="12"
+                    Spacing="6"
                     Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                     BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                     BorderThickness="1"
                     CornerRadius="6"
                     Visibility="Collapsed">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                    </Grid.RowDefinitions>
-
-                    <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="8" Margin="0,0,0,6">
-                        <TextBlock x:Name="WeeklySectionTitle"
-                        Text="Weekly usage"
-                        Style="{StaticResource CaptionTextBlockStyle}"
-                        FontWeight="SemiBold"
-                        />
-                        <Border x:Name="WeeklyEarlyChip" CornerRadius="3" Padding="6,1" VerticalAlignment="Center" Visibility="Collapsed"
-                                Background="{x:Bind local:DashboardFormat.EarlyBrush()}">
-                            <TextBlock Text="RESET EARLY" FontSize="9" FontWeight="Bold" Foreground="#CC000000"/>
-                        </Border>
-                    </StackPanel>
-
-                    <controls:UsageMeter
-                        Grid.Row="1"
-                        x:Name="WeeklyMeter"
-                        Height="10"/>
-
-                    <Grid Grid.Row="2" Margin="0,6,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-
-                        <TextBlock
-                            Grid.Column="0"
-                            x:Name="WeeklyPercentText"
-                            TextWrapping="NoWrap"
-                            Style="{StaticResource CaptionTextBlockStyle}"/>
-                        <TextBlock
-                            Grid.Column="1"
-                            x:Name="WeeklyResetText"
-                            TextWrapping="NoWrap"
-                            TextTrimming="CharacterEllipsis"
-                            Style="{StaticResource CaptionTextBlockStyle}"
-                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                            VerticalAlignment="Center"/>
-                    </Grid>
-
-                    <TextBlock Grid.Row="3" x:Name="WeeklyEarlyDetail" Margin="0,4,0,0" Visibility="Collapsed"
-                               Style="{StaticResource CaptionTextBlockStyle}"
-                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
-                </Grid>
+                    <controls:WindowHeader x:Name="WeeklyHeader"/>
+                    <controls:UsageMeter x:Name="WeeklyMeter" Height="10"/>
+                </StackPanel>
 
                 <!-- Tertiary Usage (e.g., Sonnet Weekly for Claude) -->
                 <controls:BurndownChart x:Name="WeeklyHistory" Margin="12,0"/>
 
-                <Grid
+                <StackPanel
                     x:Name="TertiarySection"
                     Padding="12"
+                    Spacing="6"
                     Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                     BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                     BorderThickness="1"
                     CornerRadius="6"
                     Visibility="Collapsed">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                    </Grid.RowDefinitions>
-
-                    <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="8" Margin="0,0,0,6">
-                        <TextBlock x:Name="TertiarySectionTitle"
-                        Text="Additional usage"
-                        Style="{StaticResource CaptionTextBlockStyle}"
-                        FontWeight="SemiBold"
-                        />
-                        <Border x:Name="TertiaryEarlyChip" CornerRadius="3" Padding="6,1" VerticalAlignment="Center" Visibility="Collapsed"
-                                Background="{x:Bind local:DashboardFormat.EarlyBrush()}">
-                            <TextBlock Text="RESET EARLY" FontSize="9" FontWeight="Bold" Foreground="#CC000000"/>
-                        </Border>
-                    </StackPanel>
-
-                    <controls:UsageMeter
-                        Grid.Row="1"
-                        x:Name="TertiaryMeter"
-                        Height="10"/>
-
-                    <Grid Grid.Row="2" Margin="0,6,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-
-                        <TextBlock
-                            Grid.Column="0"
-                            x:Name="TertiaryPercentText"
-                            TextWrapping="NoWrap"
-                            Style="{StaticResource CaptionTextBlockStyle}"/>
-                        <TextBlock
-                            Grid.Column="1"
-                            x:Name="TertiaryResetText"
-                            TextWrapping="NoWrap"
-                            TextTrimming="CharacterEllipsis"
-                            Style="{StaticResource CaptionTextBlockStyle}"
-                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                            VerticalAlignment="Center"/>
-                    </Grid>
-
-                    <TextBlock Grid.Row="3" x:Name="TertiaryEarlyDetail" Margin="0,4,0,0" Visibility="Collapsed"
-                               Style="{StaticResource CaptionTextBlockStyle}"
-                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
-                </Grid>
+                    <controls:WindowHeader x:Name="TertiaryHeader"/>
+                    <controls:UsageMeter x:Name="TertiaryMeter" Height="10"/>
+                </StackPanel>
 
                 <!-- Extra windows (e.g. Antigravity's Claude and GPT quota): detail page only -->
                 <controls:BurndownChart x:Name="TertiaryHistory" Margin="12,0" Visibility="Collapsed"/>
@@ -287,71 +152,25 @@
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="local:ExtraWindowRow">
-                            <Grid
+                            <StackPanel
                                 Padding="12"
+                                Spacing="6"
                                 Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                                 BorderThickness="1"
                                 CornerRadius="6">
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="Auto"/>
-                                    <RowDefinition Height="Auto"/>
-                                </Grid.RowDefinitions>
-
-                                <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="8" Margin="0,0,0,6">
-                                    <TextBlock
-                                        Text="{x:Bind Title}"
-                                        Style="{StaticResource CaptionTextBlockStyle}"
-                                        FontWeight="SemiBold"/>
-                                    <Border CornerRadius="3" Padding="6,1" VerticalAlignment="Center"
-                                            Visibility="{x:Bind EarlyVisibility}"
-                                            Background="{x:Bind local:DashboardFormat.EarlyBrush()}">
-                                        <TextBlock Text="RESET EARLY" FontSize="9" FontWeight="Bold" Foreground="#CC000000"/>
-                                    </Border>
-                                </StackPanel>
-
-                                <controls:BurndownChart Grid.Row="4" Margin="0,12,0,0"
-                                                        Series="{x:Bind History}" Accent="{x:Bind Accent}"/>
-
+                                <controls:WindowHeader Line="{x:Bind Line}"/>
                                 <controls:UsageMeter
-                                    Grid.Row="1"
                                     Height="10"
                                     Accent="{x:Bind Accent}"
                                     Percent="{x:Bind Percent}"
                                     TimePercent="{x:Bind TimePercent}"
-                                    PaceText="{x:Bind PaceText}"
+                                    HeadingPercent="{x:Bind Line.HeadingPercent}"
+                                    Tip="{x:Bind Line.Tip}"
                                     ResetFromPercent="{x:Bind ResetFromUsedPercent}"
                                     ResetDetectedAtUtc="{x:Bind ResetDetectedAtUtc}"/>
-
-                                <Grid Grid.Row="2" Margin="0,6,0,0">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                    </Grid.ColumnDefinitions>
-
-                                    <TextBlock
-                                        Grid.Column="0"
-                                        Text="{x:Bind PercentText}"
-                                        TextWrapping="NoWrap"
-                                        Style="{StaticResource CaptionTextBlockStyle}"/>
-                                    <TextBlock
-                                        Grid.Column="1"
-                                        Text="{x:Bind ResetText}"
-                                        TextWrapping="NoWrap"
-                                        TextTrimming="CharacterEllipsis"
-                                        Style="{StaticResource CaptionTextBlockStyle}"
-                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                        VerticalAlignment="Center"/>
-                                </Grid>
-
-                                <TextBlock Grid.Row="3" Margin="0,4,0,0" Text="{x:Bind EarlyDetail}"
-                                           Visibility="{x:Bind EarlyVisibility}"
-                                           Style="{StaticResource CaptionTextBlockStyle}"
-                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
-                            </Grid>
+                                <controls:BurndownChart Margin="0,6,0,0" Series="{x:Bind History}" Accent="{x:Bind Accent}"/>
+                            </StackPanel>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
@@ -360,26 +179,22 @@
                         Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                         BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
                     <StackPanel Spacing="8">
-                        <TextBlock Text="Estimated cost and tokens" FontWeight="SemiBold"/>
-                        <TextBlock x:Name="CostTotalText" TextWrapping="Wrap"/>
-                        <TextBlock x:Name="CostTodayText" TextWrapping="Wrap" FontSize="11"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                        <ComboBox x:Name="CostDaysSelector" SelectedIndex="2" SelectionChanged="OnCostDaysChanged">
-                            <ComboBoxItem Content="Last 7 days" Tag="7"/>
-                            <ComboBoxItem Content="Last 14 days" Tag="14"/>
-                            <ComboBoxItem Content="Last 30 days" Tag="30"/>
+                        <TextBlock Text="Est. cost" AutomationProperties.Name="Estimated cost" Style="{StaticResource CaptionTextBlockStyle}" FontWeight="SemiBold"/>
+                        <controls:ValueTable x:Name="CostTotals"/>
+                        <!-- Old totals: how old, beside a warning mark -->
+                        <StackPanel x:Name="CostStaleRow" Orientation="Horizontal" Spacing="4" Background="Transparent" Visibility="Collapsed">
+                            <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE7BA;" FontSize="12"
+                                      Foreground="{ThemeResource SystemFillColorCautionBrush}"/>
+                            <TextBlock x:Name="CostStaleText" FontSize="12" Foreground="{ThemeResource SystemFillColorCautionBrush}"/>
+                        </StackPanel>
+                        <ComboBox x:Name="CostDaysSelector" AutomationProperties.Name="Days charted" SelectedIndex="2" SelectionChanged="OnCostDaysChanged">
+                            <ComboBoxItem Content="7 days" Tag="7"/>
+                            <ComboBoxItem Content="14 days" Tag="14"/>
+                            <ComboBoxItem Content="30 days" Tag="30"/>
                         </ComboBox>
                         <controls:DailyCostChart x:Name="CostChart"/>
-                        <TextBlock Text="Top models · last 30 days" FontWeight="SemiBold" FontSize="11"/>
-                        <ItemsControl x:Name="CostModelsList">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <TextBlock Text="{Binding}" FontSize="11" TextWrapping="Wrap" Margin="0,2"/>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                        <TextBlock x:Name="CostNote" FontSize="10" TextWrapping="Wrap"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                        <TextBlock Text="Top models · 30 days" Style="{StaticResource CaptionTextBlockStyle}" FontWeight="SemiBold"/>
+                        <controls:ValueTable x:Name="CostModels"/>
                     </StackPanel>
                 </Border>
 
@@ -440,7 +255,7 @@
                             </Grid.ColumnDefinitions>
                             <TextBlock
                                 Grid.Column="0"
-                                Text="Last fetched"
+                                Text="Fetched"
                                 Style="{StaticResource CaptionTextBlockStyle}"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                             <TextBlock
@@ -476,7 +291,7 @@
                                 FontSize="12"
                                 Foreground="{ThemeResource SystemFillColorCautionBrush}"/>
                             <TextBlock
-                                Text="Error Log"
+                                Text="Error log"
                                 Style="{StaticResource CaptionTextBlockStyle}"
                                 FontWeight="SemiBold"/>
                         </StackPanel>

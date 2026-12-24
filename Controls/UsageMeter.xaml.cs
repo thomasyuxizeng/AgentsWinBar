@@ -38,19 +38,39 @@ public sealed partial class UsageMeter : UserControl
             new PropertyMetadata(-1.0, OnPercentChanged));
 
     /// <summary>
-    /// Optional extra tooltip line, e.g. the projected run-out time ("At this pace you'll hit the limit in ...").
+    /// The bar's tooltip: its facts in full, one a line (<see cref="WindowLine.Tip"/>).
     /// </summary>
-    public static readonly DependencyProperty PaceTextProperty =
+    public static readonly DependencyProperty TipProperty =
         DependencyProperty.Register(
-            nameof(PaceText),
+            nameof(Tip),
             typeof(string),
             typeof(UsageMeter),
             new PropertyMetadata(string.Empty, OnPercentChanged));
 
-    public string PaceText
+    public string Tip
     {
-        get => (string)GetValue(PaceTextProperty);
-        set => SetValue(PaceTextProperty, value);
+        get => (string)GetValue(TipProperty);
+        set => SetValue(TipProperty, value);
+    }
+
+    /// <summary>Where the usage will be at the reset at this pace: a tick in the bar's own colour. Negative hides it.</summary>
+    public static readonly DependencyProperty HeadingPercentProperty = DependencyProperty.Register(nameof(HeadingPercent),
+        typeof(double), typeof(UsageMeter), new PropertyMetadata(-1.0, OnPercentChanged));
+
+    public double HeadingPercent
+    {
+        get => (double)GetValue(HeadingPercentProperty);
+        set => SetValue(HeadingPercentProperty, value);
+    }
+
+    /// <summary>How much of the window before this one was used: a small dot. Negative hides it.</summary>
+    public static readonly DependencyProperty PreviousPercentProperty = DependencyProperty.Register(nameof(PreviousPercent),
+        typeof(double), typeof(UsageMeter), new PropertyMetadata(-1.0, OnPercentChanged));
+
+    public double PreviousPercent
+    {
+        get => (double)GetValue(PreviousPercentProperty);
+        set => SetValue(PreviousPercentProperty, value);
     }
 
     /// <summary>
@@ -199,6 +219,8 @@ public sealed partial class UsageMeter : UserControl
         TimeBar.Fill = null;
         BackgroundRect.Fill = null;
         TimeMarker.Fill = null;
+        HeadingMark.Fill = null;
+        PreviousMark.Fill = null;
         ToolTipService.SetToolTip(this, null);
         DataContext = null;
     }
@@ -278,7 +300,7 @@ public sealed partial class UsageMeter : UserControl
         catch (Exception ex) { App.Services.GetRequiredService<ILogger<UsageMeter>>().LogError(ex, "Usage meter size update failed"); }
     }
 
-    private (double Percent, double Time, WindowAccent Accent, string Pace, double Width)? _lastUpdate;
+    private (double Percent, double Time, WindowAccent Accent, string Tip, double Heading, double Previous, double Width)? _lastUpdate;
     private string? _tooltip;
     private double _appliedTimeWidth = double.NaN;
     private double _appliedMarkerX = double.NaN;
@@ -304,7 +326,7 @@ public sealed partial class UsageMeter : UserControl
     private void UpdateBar()
     {
         if (_disposed) return;
-        var signature = (Percent, TimePercent, Accent, PaceText, ActualWidth);
+        var signature = (Percent, TimePercent, Accent, Tip, HeadingPercent, PreviousPercent, ActualWidth);
         if (_lastUpdate == signature) return;
         _lastUpdate = signature;
         var visualPercent = DashboardValues.Percent(Percent);
@@ -322,6 +344,17 @@ public sealed partial class UsageMeter : UserControl
         if (!UsageBar.Width.Equals(newFill)) UsageBar.Width = newFill;
         var barBrush = BarBrushFor(honestPercent);
         if (!ReferenceEquals(UsageBar.Fill, barBrush)) UsageBar.Fill = barBrush;
+        SetTooltip(string.IsNullOrEmpty(Tip) ? null : Tip);
+
+        // Under two points from the fill the tick would only blur the bar's end
+        PlaceMark(HeadingMark, HeadingPercent - honestPercent >= 2 ? HeadingPercent : -1);
+        if (HeadingMark.Visibility == Visibility.Visible)
+        {
+            // Never past the limit, so never amber or red ahead of time
+            var brush = Accent == WindowAccent.ClaudeAndOpenAi ? _sharedPoolMark ??= new SolidColorBrush(OpenAiTeal) : barBrush;
+            if (!ReferenceEquals(HeadingMark.Fill, brush)) HeadingMark.Fill = brush;
+        }
+        PlaceMark(PreviousMark, PreviousPercent);
 
         if (!double.IsFinite(TimePercent) || TimePercent < 0)
         {
@@ -329,7 +362,6 @@ public sealed partial class UsageMeter : UserControl
             if (TimeMarker.Visibility != Visibility.Collapsed) TimeMarker.Visibility = Visibility.Collapsed;
             _appliedTimeWidth = double.NaN;
             _appliedMarkerX = double.NaN;
-            SetTooltip(string.IsNullOrEmpty(PaceText) ? null : PaceText);
             return;
         }
 
@@ -364,17 +396,19 @@ public sealed partial class UsageMeter : UserControl
         {
             _appliedMarkerX = double.NaN;
         }
+    }
 
-        var pace = honestPercent > time + 5 ? "ahead of time: using it fast"
-            : honestPercent < time - 5 ? "behind time: using it slowly"
-            : "on pace";
-        var tip = $"Used {honestPercent:F0}% · {time:F0}% of the time has passed ({pace})";
-        if (!string.IsNullOrEmpty(PaceText))
-        {
-            tip += Environment.NewLine + PaceText;
-        }
+    private SolidColorBrush? _sharedPoolMark;
 
-        SetTooltip(tip);
+    /// <summary>Centres a mark on a percent, whole inside the bar; a negative percent hides it.</summary>
+    private void PlaceMark(FrameworkElement mark, double percent)
+    {
+        var visible = double.IsFinite(percent) && percent >= 0 && ActualWidth > 40;
+        var visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        if (mark.Visibility != visibility) mark.Visibility = visibility;
+        if (!visible) return;
+        var x = Math.Clamp(ActualWidth * Math.Min(percent, 100) / 100 - mark.Width / 2, 1, ActualWidth - mark.Width - 1);
+        if (Math.Abs(mark.Margin.Left - x) >= 0.25) mark.Margin = new Thickness(x, 0, 0, 0);
     }
 
     // Provider colours for extra windows

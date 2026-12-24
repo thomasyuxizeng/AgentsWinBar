@@ -42,19 +42,25 @@ public sealed partial class DashboardProviderPanel : UserControl
     public int GeminiUseRowTotal => GeminiUseRows.Count;
     public int WindowCount => Data?.Windows.Count ?? 0;
 
-    /// <summary>Pace projections, window facts, cost breakdowns and the history footer.</summary>
+    /// <summary>Window facts, cost breakdowns and the history footer.</summary>
     public bool ShowDetails { get; private set; }
 
     private const double SplitMinWidth = 580;
-    private const double RowGap = 16;
-    private const double GroupedRowGap = 10;
+    private const double RowGap = 14;
+    private const double HeadingGap = 6;
+    private const string ExternalName = "External · Claude, GPT";
 
     /// <summary>The details state per provider, kept while the app runs so reopening the dashboard keeps it.</summary>
     private static readonly Dictionary<string, bool> DetailsByProvider = new(StringComparer.OrdinalIgnoreCase);
 
     private readonly Dictionary<string, DashboardWindowRow> _rows = new();
-    /// <summary>Under the account's own windows: how many full sessions the week still holds and how last week ended.</summary>
-    private readonly TextBlock _weekText;
+    /// <summary>Under the account's own windows: how many full sessions the week still holds and how last week ended (the dot on the weekly bar).</summary>
+    private readonly StackPanel _weekFacts;
+    private readonly StackPanel _sessionsFact;
+    private readonly TextBlock _sessionsValue;
+    private readonly StackPanel _lastWeekFact;
+    private readonly TextBlock _lastWeekValue;
+    private string? _weekTip;
     private string _windowsLayout = string.Empty;
     private bool _stacked;
     private bool _disposed;
@@ -76,9 +82,23 @@ public sealed partial class DashboardProviderPanel : UserControl
     public DashboardProviderPanel()
     {
         InitializeComponent();
-        _weekText = new TextBlock { Style = (Style)Resources["Caption"], Margin = new Thickness(0, 10, 0, 0) };
-        ToolTipService.SetToolTip(_weekText, "Estimated from this account's own readings over the last 14 days: how much of the week a full session has been using");
+        _sessionsFact = Fact("Sessions left", out _sessionsValue);
+        _lastWeekFact = Fact("Last week", out _lastWeekValue);
+        _lastWeekFact.Children.Insert(0, new Microsoft.UI.Xaml.Shapes.Ellipse { Style = (Style)Resources["PreviousKey"] });
+        _weekFacts = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 20, Margin = new Thickness(0, 10, 0, 0) };
+        _weekFacts.Children.Add(_sessionsFact);
+        _weekFacts.Children.Add(_lastWeekFact);
         UpdateDetailsButton();
+    }
+
+    /// <summary>A quiet label and its value, side by side.</summary>
+    private StackPanel Fact(string label, out TextBlock value)
+    {
+        value = new TextBlock { Style = (Style)Resources["FactValue"] };
+        var fact = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Background = DashboardFormat.TransparentBrush };
+        fact.Children.Add(new TextBlock { Text = label, Style = (Style)Resources["FactLabel"] });
+        fact.Children.Add(value);
+        return fact;
     }
 
     /// <summary>Closes live InfoBars, stops child window rows/meters, detaches event handlers and compiled bindings.</summary>
@@ -205,8 +225,8 @@ public sealed partial class DashboardProviderPanel : UserControl
         DetailsGlyph.Glyph = ShowDetails ? "" : "";   // chevron up / down
         AutomationProperties.SetName(DetailsButton, (ShowDetails ? "Hide details" : "Show details") + name);
         ToolTipService.SetToolTip(DetailsButton, ShowDetails
-            ? "Hide pace projections and breakdowns"
-            : "Show pace projections and breakdowns");
+            ? "Hide the breakdowns"
+            : "Show each limit's timing, the token mix, the models and the pricing");
     }
 
     private void OnWindowsHostSizeChanged(object sender, SizeChangedEventArgs e)
@@ -245,8 +265,8 @@ public sealed partial class DashboardProviderPanel : UserControl
     }
 
     private static string HistoryTextFor(DashboardProvider? data) => data is { HistorySampleCount: > 0 }
-        ? $"Usage history: {DashboardFormat.Plural(data.HistorySampleCount, "sample")} since {DashboardFormat.LocalDate(data.HistoryOldestUtc)}"
-        : "Usage history: no samples yet";
+        ? $"{DashboardFormat.Plural(data.HistorySampleCount, "sample")} since {DashboardFormat.LocalDate(data.HistoryOldestUtc)}"
+        : "0 samples";
 
     private void RefreshTimesCore(DashboardProvider data, IReadOnlyList<DashboardWindow>? updatedWindows)
     {
@@ -284,15 +304,6 @@ public sealed partial class DashboardProviderPanel : UserControl
                 IncidentAgeText.Text = age;
         }
 
-        if (DashboardFormat.HasFetchError(data))
-        {
-            var lastKnown = DashboardFormat.LastKnownData(data);
-            var lastKnownVis = DashboardFormat.VisText(lastKnown);
-            if (LastKnownDataText.Visibility != lastKnownVis) LastKnownDataText.Visibility = lastKnownVis;
-            if (!string.Equals(LastKnownDataText.Text, lastKnown, StringComparison.Ordinal))
-                LastKnownDataText.Text = lastKnown;
-        }
-
         if (data.ApiCredits is { State: ApiCreditsState.Ok } api)
         {
             var apiUpdatedTip = DashboardFormat.ApiUpdatedTip(api);
@@ -301,9 +312,6 @@ public sealed partial class DashboardProviderPanel : UserControl
                 _apiUpdatedTip = apiUpdatedTip;
                 ToolTipService.SetToolTip(ApiOkPanel, string.IsNullOrEmpty(apiUpdatedTip) ? null : apiUpdatedTip);
             }
-            var apiCaption = DashboardFormat.ApiCaption(api);
-            if (!string.Equals(ApiCaptionText.Text, apiCaption, StringComparison.Ordinal))
-                ApiCaptionText.Text = apiCaption;
             if (api.IsStale)
             {
                 var apiStale = DashboardFormat.ApiStaleText(api);
@@ -410,7 +418,7 @@ public sealed partial class DashboardProviderPanel : UserControl
         BuildGeminiUseRows(data?.GeminiApi);
 
         var creditsText = data?.Credits is { } credits
-            ? $"Credits: {credits.Used:0.##} of {credits.Limit:0.##} used · {credits.Remaining:0.##} remaining"
+            ? $"Credits  {credits.Used:0.##} of {credits.Limit:0.##} used"
             : string.Empty;
         if (!string.Equals(CreditsText.Text, creditsText, StringComparison.Ordinal))
             CreditsText.Text = creditsText;
@@ -429,7 +437,7 @@ public sealed partial class DashboardProviderPanel : UserControl
     /// <summary>
     /// Lays the usage windows out. A provider with an External pool (Gemini through Antigravity) gets two columns in a
     /// wide panel, its own models on the left and the External windows on the right; a narrow panel stacks them under a
-    /// sub-heading. Consecutive windows that reset at the same moment sit closer together and share one reset caption.
+    /// sub-heading. The windows are the rows of one table: pace, time to the reset and percent used line up under their headings.
     /// </summary>
     private void BuildWindows(DashboardProvider? data)
     {
@@ -452,37 +460,28 @@ public sealed partial class DashboardProviderPanel : UserControl
                 row.Data = window;
         }
 
-        var week = WeekOutlookCalculator.Text(data?.Week);
-        DashboardFormat.SetText(_weekText, week);
-        DashboardFormat.SetVisible(_weekText, week.Length > 0);
+        ShowWeek(data?.Week);
 
-        // With the details open each window carries its own facts and chart, so each also keeps its own reset line
-        var ownGroups = ShowDetails ? Enumerable.Range(0, own.Count).ToList() : DashboardGlance.ResetGroups(own);
-        var externalGroups = ShowDetails ? Enumerable.Range(0, external.Count).ToList() : DashboardGlance.ResetGroups(external);
-
-        // Rows are only re-parented when the set of windows or the column split changes. Regrouping (one of two
-        // co-resetting windows resets first) and the details toggle are applied in place, so a row's meter is never
-        // unloaded in the middle of its reset animation.
+        // Rows are only re-parented when the set of windows or the column split changes. The details toggle is applied in place,
+        // so a row's meter is never unloaded in the middle of its reset animation.
         var layout = $"{split}|{Keys(own)}|{Keys(external)}|{data?.DisplayName}";
         if (layout != _windowsLayout)
         {
             _windowsLayout = layout;
             Rebuild();
         }
-        ApplyGroups(own, ownGroups, split ? 8 : 0);
-        ApplyGroups(external, externalGroups, 8);
+        Space(own);
+        Space(external);
+        foreach (var window in windows) _rows[window.Key].SetPrevious(window.Kind == DashboardWindowKind.Weekly ? data?.Week?.LastWeekUsedPercent : null);
 
-        void ApplyGroups(IReadOnlyList<DashboardWindow> list, IReadOnlyList<int> groups, double firstTop)
+        void Space(IReadOnlyList<DashboardWindow> list)
         {
             for (var i = 0; i < list.Count; i++)
             {
                 var row = _rows[list[i].Key];
-                var size = groups.Count(g => g == groups[i]);
-                var lastInGroup = i == list.Count - 1 || groups[i + 1] != groups[i];
-                var grouped = i > 0 && groups[i - 1] == groups[i];
-                var margin = new Thickness(0, i == 0 ? firstTop : grouped ? GroupedRowGap : RowGap, 0, 0);
+                var margin = new Thickness(0, i == 0 ? HeadingGap : RowGap, 0, 0);
                 if (row.Margin != margin) row.Margin = margin;
-                row.SetLayout(lastInGroup, size, ShowDetails);
+                row.SetDetails(ShowDetails);
             }
         }
 
@@ -493,14 +492,13 @@ public sealed partial class DashboardProviderPanel : UserControl
                 if (_rows.Remove(stale, out var staleRow)) staleRow.Cleanup();
             }
             foreach (var row in _rows.Values) if (row.Parent is Panel parent) parent.Children.Remove(row);
-            if (_weekText.Parent is Panel weekParent) weekParent.Children.Remove(_weekText);
+            if (_weekFacts.Parent is Panel weekParent) weekParent.Children.Remove(_weekFacts);
             WindowsHost.Children.Clear();
             WindowsHost.ColumnDefinitions.Clear();
             if (windows.Count == 0) return;
 
             var columns = split ? 2 : 1;
             for (var c = 0; c < columns; c++) WindowsHost.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            var subHeading = (Style)Resources["SubHeading"];
 
             StackPanel Column(int column)
             {
@@ -510,31 +508,67 @@ public sealed partial class DashboardProviderPanel : UserControl
                 return stack;
             }
             void AddRows(StackPanel stack, IEnumerable<DashboardWindow> list) { foreach (var w in list) stack.Children.Add(_rows[w.Key]); }
-            TextBlock Heading(string text, double top) => new() { Text = text, Style = subHeading, Margin = new Thickness(0, top, 0, 0) };
 
             var left = Column(0);
             if (split)
             {
-                left.Children.Add(Heading($"{data!.DisplayName} models", 0));
+                left.Children.Add(Headings($"{data!.DisplayName} models", 0));
                 AddRows(left, own);
-                left.Children.Add(_weekText);
+                left.Children.Add(_weekFacts);
                 var right = Column(1);
-                right.Children.Add(Heading("External · Claude and GPT", 0));
+                right.Children.Add(Headings(ExternalName, 0));
                 AddRows(right, external);
             }
             else
             {
+                if (own.Count > 0) left.Children.Add(Headings(string.Empty, 0));
                 AddRows(left, own);
-                left.Children.Add(_weekText);
+                left.Children.Add(_weekFacts);
                 if (external.Count > 0)
                 {
-                    left.Children.Add(Heading("External · Claude and GPT", RowGap + 4));
+                    left.Children.Add(Headings(ExternalName, RowGap + 4));
                     AddRows(left, external);
                 }
             }
         }
 
         static string Keys(IEnumerable<DashboardWindow> list) => string.Join(',', list.Select(w => $"{w.Key.Length}:{w.Key}"));
+    }
+
+    /// <summary>The headings over a list of windows: what the list is, then the columns of <see cref="WindowHeader"/>.</summary>
+    private Grid Headings(string text, double top)
+    {
+        var grid = new Grid { ColumnSpacing = WindowHeader.Gap, Margin = new Thickness(0, top, 0, 0), Background = DashboardFormat.TransparentBrush };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.Children.Add(new TextBlock { Text = text, Style = (Style)Resources["SubHeading"], TextTrimming = TextTrimming.CharacterEllipsis });
+        foreach (var (caption, width) in new[] { ("Pace", WindowHeader.PaceWidth), ("Resets in", WindowHeader.ResetWidth), ("Used", WindowHeader.UsedWidth) })
+        {
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(width) });
+            var block = new TextBlock { Text = caption, Style = (Style)Resources["ColumnCaption"], VerticalAlignment = VerticalAlignment.Bottom };
+            Grid.SetColumn(block, grid.ColumnDefinitions.Count - 1);
+            grid.Children.Add(block);
+        }
+        ToolTipService.SetToolTip(grid, "Pace: the use expected at the reset, or when it runs out first\nTick on the bar: that same point\nPale part or white line: how much of the time has passed");
+        return grid;
+    }
+
+    private void ShowWeek(WeekOutlook? week)
+    {
+        var sessions = WeekOutlookCalculator.SessionsLeft(week);
+        DashboardFormat.SetText(_sessionsValue, sessions);
+        DashboardFormat.SetVisible(_sessionsFact, sessions.Length > 0);
+        var last = week?.LastWeekUsedPercent is { } used ? $"{used:0}%" : string.Empty;
+        DashboardFormat.SetText(_lastWeekValue, last);
+        DashboardFormat.SetVisible(_lastWeekFact, last.Length > 0);
+        DashboardFormat.SetVisible(_weekFacts, sessions.Length > 0 || last.Length > 0);
+        var text = WeekOutlookCalculator.Text(week);
+        if (text == _weekTip) return;
+        _weekTip = text;
+        // On the values too: a panel's own name is not always reached
+        AutomationProperties.SetName(_weekFacts, text);
+        AutomationProperties.SetName(_sessionsValue, text);
+        AutomationProperties.SetName(_lastWeekValue, last.Length > 0 ? $"Last week {last} used" : string.Empty);
+        ToolTipService.SetToolTip(_weekFacts, text.Length == 0 ? null : $"{text}\nEstimated from this account's own readings over the last 14 days");
     }
 
     private const int MaxApiUseRows = 5;
@@ -635,11 +669,10 @@ public sealed partial class DashboardProviderPanel : UserControl
 
         var facts = new List<DashboardFact>
         {
-            new("Average per day", cost.AverageDailyCost.HasValue
-                ? CostFormatter.Money(cost.AverageDailyCost.Value, cost.Currency) + " (days with usage)" : "—"),
+            new("Per active day", cost.AverageDailyCost.HasValue ? CostFormatter.Money(cost.AverageDailyCost.Value, cost.Currency) : "—"),
             new("Busiest day", cost.PeakDay is { } peak
                 ? $"{peak.Date:ddd d MMM} · {CostFormatter.Money(peak.TotalCost, cost.Currency)} · {CostFormatter.Tokens(peak.TotalTokens)} tokens" : "—"),
-            new("How it's priced", ProvenanceText(cost.Provenance)),
+            new("Pricing", ProvenanceText(cost.Provenance)),
             new("Coverage", CostFormatter.Coverage(cost.Coverage)),
             new("Scanned", $"{DashboardFormat.Local(cost.CapturedAtUtc)} · {DashboardFormat.Ago(cost.CapturedAtUtc)}")
         };
@@ -650,7 +683,7 @@ public sealed partial class DashboardProviderPanel : UserControl
 
     private static string ProvenanceText(string? provenance) => provenance switch
     {
-        "listPriceEstimate" => "List-price estimate (not your bill)",
+        "listPriceEstimate" => "List prices, not your bill",
         null or "" => "Unknown",
         _ => provenance
     };

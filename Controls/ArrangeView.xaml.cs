@@ -70,7 +70,7 @@ public sealed partial class ArrangeView : UserControl
             var stack = new StackPanel { Spacing = 8, MinHeight = 120 };
             stack.Children.Add(new TextBlock
             {
-                Text = layout.Count == 1 ? "ONE COLUMN" : $"COLUMN {c + 1}", Style = (Style)Resources["SectionCaption"], Margin = new Thickness(2, 0, 0, 0)
+                Text = $"COLUMN {c + 1}", Style = (Style)Resources["SectionCaption"], Margin = new Thickness(2, 0, 0, 0)
             });
             var cards = new List<(string, FrameworkElement)>();
             for (var i = 0; i < layout[c].Count; i++)
@@ -79,7 +79,7 @@ public sealed partial class ArrangeView : UserControl
                 stack.Children.Add(tile);
                 cards.Add((layout[c][i].Id, tile));
             }
-            if (layout[c].Count == 0) stack.Children.Add(new TextBlock { Text = "Empty. Drop a card here", TextWrapping = TextWrapping.Wrap, Style = (Style)Resources["Quiet"], Margin = new Thickness(2, 4, 0, 0) });
+            if (layout[c].Count == 0) stack.Children.Add(BuildDropTarget());
             var zone = new Border { Child = stack, Style = (Style)Resources["Zone"] };
             Tiles.Children.Add(zone);
             _surfaces.Add(new DragSurface(zone, 36, cards, Ends: true));
@@ -139,6 +139,16 @@ public sealed partial class ArrangeView : UserControl
         _drawn = string.Empty;
     }
 
+    private Grid BuildDropTarget()
+    {
+        var target = new Grid { Height = 72, Background = DashboardFormat.TransparentBrush };
+        target.Children.Add(new Microsoft.UI.Xaml.Shapes.Rectangle { Style = (Style)Resources["DropFrame"], StrokeDashArray = [4, 3] });
+        target.Children.Add(new FontIcon { Style = (Style)Resources["Grip"], Glyph = "\uE710", HorizontalAlignment = HorizontalAlignment.Center });
+        AutomationProperties.SetName(target, "Empty column. Drop a card here");
+        ToolTipService.SetToolTip(target, "Drop a card here");
+        return target;
+    }
+
     private Border BuildTile(DashboardCardSlot slot, DashboardProvider? provider, int column, int index, int columns, int count)
     {
         var name = provider?.DisplayName ?? DashboardFormat.ProviderName(slot.Id);
@@ -182,7 +192,8 @@ public sealed partial class ArrangeView : UserControl
         actions.Children.Add(TileButton("\uE76B", $"Move {name} to the column on the left", "left", slot.Id, column > 0));
         actions.Children.Add(TileButton("\uE76C", $"Move {name} to the column on the right", "right", slot.Id, column < columns - 1));
         actions.Children.Add(TileButton(slot.Hidden ? "\uE7B3" : "\uED1A", slot.Hidden ? $"Show {name}" : $"Hide {name}",
-            slot.Hidden ? "show" : "hide", slot.Id, true));
+            slot.Hidden ? "show" : "hide", slot.Id, true,
+            slot.Hidden ? null : "Also leaves Where to work next and the graphs. Its spend still counts."));
         Grid.SetRow(actions, 1);
         grid.Children.Add(actions);
 
@@ -191,7 +202,7 @@ public sealed partial class ArrangeView : UserControl
         return tile;
     }
 
-    private Button TileButton(string glyph, string label, string action, string id, bool enabled)
+    private Button TileButton(string glyph, string label, string action, string id, bool enabled, string? note = null)
     {
         var button = new Button
         {
@@ -202,7 +213,8 @@ public sealed partial class ArrangeView : UserControl
         // An arrow with nowhere to go is only dimmed; the default disabled fill would make it stand out
         button.Resources["ButtonBackgroundDisabled"] = DashboardFormat.TransparentBrush;
         AutomationProperties.SetName(button, label);
-        ToolTipService.SetToolTip(button, label);
+        ToolTipService.SetToolTip(button, note == null ? label : $"{label}\n{note}");
+        if (note != null) AutomationProperties.SetHelpText(button, note);
         button.Click += OnTileAction;
         _buttons.Add(button);
         return button;

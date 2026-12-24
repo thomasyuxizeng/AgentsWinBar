@@ -24,6 +24,13 @@
             RadiusY="3"
             Visibility="Collapsed"/>
 
+        <!-- Where the usage will be at the reset at this pace; only while that is under the limit -->
+        <Rectangle
+            x:Name="HeadingMark"
+            Width="3"
+            HorizontalAlignment="Left"
+            Visibility="Collapsed"/>
+
         <!-- Usage bar -->
         <Rectangle
             x:Name="UsageBar"
@@ -47,6 +54,15 @@
             RadiusY="1"
             Fill="{ThemeResource TextFillColorPrimaryBrush}"
             Opacity="0.9"
+            Visibility="Collapsed"/>
+
+        <!-- How much of the window before this one was used; its number stands under the bar beside the same dot -->
+        <Ellipse
+            x:Name="PreviousMark"
+            Width="4"
+            Height="4"
+            HorizontalAlignment="Left"
+            Fill="{ThemeResource TextFillColorPrimaryBrush}"
             Visibility="Collapsed"/>
     </Grid>
 </UserControl>

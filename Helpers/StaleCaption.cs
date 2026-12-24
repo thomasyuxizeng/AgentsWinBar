@@ -14,6 +14,13 @@ public static class StaleCaption
             : $"{(int)span.TotalDays}d ago";
     }
 
+    /// <summary>The short form beside a warning mark: "19h old", or "Old" when the time is not known.</summary>
+    public static string Old(DateTime? utc, DateTime nowUtc) => utc is not { } at ? "Old" : Age(at, nowUtc) switch
+    {
+        "just now" => "<1m old",
+        var age => age.Replace(" ago", " old")
+    };
+
     /// <summary>Empty when <paramref name="isStale"/> is false, so fresh data shows no extra text.</summary>
     public static string Text(bool isStale, DateTime? lastSuccessUtc, DateTime nowUtc) =>
         !isStale ? string.Empty
@@ -29,15 +36,6 @@ public static class StaleCaption
     /// <summary>The flyout's footer: "Updated 12m ago", or that there has been no refresh yet (<paramref name="lastRefresh"/> unset).</summary>
     public static string Footer(DateTime lastRefresh, DateTime nowUtc) =>
         lastRefresh == default ? "Not updated yet" : $"Updated {Age(lastRefresh, nowUtc)}";
-
-    /// <summary>
-    /// The header's freshness line for a signed-out provider: its numbers are the last ones read before the sign-out.
-    /// The banner says why, so this only says how old they are ("Last numbers from 3h ago").
-    /// </summary>
-    public static string SignedOutText(bool hasNumbers, DateTime? lastSuccessUtc, DateTime nowUtc) =>
-        !hasNumbers ? "No usage numbers"
-        : lastSuccessUtc is { } at ? $"Last numbers from {Age(at, nowUtc)}"
-        : "Last numbers are out of date";
 
     /// <summary>Status-specific caption; empty when fresh. "Stale · status last checked 12m ago".</summary>
     public static string StatusText(bool isStale, DateTime? lastSuccessUtc, DateTime nowUtc) =>

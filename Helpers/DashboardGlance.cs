@@ -7,20 +7,17 @@ public enum AttentionSeverity { Caution, Critical }
 
 /// <summary>
 /// One entry in the dashboard's "Needs attention" list: a short label ("Near limit"), what it applies to
-/// ("Claude Weekly, Codex Weekly") and the provider to scroll to when it is clicked.
+/// ("Claude Weekly, Codex Weekly") the provider to scroll to when it is clicked, and what to do about it (<paramref name="Hint"/>, for the tooltip).
 /// </summary>
-public sealed record AttentionItem(string Label, string Detail, AttentionSeverity Severity, string ProviderId);
+public sealed record AttentionItem(string Label, string Detail, AttentionSeverity Severity, string ProviderId, string? Hint = null);
 
 /// <summary>
 /// Pure, cross-provider summary logic for the dashboard: what needs attention, which providers count as stale,
-/// which usage windows share a reset and whether the all-provider spend adds anything to the panels.
+/// and whether the all-provider spend adds anything to the panels.
 /// No WinUI types, so it is unit tested; the page only formats the results.
 /// </summary>
 public static class DashboardGlance
 {
-    /// <summary>Two resets this close together are treated as the same moment (CLI timestamps jitter by seconds).</summary>
-    public static readonly TimeSpan SameResetTolerance = TimeSpan.FromMinutes(1);
-
     /// <summary>
     /// True when the provider's numbers should not be trusted at face value: a failed refresh kept old usage,
     /// the reading itself is old, or the status or cost shown is last-known-good. Unlike
@@ -49,7 +46,7 @@ public static class DashboardGlance
         }
 
         foreach (var p in providers.Where(p => p.AuthRequired))
-            items.Add(new($"{p.DisplayName} is signed out", p.AuthHint ?? string.Empty, AttentionSeverity.Critical, p.Id));
+            items.Add(new("Signed out", p.DisplayName, AttentionSeverity.Critical, p.Id, p.AuthHint));
         // A signed-out provider gets one explicit entry; its held windows are not live warnings.
         providers = providers.Where(p => !p.AuthRequired).ToArray();
         var failed = providers.Where(p => !string.IsNullOrWhiteSpace(p.Error)).Select(p => (p.Id, p.DisplayName)).ToList();
@@ -68,14 +65,14 @@ public static class DashboardGlance
         Group("At limit", AttentionSeverity.Critical, atLimit.Select(x => (x.Provider.Id, WindowLabel(x.Provider, x.Window))).ToList());
         Group("Nearly out", AttentionSeverity.Critical, nearlyOut.Select(x => (x.Provider.Id, WindowLabel(x.Provider, x.Window))).ToList());
         if (api.Api is { } overBudget && (overBudget.IsOverBudget || overBudget.PercentUsed >= UsageThresholds.Critical))
-            items.Add(new("API credits", overBudget.IsOverBudget ? "over budget" : "nearly used up", AttentionSeverity.Critical, api.Provider.Id));
+            items.Add(new("API credits", overBudget.IsOverBudget ? $"over by {CostFormatter.Money(overBudget.SpentUsd - overBudget.MonthlyUsd)}" : $"{Math.Floor(overBudget.PercentUsed):0}% used", AttentionSeverity.Critical, api.Provider.Id));
 
         foreach (var p in incidents.Where(p => ProviderStatusPresentation.Severity(p.ServiceStatus) != ProviderStatusSeverity.Error))
             items.Add(new($"{p.DisplayName} service", ProviderStatusPresentation.Description(p.ServiceStatus), AttentionSeverity.Caution, p.Id));
-        Group("Runs out before reset", AttentionSeverity.Caution, runsOut.Select(x => (x.Provider.Id, WindowLabel(x.Provider, x.Window))).ToList());
+        Group("Runs out early", AttentionSeverity.Caution, runsOut.Select(x => (x.Provider.Id, WindowLabel(x.Provider, x.Window))).ToList());
         Group("Near limit", AttentionSeverity.Caution, nearLimit.Select(x => (x.Provider.Id, WindowLabel(x.Provider, x.Window))).ToList());
         if (api.Api is { IsOverBudget: false } low && low.PercentUsed is >= UsageThresholds.Warning and < UsageThresholds.Critical)
-            items.Add(new("API credits", "running low", AttentionSeverity.Caution, api.Provider.Id));
+            items.Add(new("API credits", $"{Math.Floor(low.PercentUsed):0}% used", AttentionSeverity.Caution, api.Provider.Id));
         Group("Stale data", AttentionSeverity.Caution,
             providers.Where(p => string.IsNullOrWhiteSpace(p.Error) && IsStale(p)).Select(p => (p.Id, p.DisplayName)).ToList());
         return items;
@@ -88,32 +85,7 @@ public static class DashboardGlance
     /// <summary>What a card without any usage says; empty when it has usage, is being refreshed (the header says so) or has a banner that explains it.</summary>
     public static string NoUsageText(DashboardProvider? provider) =>
         provider == null || provider.Windows.Count > 0 || provider.IsLoading || provider.AuthRequired || !string.IsNullOrWhiteSpace(provider.Error)
-            ? string.Empty : "No usage reported yet.";
-
-    /// <summary>
-    /// Group index per window, in order: consecutive windows that reset at the same moment share a group.
-    /// A window without a known reset is always alone.
-    /// </summary>
-    public static IReadOnlyList<int> ResetGroups(IReadOnlyList<DashboardWindow>? windows)
-    {
-        var groups = new List<int>();
-        if (windows == null) return groups;
-        var group = -1;
-        for (var i = 0; i < windows.Count; i++)
-        {
-            var same = i > 0 && SameReset(windows[i - 1].ResetsAtUtc, windows[i].ResetsAtUtc);
-            if (!same) group++;
-            groups.Add(group);
-        }
-        return groups;
-    }
-
-    /// <summary>True when both resets are known and within <see cref="SameResetTolerance"/> of each other.</summary>
-    public static bool SameReset(DateTime? a, DateTime? b) =>
-        a is { } x && b is { } y && (DashboardValues.Utc(x) - DashboardValues.Utc(y)).Duration() <= SameResetTolerance;
-
-    /// <summary>The verb for a reset caption shared by <paramref name="count"/> windows: "Resets", "Both reset", "All 3 reset".</summary>
-    public static string ResetVerb(int count) => count <= 1 ? "Resets" : count == 2 ? "Both reset" : $"All {count} reset";
+            ? string.Empty : "No usage yet";
 
     /// <summary>
     /// The all-provider spend only adds information when two or more providers report cost;

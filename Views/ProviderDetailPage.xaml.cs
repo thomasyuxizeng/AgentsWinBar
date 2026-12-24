@@ -12,18 +12,13 @@ namespace AgentsWinBar.Views;
 /// </summary>
 public sealed class ExtraWindowRow
 {
-    public string Title { get; set; } = string.Empty;
     public Helpers.WindowAccent Accent { get; set; }
     public double Percent { get; set; }
     public double TimePercent { get; set; } = -1;
-    public string PaceText { get; set; } = string.Empty;
-    public string PercentText { get; set; } = string.Empty;
-    public string ResetText { get; set; } = string.Empty;
+    public Helpers.WindowLine Line { get; set; } = Helpers.WindowLine.Empty;
     public DateTime? ResetDetectedAtUtc { get; set; }
     public double? ResetFromUsedPercent { get; set; }
     public Helpers.BurndownSeries History { get; set; } = new();
-    public string EarlyDetail { get; set; } = string.Empty;
-    public Visibility EarlyVisibility => string.IsNullOrEmpty(EarlyDetail) ? Visibility.Collapsed : Visibility.Visible;
 }
 
 /// <summary>
@@ -97,16 +92,18 @@ public sealed partial class ProviderDetailPage : Page
         var cost = _data?.Cost;
         CostSection.Visibility = cost?.HasData == true ? Visibility.Visible : Visibility.Collapsed;
         if (cost == null) return;
-        CostTotalText.Text = $"30 days: {Helpers.CostFormatter.Money(cost.Last30DaysCostUSD, cost.CurrencyCode)} · {Helpers.CostFormatter.Tokens(cost.Last30DaysTokens)} tokens";
-        CostTodayText.Text = $"Today: {Helpers.CostFormatter.Money(cost.TodayCostUSD, cost.CurrencyCode)} · {Helpers.CostFormatter.Tokens(cost.TodayTokens)} tokens";
+        CostTotals.SetRows(Helpers.CostFormatter.CardRows(cost));
         var days = CostDaysSelector.SelectedItem is ComboBoxItem item && int.TryParse(item.Tag?.ToString(), out var n) ? n : 30;
         var today = DateOnly.FromDateTime(DateTime.Now);
         CostChart.SetSeries(Helpers.CostSeriesBuilder.Daily(cost, today, days), cost.CurrencyCode);
-        CostModelsList.ItemsSource = Helpers.CostSeriesBuilder.TopModels(cost, today).Select(m =>
-            $"{m.ModelName}: {(m.Cost.HasValue ? Helpers.CostFormatter.Money(m.Cost.Value, cost.CurrencyCode) : "Unpriced")} · {Helpers.CostFormatter.Tokens(m.TotalTokens)} tokens").ToList();
-        CostNote.Text = $"Local logs · list-price estimates, not billing · captured {DashboardFormat.Local(cost.FetchedAt)}." +
-            (cost.Coverage.Unpriced > 0 || cost.Coverage.Unmetered > 0 ? " Some models or sessions are unpriced or unmetered." : "") +
-            (cost.IsStale ? " " + Helpers.StaleCaption.Text(true, cost.LastSuccessfulFetch, DateTime.UtcNow) + "." : "");
+        CostModels.SetRows(Helpers.CostSeriesBuilder.TopModels(cost, today).Select(m =>
+            (m.ModelName, m.Cost.HasValue ? Helpers.CostFormatter.Money(m.Cost.Value, cost.CurrencyCode) : "Unpriced", $"{Helpers.CostFormatter.Tokens(m.TotalTokens)} tokens")).ToList());
+        var stale = cost.IsStale ? Helpers.StaleCaption.Old(cost.LastSuccessfulFetch, DateTime.UtcNow) : string.Empty;
+        SetLine(CostStaleText, stale);
+        CostStaleRow.Visibility = CostStaleText.Visibility;
+        ToolTipService.SetToolTip(CostStaleRow, stale.Length > 0 ? Helpers.StaleCaption.CostText(true, cost.LastSuccessfulFetch, DateTime.UtcNow) : null);
+        ToolTipService.SetToolTip(CostTotals, $"{Helpers.CostFormatter.Summary(cost)}\nEstimated from the logs on this PC at list prices. Not your bill.\nRead: {DashboardFormat.Local(cost.FetchedAt)}" +
+            (cost.Coverage.Unpriced > 0 || cost.Coverage.Unmetered > 0 ? "\nSome models or sessions have no known price or token count." : string.Empty));
     }
 
     private void OnBackClicked(object sender, RoutedEventArgs e)
@@ -114,7 +111,7 @@ public sealed partial class ProviderDetailPage : Page
         BackRequested?.Invoke(this, EventArgs.Empty);
     }
 
-    private string EarlyDetailFor(IReadOnlyList<Helpers.EarlyReset> resets, string windowKey, double percent)
+    private string EarlyDetailFor(IReadOnlyList<Helpers.EarlyReset> resets, string windowKey)
     {
         var reset = resets.Where(r => string.Equals(r.Provider, _data?.Provider, StringComparison.OrdinalIgnoreCase)
                 && string.Equals(r.WindowKey, windowKey, StringComparison.OrdinalIgnoreCase))
@@ -123,14 +120,20 @@ public sealed partial class ProviderDetailPage : Page
             : Helpers.EarlyResetDisplay.Detail(reset.DetectedAtUtc, reset.PreviousPercent, reset.CurrentPercent, DateTime.UtcNow);
     }
 
-    /// <summary>Shows the RESET EARLY chip and detail line for a window, or collapses both when it was not reset early.</summary>
-    private void ShowEarlyReset(Border chip, TextBlock detail, IReadOnlyList<Helpers.EarlyReset> resets, string windowKey, double percent)
+    /// <summary>One window's section, or none when the provider does not report it. The labels are the provider's own ("Session", "Pro").</summary>
+    private void ShowWindow(FrameworkElement section, Controls.WindowHeader header, Controls.UsageMeter meter, string label, UsageWindow? window,
+        IReadOnlyList<Helpers.EarlyReset> earlyResets, string windowKey, DateTime now)
     {
-        var text = EarlyDetailFor(resets, windowKey, percent);
-        var visibility = text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        chip.Visibility = visibility;
-        detail.Visibility = visibility;
-        detail.Text = text;
+        section.Visibility = window != null ? Visibility.Visible : Visibility.Collapsed;
+        if (window == null) return;
+        var line = Helpers.WindowLine.For(label, window, now, EarlyDetailFor(earlyResets, windowKey));
+        header.Line = line;
+        meter.Percent = window.Percent;
+        meter.TimePercent = window.ElapsedPercent ?? -1;
+        meter.HeadingPercent = line.HeadingPercent;
+        meter.Tip = line.Tip;
+        meter.ResetFromPercent = window.ResetFromUsedPercent;
+        meter.ResetDetectedAtUtc = window.ResetDetectedAtUtc;
     }
 
     private void UpdateUI()
@@ -170,81 +173,22 @@ public sealed partial class ProviderDetailPage : Page
         ServiceStatusLink.NavigateUri = Helpers.ProviderStatusPresentation.StatusPageUri(status);
         ServiceStatusLink.Visibility = ServiceStatusLink.NavigateUri != null ? Visibility.Visible : Visibility.Collapsed;
 
-        // Update section titles based on provider (e.g., "Session/Weekly" for Claude/Codex, "Pro/Flash" for Gemini)
-        SessionSectionTitle.Text = $"{_data.SessionLabel} usage";
-        WeeklySectionTitle.Text = $"{_data.WeeklyLabel} usage";
-        TertiarySectionTitle.Text = _data.TertiaryLabel;
-
         var earlyResets = App.Services.GetService<Services.IEarlyResetStore>()?.GetActive(DateTime.UtcNow) ?? [];
 
-        // Session usage
-        if (_data.Session != null)
-        {
-            SessionSection.Visibility = Visibility.Visible;
-            SessionMeter.Percent = _data.Session.Percent;
-            SessionMeter.TimePercent = _data.Session.ElapsedPercent ?? -1;
-            SessionMeter.PaceText = _data.Session.PaceSummary;
-            SessionPercentText.Text = $"{_data.Session.PercentText} used";
-            SessionResetText.Text = _data.Session.ResetText;
-            ShowEarlyReset(SessionEarlyChip, SessionEarlyDetail, earlyResets, "session", _data.Session.Percent);
-            SessionMeter.ResetFromPercent = _data.Session.ResetFromUsedPercent;
-            SessionMeter.ResetDetectedAtUtc = _data.Session.ResetDetectedAtUtc;
-        }
-        else
-        {
-            SessionSection.Visibility = Visibility.Collapsed;
-        }
-
-        // Weekly usage
-        if (_data.Weekly != null)
-        {
-            WeeklySection.Visibility = Visibility.Visible;
-            WeeklyMeter.Percent = _data.Weekly.Percent;
-            WeeklyMeter.TimePercent = _data.Weekly.ElapsedPercent ?? -1;
-            WeeklyMeter.PaceText = _data.Weekly.PaceSummary;
-            WeeklyPercentText.Text = $"{_data.Weekly.PercentText} used";
-            WeeklyResetText.Text = _data.Weekly.ResetText;
-            ShowEarlyReset(WeeklyEarlyChip, WeeklyEarlyDetail, earlyResets, "weekly", _data.Weekly.Percent);
-            WeeklyMeter.ResetFromPercent = _data.Weekly.ResetFromUsedPercent;
-            WeeklyMeter.ResetDetectedAtUtc = _data.Weekly.ResetDetectedAtUtc;
-        }
-        else
-        {
-            WeeklySection.Visibility = Visibility.Collapsed;
-        }
-
-        // Tertiary usage (e.g., Sonnet Weekly for Claude)
-        if (_data.Tertiary != null)
-        {
-            TertiarySection.Visibility = Visibility.Visible;
-            TertiaryMeter.Percent = _data.Tertiary.Percent;
-            TertiaryMeter.Accent = Helpers.WindowAccents.FromTitle(_data.TertiaryLabel);
-            TertiaryMeter.TimePercent = _data.Tertiary.ElapsedPercent ?? -1;
-            TertiaryMeter.PaceText = _data.Tertiary.PaceSummary;
-            TertiaryPercentText.Text = $"{_data.Tertiary.PercentText} used";
-            TertiaryResetText.Text = _data.Tertiary.ResetText;
-            ShowEarlyReset(TertiaryEarlyChip, TertiaryEarlyDetail, earlyResets, "tertiary", _data.Tertiary.Percent);
-            TertiaryMeter.ResetFromPercent = _data.Tertiary.ResetFromUsedPercent;
-            TertiaryMeter.ResetDetectedAtUtc = _data.Tertiary.ResetDetectedAtUtc;
-        }
-        else
-        {
-            TertiarySection.Visibility = Visibility.Collapsed;
-        }
+        ShowWindow(SessionSection, SessionHeader, SessionMeter, _data.SessionLabel, _data.Session, earlyResets, "session", now);
+        ShowWindow(WeeklySection, WeeklyHeader, WeeklyMeter, _data.WeeklyLabel, _data.Weekly, earlyResets, "weekly", now);
+        TertiaryMeter.Accent = Helpers.WindowAccents.FromTitle(_data.TertiaryLabel);
+        ShowWindow(TertiarySection, TertiaryHeader, TertiaryMeter, _data.TertiaryLabel, _data.Tertiary, earlyResets, "tertiary", now);
 
         // Extra windows (detail page only; the always-on displays don't show these)
         ExtraWindowsList.ItemsSource = _data.ExtraWindows.Select(x => new ExtraWindowRow
         {
-            Title = x.Title,
             Accent = Helpers.WindowAccents.FromTitle(x.Title),
             Percent = x.Window.Percent,
             TimePercent = x.Window.ElapsedPercent ?? -1,
-            PaceText = x.Window.PaceSummary,
-            PercentText = $"{x.Window.PercentText} used",
-            ResetText = x.Window.ResetText,
+            Line = Helpers.WindowLine.For(x.Title, x.Window, now, EarlyDetailFor(earlyResets, Services.UsageHistoryStore.ExtraWindowKey(x))),
             ResetDetectedAtUtc = x.Window.ResetDetectedAtUtc,
             ResetFromUsedPercent = x.Window.ResetFromUsedPercent,
-            EarlyDetail = EarlyDetailFor(earlyResets, Services.UsageHistoryStore.ExtraWindowKey(x), x.Window.Percent),
             History = Helpers.BurndownBuilder.Build(_history?.Get(_data.Provider, Services.UsageHistoryStore.ExtraWindowKey(x)) ?? [],
                 x.Window, DateTime.UtcNow)
         }).ToList();

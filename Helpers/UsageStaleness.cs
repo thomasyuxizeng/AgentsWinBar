@@ -40,6 +40,14 @@ public static class UsageStaleness
         return reason.Length > 0 ? $"{text} · {reason}" : text;
     }
 
+    /// <summary>The card's own short form, beside a warning mark: "19h old · sign-in expired". Empty when the reading is not old.</summary>
+    public static string Short(UsageData? data, DateTime nowUtc)
+    {
+        if (!IsOld(data)) return string.Empty;
+        var age = StaleCaption.Old(data!.LastSuccessfulFetch ?? data.FetchedAt, nowUtc);
+        return Reason(data) is { Length: > 0 } reason ? $"{age} · {reason}" : age;
+    }
+
     /// <summary>The longer explanation for a tooltip; empty when the reading is not old or there is nothing to add.</summary>
     public static string Tooltip(UsageData? data, DateTime nowUtc)
     {

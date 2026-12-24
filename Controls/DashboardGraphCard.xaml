@@ -31,6 +31,11 @@
             <Setter Property="FontSize" Value="12"/>
             <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
         </Style>
+        <Style x:Key="ChartNowStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Typography.NumeralAlignment" Value="Tabular"/>
+        </Style>
         <Style x:Key="ChartMissingStyle" TargetType="TextBlock" BasedOn="{StaticResource Caption}">
             <Setter Property="Foreground" Value="{ThemeResource TextFillColorTertiaryBrush}"/>
         </Style>
@@ -67,7 +72,7 @@
                 <controls:DailyCostChart x:Name="CostChart" PlotHeight="88"/>
             </StackPanel>
 
-            <TextBlock x:Name="EmptyMessage" Style="{StaticResource Caption}" Text="No graph data yet."
+            <TextBlock x:Name="EmptyMessage" Style="{StaticResource Caption}" Text="No data yet"
                        Visibility="Collapsed"/>
         </StackPanel>
     </Border>
