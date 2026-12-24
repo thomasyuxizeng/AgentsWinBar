@@ -136,7 +136,12 @@ public sealed partial class DashboardGraphCard : UserControl
         if (CostChartSection.Visibility != costVis)
             CostChartSection.Visibility = costVis;
         if (hasCost)
+        {
             CostChart.SetSeries(data.Cost!.Daily, data.Cost.Currency);
+            // Labelled by the days charted: "Today" charts the last week so it has days to compare with
+            var range = $"Last {data.Cost.Daily.Count} days";
+            if (!string.Equals(CostRangeText.Text, range, StringComparison.Ordinal)) CostRangeText.Text = range;
+        }
         else
             CostChart.SetSeries([], "USD");
 

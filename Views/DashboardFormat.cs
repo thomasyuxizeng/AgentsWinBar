@@ -235,6 +235,24 @@ internal static class DashboardFormat
         : StaleCaption.Text(cost.IsStale, cost.LastSuccessfulFetchUtc, DateTime.UtcNow);
     public static Visibility VisCostStale(DashboardCost? cost) => VisText(CostStale(cost));
 
+    // The owner's cost period (Data.Cost.RangeDays): the second cost tile, the comparison line and the breakdown headings
+    public static Visibility VisRangeTile(DashboardCost? cost) => Vis(cost is { RangeDays: > 1 });
+    public static string RangeTileLabel(DashboardCost? cost) => cost == null ? string.Empty
+        : cost.RangeCoveredFrom is { } from ? $"Since {from:d MMM}" : DashboardInsights.RangeLabel(cost.RangeDays);
+    public static string RangeTileTip(DashboardCost? cost) => cost?.RangeCoveredFrom is { } from
+        ? $"{DashboardInsights.RangeLabel(cost.RangeDays)} picked; cost data starts on {from:d MMM yyyy}, so this covers less"
+        : "List-price estimate from local session logs, not your bill";
+    public static string RangeTrend(DashboardCost? cost) => cost == null ? string.Empty
+        : DashboardInsights.TrendText(cost.RangeCost, cost.PreviousRangeCost, cost.RangeDays) ?? string.Empty;
+    public static Visibility VisRangeTrend(DashboardCost? cost) => VisText(RangeTrend(cost));
+    /// <summary>Arrow up or down for the comparison line, a dash when about the same.</summary>
+    public static string RangeTrendGlyph(DashboardCost? cost) =>
+        cost == null || DashboardInsights.ChangePercent(cost.RangeCost, cost.PreviousRangeCost) is not { } change || Math.Abs(change) < 5
+            ? "\uE738" : change > 0 ? "\uE74A" : "\uE74B";
+    /// <summary>"Token mix (7 days)", "Top models (today)".</summary>
+    public static string RangeHeading(string title, DashboardCost? cost) =>
+        $"{title} ({(cost is { RangeDays: <= 1 } ? "today" : DashboardInsights.RangeShortLabel(cost?.RangeDays ?? DashboardViewSettings.DefaultRangeDays))})";
+
     // Claude Platform API credits (Data.ApiCredits); every helper tolerates null so x:Bind can pass the property directly.
     public static Visibility VisApiOk(ApiCreditsInfo? info) => Vis(info is { State: ApiCreditsState.Ok });
     public static Visibility VisApiMessage(ApiCreditsInfo? info) => info is { State: not ApiCreditsState.Ok and not ApiCreditsState.NoKey } ? VisText(info.Message) : Visibility.Collapsed;

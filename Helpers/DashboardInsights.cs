@@ -52,6 +52,28 @@ public static class DashboardInsights
             .ThenBy(e => e.Name, StringComparer.Ordinal).ToList();
     }
 
+    /// <summary>"38% left" (rounded down, so room is never overstated) or "At limit".</summary>
+    public static string HeadroomLeft(HeadroomEntry entry) =>
+        entry.LeftPercent < 1 ? "At limit" : $"{Math.Floor(entry.LeftPercent):0}% left";
+
+    /// <summary>
+    /// The line under an account's room: which window limits it, when that window resets, and either when the current
+    /// pace runs it out or how much a day can be used for it to last ("Weekly · resets in 2d 4h · about 14% a day to last").
+    /// </summary>
+    public static string HeadroomDetail(HeadroomEntry entry, DateTime nowUtc)
+    {
+        var parts = new List<string> { string.IsNullOrWhiteSpace(entry.WindowTitle) ? "Usage" : entry.WindowTitle };
+        var atLimit = entry.LeftPercent < 1;
+        if (!atLimit && entry.Pace.Kind == PaceKind.WillRunOut)
+            parts.Add($"runs out in {PaceCalculator.FormatDuration(entry.Pace.MinutesToLimit)} at this pace");
+        if (entry.ResetsAtUtc is { } reset && DashboardValues.Utc(reset) > nowUtc)
+            parts.Add($"resets in {PaceCalculator.FormatDuration((DashboardValues.Utc(reset) - nowUtc).TotalMinutes)}");
+        if (!atLimit && entry.Pace.Kind != PaceKind.WillRunOut && entry.PerDayToLast is { } perDay)
+            parts.Add($"about {Math.Floor(perDay):0}% a day to last");
+        if (entry.IsStale) parts.Add("last known reading");
+        return string.Join(" · ", parts);
+    }
+
     /// <summary>Each provider's share of the period's estimated spend, largest first; empty when nothing was spent.</summary>
     public static IReadOnlyList<SpendShare> SpendShares(IReadOnlyList<DashboardProvider>? providers)
     {

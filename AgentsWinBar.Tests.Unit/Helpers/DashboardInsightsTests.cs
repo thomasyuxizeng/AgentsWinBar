@@ -132,4 +132,38 @@ public class DashboardInsightsTests
         DashboardInsights.TrendText(10, 0, 7).Should().BeNull();
         DashboardInsights.ChangePercent(10, 0).Should().BeNull();
     }
+    [TestMethod]
+    public void HeadroomLeft_RoundsDownAndSaysAtLimit()
+    {
+        DashboardInsights.HeadroomLeft(Entry(38.9)).Should().Be("38% left");
+        DashboardInsights.HeadroomLeft(Entry(0.4)).Should().Be("At limit");
+    }
+
+    [TestMethod]
+    public void HeadroomDetail_SaysWindowResetAndDailyBudget()
+    {
+        DashboardInsights.HeadroomDetail(Entry(42, hoursToReset: 52, perDay: 19.4), Now)
+            .Should().Be("Weekly · resets in 2d 4h · about 19% a day to last");
+    }
+
+    [TestMethod]
+    public void HeadroomDetail_WhenRunningOut_SaysWhenInsteadOfABudget()
+    {
+        var entry = Entry(20, hoursToReset: 3, perDay: null) with
+        {
+            Pace = new PaceProjection(PaceKind.WillRunOut, MinutesToLimit: 50, MinutesBeforeReset: 130, MinutesUntilReset: 180)
+        };
+
+        DashboardInsights.HeadroomDetail(entry, Now).Should().Be("Weekly · runs out in 50m at this pace · resets in 3h 0m");
+    }
+
+    [TestMethod]
+    public void HeadroomDetail_AtLimitOrStale_SaysSo()
+    {
+        DashboardInsights.HeadroomDetail(Entry(0, hoursToReset: 1, perDay: null) with { IsStale = true }, Now)
+            .Should().Be("Weekly · resets in 1h 0m · last known reading");
+    }
+
+    private static HeadroomEntry Entry(double left, double hoursToReset = 10, double? perDay = null) =>
+        new("claude", "Claude", left, "Weekly", Now.AddHours(hoursToReset), new PaceProjection(PaceKind.OnTrack), perDay, false);
 }

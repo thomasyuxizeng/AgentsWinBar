@@ -104,8 +104,10 @@ public sealed partial class DailyCostChart : UserControl
         {
             var day = _series[i];
             var height = Math.Max(2, (double)(day.TotalCost / max) * (Plot.Height - 8));
-            var bar = new Rectangle { Width = Math.Max(1, slot - 3), Height = height, RadiusX = 2, RadiusY = 2, Fill = _barBrush };
-            Canvas.SetLeft(bar, i * slot + 1);
+            // 90 bars in a narrow card leave no room for a 3 DIP gap; keep about a quarter of the slot as the gap there
+            var gap = Math.Min(3, slot / 4);
+            var bar = new Rectangle { Width = Math.Max(1, slot - gap), Height = height, RadiusX = Math.Min(2, slot / 4), RadiusY = Math.Min(2, slot / 4), Fill = _barBrush };
+            Canvas.SetLeft(bar, i * slot + gap / 2);
             Canvas.SetTop(bar, Plot.Height - height);
             ToolTipService.SetToolTip(bar, $"{day.Date:MMM d}: {CostFormatter.Money(day.TotalCost, _currency)} estimated · {CostFormatter.Tokens(day.TotalTokens)} tokens");
             Plot.Children.Add(bar);
