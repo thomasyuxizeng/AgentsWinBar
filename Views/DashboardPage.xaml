@@ -188,8 +188,8 @@
                             HorizontalAlignment="Center" Spacing="6" Padding="0,60">
                     <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE7BA;" FontSize="30"
                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                    <TextBlock Text="No providers to show" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-                    <TextBlock Text="Turn providers on in Settings." Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    <TextBlock x:Name="EmptyTitle" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                    <TextBlock x:Name="EmptyHint" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                HorizontalAlignment="Center"/>
                 </StackPanel>
 

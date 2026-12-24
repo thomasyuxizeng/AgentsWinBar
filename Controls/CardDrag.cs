@@ -95,16 +95,15 @@ internal sealed class CardDrag
 
         var columns = surfaces.Select(ToColumn).ToList();
         _spot = CardDropMath.Find(columns, point.X, point.Y, id, Gap);
-        var lineShown = false;
         if (_spot is { } spot)
         {
             var column = columns[spot.Column];
-            lineShown = spot.LineY >= -2 && spot.LineY <= _overlay.ActualHeight + 2;
             _line.Width = Math.Max(0, column.Right - column.Left);
             Canvas.SetLeft(_line, column.Left);
-            Canvas.SetTop(_line, spot.LineY - _line.Height / 2);
+            // The place can be scrolled out of view (below a short column): the line then waits at that edge
+            Canvas.SetTop(_line, Math.Clamp(spot.LineY - _line.Height / 2, 0, Math.Max(0, _overlay.ActualHeight - _line.Height)));
         }
-        DashboardFormat.SetVisible(_line, lineShown);
+        DashboardFormat.SetVisible(_line, _spot != null);
         Canvas.SetLeft(_label, Math.Clamp(point.X + 14, 0, Math.Max(0, _overlay.ActualWidth - _label.ActualWidth)));
         Canvas.SetTop(_label, Math.Clamp(point.Y + 10, 0, Math.Max(0, _overlay.ActualHeight - _label.ActualHeight)));
 

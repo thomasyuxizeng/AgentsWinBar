@@ -389,7 +389,9 @@ public sealed partial class DashboardPage : Page
                 panel.Data = provider;
         }
 
-        EmptyPanel.Visibility = providers.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        DashboardFormat.SetVisible(EmptyPanel, _panels.Count == 0);
+        DashboardFormat.SetText(EmptyTitle, providers.Count == 0 ? "No providers to show" : "Every card is hidden");
+        DashboardFormat.SetText(EmptyHint, providers.Count == 0 ? "Turn providers on in Settings." : "Use the Arrange cards button above to bring them back.");
         Arrange(force: false);
     }
 
