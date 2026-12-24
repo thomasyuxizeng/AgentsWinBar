@@ -141,6 +141,19 @@ public class AllowanceRankingTests
     }
 
     [TestMethod]
+    public void Rank_AnAccountWhoseSessionRunsOutSoon_IsNotTheOneToUseNext()
+    {
+        // The first is lost sooner, but its 5-hour window (89%, 32 minutes to go) will not last the work sent to it
+        var ranked = Rank(Provider("claude", Session(89, 0.68), Weekly(20, 30)), Provider("codex", Session(10), Weekly(20, 100)));
+
+        ranked.Select(a => a.ProviderId).Should().Equal("codex", "claude");
+        ranked[1].State.Should().Be(AllowanceState.NearlyOut);
+        ranked.Select(AllowanceRanking.CanUseNext).Should().Equal(true, false);
+        // Out before the reset, but not soon
+        Rank(Provider("claude", Session(60, 2.5), Weekly(20, 30))).Single().State.Should().Be(AllowanceState.Open);
+    }
+
+    [TestMethod]
     public void Session_IsTheAccountsFiveHourWindow()
     {
         Rank(Provider("a", Session(89, 0.68), Weekly(20, 30))).Single().Session!.Percent.Should().Be("89%");

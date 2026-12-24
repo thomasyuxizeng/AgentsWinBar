@@ -7,7 +7,7 @@ public enum AllowanceState
 {
     /// <summary>Every window has room.</summary>
     Open,
-    /// <summary>A window is at 90% or more: what is left will not carry much work.</summary>
+    /// <summary>A window is at 90% or more, or runs out soon (<see cref="ChipRule.RunsOutSoon"/>): what is left will not carry much work.</summary>
     NearlyOut,
     /// <summary>A window is used up: nothing until it resets.</summary>
     AtLimit
@@ -77,7 +77,7 @@ public static class AllowanceRanking
         var state = holding != null ? AllowanceState.AtLimit : AllowanceState.Open;
         if (holding == null)
         {
-            holding = windows.Where(w => w.UsedPercent >= UsageThresholds.Critical).OrderByDescending(w => w.ResetsAtUtc ?? DateTime.MaxValue).FirstOrDefault();
+            holding = windows.Where(w => w.UsedPercent >= UsageThresholds.Critical || ChipRule.RunsOutSoon(w.Pace)).OrderByDescending(w => w.ResetsAtUtc ?? DateTime.MaxValue).FirstOrDefault();
             if (holding != null) state = AllowanceState.NearlyOut;
         }
 
