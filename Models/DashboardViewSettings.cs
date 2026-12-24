@@ -31,6 +31,7 @@ public sealed class DashboardViewSettings
     public int CostRangeDays { get; set; } = DefaultRangeDays;
 
     /// <summary>True when nothing was customised: provider columns, nothing hidden.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
     public bool IsDefaultLayout => Columns == AutoColumns && Cards.Count == 0;
 
     /// <summary>Repairs hand-edited or malformed values: unknown cards and repeats are dropped, numbers are clamped.</summary>

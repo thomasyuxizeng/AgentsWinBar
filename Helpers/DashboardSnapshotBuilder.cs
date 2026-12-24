@@ -264,6 +264,10 @@ public static class DashboardSnapshotBuilder
     private static DashboardCost BuildCost(CostData cost, DateOnly today, DateTime now, int rangeDays, ICostLedger? ledger, string provider)
     {
         var series = CostSeriesBuilder.Daily(cost, today, LiveDays).ToList();
+        // A reading with 30-day totals but no days (an older CLI answer) cannot say what a week cost: show its 30 days
+        if (rangeDays is > 1 and not LiveDays && (cost.Last30DaysCostUSD > 0 || cost.Last30DaysTokens > 0) &&
+            series.All(d => d.TotalCost <= 0 && d.TotalTokens <= 0))
+            rangeDays = LiveDays;
         var knownFrom = series[0].Date;
         decimal olderCost = 0;
         long olderTokens = 0;

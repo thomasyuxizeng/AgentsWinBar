@@ -150,4 +150,24 @@ public class DashboardSnapshotBuilderRangeTests
     {
         Build(14).Summary.CostRangeDays.Should().Be(30);
     }
+    [TestMethod]
+    public void Build_SevenDays_WhenTheReadingHasNoDays_ShowsItsThirtyDaysInstead()
+    {
+        var cost = Build(7, null, new UsageData
+        {
+            Provider = "claude", FetchedAt = Now,
+            Cost = new CostData { Provider = "claude", FetchedAt = Now, FetchOutcome = FetchOutcome.Success, Last30DaysCostUSD = 42, Last30DaysTokens = 900 }
+        }).Providers.Single().Cost!;
+
+        cost.RangeDays.Should().Be(30);
+        cost.RangeCost.Should().Be(42);
+    }
+
+    [TestMethod]
+    public void ViewSettings_IsDefaultLayout_IsNotWrittenToSettings()
+    {
+        var json = System.Text.Json.JsonSerializer.Serialize(AppSettings.GetDefaults(), AppJsonSerializerContext.Default.AppSettings);
+
+        json.Should().Contain("\"dashboard\"").And.NotContain("isDefaultLayout");
+    }
 }
