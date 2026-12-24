@@ -213,6 +213,7 @@ public sealed partial class TaskbarWindow : Window
     private DesktopAcrylicController? _acrylicController;
     private SystemBackdropConfiguration? _backdropConfiguration;
     private string? _lastSignature;
+    private readonly CoalescedAction _rebuild;
     private string? _lastRepositionSignature;
     private double _lastScale;
     private (int, int, int, int, WindowZOrder.TaskbarEdge)? _lastTaskbarBounds;
@@ -251,6 +252,7 @@ public sealed partial class TaskbarWindow : Window
         ConfigureWindow();
         SetupAcrylicBackdrop();
 
+        _rebuild = new(run => DispatcherQueue.TryEnqueue(() => run()), Rebuild);
         _viewModel.Providers.CollectionChanged += OnProvidersChanged;
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         RootGrid.ActualThemeChanged += (_, _) => Rebuild();
@@ -685,13 +687,13 @@ public sealed partial class TaskbarWindow : Window
 
     private void OnProvidersChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
-        DispatcherQueue.TryEnqueue(Rebuild);
+        _rebuild.Request();
     }
 
     /// <summary>The shown account's reading (or the choice of account) changed without touching Providers.</summary>
     private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(MainViewModel.StripReadings)) DispatcherQueue.TryEnqueue(Rebuild);
+        if (e.PropertyName == nameof(MainViewModel.StripReadings)) _rebuild.Request();
     }
 
     internal static int RoundTimePercent(double? elapsed) => WidgetSignature.RoundTimePercent(elapsed);

@@ -144,6 +144,7 @@ public sealed partial class OverlayWindow : Window
     private DesktopAcrylicController? _acrylicController;
     private SystemBackdropConfiguration? _backdropConfiguration;
     private string? _lastSignature;
+    private readonly CoalescedAction _rebuild;
 
     /// <summary>The logo set the rows' icons were built with.</summary>
     private bool _iconsClassic;
@@ -177,6 +178,7 @@ public sealed partial class OverlayWindow : Window
         ConfigureWindow();
         SetupAcrylicBackdrop();
 
+        _rebuild = new(run => DispatcherQueue.TryEnqueue(() => run()), Rebuild);
         _viewModel.Providers.CollectionChanged += OnProvidersChanged;
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         _sessionState.Locked += OnSessionLocked;
@@ -557,13 +559,13 @@ public sealed partial class OverlayWindow : Window
 
     private void OnProvidersChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
-        DispatcherQueue.TryEnqueue(Rebuild);
+        _rebuild.Request();
     }
 
     /// <summary>The shown account's reading (or the choice of account) changed without touching Providers.</summary>
     private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(MainViewModel.OverlayReadings)) DispatcherQueue.TryEnqueue(Rebuild);
+        if (e.PropertyName == nameof(MainViewModel.OverlayReadings)) _rebuild.Request();
     }
 
     internal static int RoundTimePercent(double? elapsed) => WidgetSignature.RoundTimePercent(elapsed);

@@ -32,6 +32,7 @@ public sealed class ExtraWindowRow
 public sealed partial class ProviderDetailPage : Page
 {
     private UsageData? _data;
+    private readonly Helpers.CoalescedAction _followReading;
     private ViewModels.MainViewModel? _viewModel;
     private Services.UsageHistoryStore? _history;
 
@@ -40,6 +41,7 @@ public sealed partial class ProviderDetailPage : Page
     public ProviderDetailPage()
     {
         InitializeComponent();
+        _followReading = new(run => DispatcherQueue.TryEnqueue(() => run()), FollowReading);
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -67,20 +69,22 @@ public sealed partial class ProviderDetailPage : Page
         base.OnNavigatedFrom(e);
     }
 
-    private void OnProvidersChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+    private void OnProvidersChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e) => _followReading.Request();
+
+    private void FollowReading()
     {
+        if (!ReferenceEquals(Frame?.Content, this)) return;   // left the page before its turn came
         // Every account's reading, so a page opened for an additional account follows that account
         var latest = _viewModel?.AccountReadings.FirstOrDefault(a => a.Key == _data?.Provider)?.Reading;
         if (latest != null) { _data = latest; UpdateUI(); }
-        else if (AccountKey.IsAdditional(_data?.Provider) && ReferenceEquals(Frame?.Content, this))
+        else if (AccountKey.IsAdditional(_data?.Provider))
             BackRequested?.Invoke(this, EventArgs.Empty);
     }
 
     private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName != nameof(ViewModels.MainViewModel.AccountReadings)) return;
-        if (DispatcherQueue.HasThreadAccess) OnProvidersChanged(sender, null!);
-        else DispatcherQueue.TryEnqueue(() => OnProvidersChanged(sender, null!));
+        _followReading.Request();
     }
 
     private void OnCostDaysChanged(object sender, SelectionChangedEventArgs e)

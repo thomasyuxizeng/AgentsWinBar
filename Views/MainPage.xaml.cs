@@ -67,11 +67,15 @@ public sealed partial class MainPage : Page
     private volatile bool _isFlyoutVisible;
     private int _slotsDirty;
     private int _uiDirty;
+    private readonly CoalescedAction _syncSlots;
+    private readonly CoalescedAction _updateUI;
 
     public MainPage()
     {
         InitializeComponent();
         ViewModel = App.Services.GetRequiredService<MainViewModel>();
+        _syncSlots = new(run => DispatcherQueue.TryEnqueue(() => run()), SyncSlots);
+        _updateUI = new(run => DispatcherQueue.TryEnqueue(() => run()), UpdateUI);
     }
 
     internal void SetFlyoutVisible(bool visible)
@@ -109,8 +113,7 @@ public sealed partial class MainPage : Page
             Volatile.Write(ref _slotsDirty, 1);
             return;
         }
-        if (DispatcherQueue.HasThreadAccess) SyncSlots();
-        else DispatcherQueue.TryEnqueue(SyncSlots);
+        _syncSlots.Request();
     }
 
     private void SyncSlots()
@@ -146,7 +149,7 @@ public sealed partial class MainPage : Page
             Volatile.Write(ref _uiDirty, 1);
             return;
         }
-        DispatcherQueue.TryEnqueue(UpdateUI);
+        _updateUI.Request();
     }
 
     private void UpdateUI()
