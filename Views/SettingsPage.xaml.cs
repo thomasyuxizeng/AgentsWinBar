@@ -1,4 +1,5 @@
 using AgentsWinBar.Helpers;
+using AgentsWinBar.Models;
 using AgentsWinBar.Services;
 using AgentsWinBar.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
@@ -64,6 +65,7 @@ public sealed partial class SettingsPage : Page
     public SettingsPage()
     {
         InitializeComponent();
+        MiniDisplays.ContentChanged += (_, _) => UpdateHiddenNotes();
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
     }
@@ -210,6 +212,7 @@ public sealed partial class SettingsPage : Page
         StartMinimizedToggle.IsOn = ViewModel.StartMinimized;
         AlwaysOnOverlayToggle.IsOn = ViewModel.AlwaysOnOverlay;
         TaskbarDisplayToggle.IsOn = ViewModel.TaskbarDisplay;
+        UpdateDisplays();
         // Plain ComboBoxItems tagged with the stored value (see the reset animation note above)
         TaskbarPositionComboBox.SelectedItem = TaskbarPositionComboBox.Items
             .OfType<ComboBoxItem>()
@@ -221,6 +224,23 @@ public sealed partial class SettingsPage : Page
         ApiCreditsMonthlyBox.Value = (double)ViewModel.ApiCreditsMonthlyUsd;
         ApiCreditsCycleDayBox.Value = ViewModel.ApiCreditsCycleStartDay;
         DeveloperModeToggle.IsOn = ViewModel.DeveloperModeEnabled;
+    }
+
+    private void OnDisplayToggled(object sender, RoutedEventArgs e) => UpdateDisplays();
+
+    /// <summary>The mini displays card says when a display is switched off here, and the switches say when one has nothing to show.</summary>
+    private void UpdateDisplays()
+    {
+        // Toggled is also raised while the page is being built
+        if (_disposed || TaskbarDisplayToggle == null || AlwaysOnOverlayToggle == null) return;
+        MiniDisplays.SetDisplaysOn(TaskbarDisplayToggle.IsOn, AlwaysOnOverlayToggle.IsOn);
+    }
+
+    private void UpdateHiddenNotes()
+    {
+        if (_disposed) return;
+        TaskbarHiddenNote.Visibility = Vis(TaskbarDisplayToggle.IsOn && !MiniDisplays.HasContent(MiniDisplay.Strip));
+        OverlayHiddenNote.Visibility = Vis(AlwaysOnOverlayToggle.IsOn && !MiniDisplays.HasContent(MiniDisplay.Overlay));
     }
 
     /// <summary>Scrolls to the Anthropic API credits card: now when the page is loaded, otherwise once it loads.</summary>

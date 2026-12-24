@@ -27,8 +27,8 @@ public sealed partial class AccountsCard : UserControl
         var name = Helpers.ProviderIcons.GetDisplayName(provider.Id);
         Heading.Text = $"{name} accounts";
         Description.Text = claude
-            ? "Add the folder set in CLAUDE_CONFIG_DIR for each sign-in. Claude Code handles renewal. The flyout and dashboard show every account; pick the one the taskbar strip and overlay show below."
-            : "Add an agy home folder for each Antigravity sign-in. The flyout and dashboard show every account; pick the one the taskbar strip and overlay show below.";
+            ? "Add the folder set in CLAUDE_CONFIG_DIR for each sign-in. Claude Code handles renewal. The flyout and dashboard show every account."
+            : "Add an agy home folder for each Antigravity sign-in. The flyout and dashboard show every account.";
         AccountHomeBox.Header = claude ? "Claude Code config folder" : "agy home folder";
         AccountHomeBox.PlaceholderText = "Full folder path";
     }

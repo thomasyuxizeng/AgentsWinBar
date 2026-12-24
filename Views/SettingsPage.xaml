@@ -553,11 +553,19 @@
                             Style="{StaticResource CaptionTextBlockStyle}"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                             TextWrapping="Wrap"/>
+                        <TextBlock
+                            x:Name="OverlayHiddenNote"
+                            Text="Hidden for now: every provider is set to None under Taskbar display and overlay"
+                            Visibility="Collapsed"
+                            Margin="0,4,0,0"
+                            Style="{StaticResource CaptionTextBlockStyle}"
+                            TextWrapping="Wrap"/>
                     </StackPanel>
 
                     <ToggleSwitch
                         Grid.Column="1"
                         x:Name="AlwaysOnOverlayToggle" AutomationProperties.Name="Always-on overlay"
+                        Toggled="OnDisplayToggled"
                         OnContent=""
                         OffContent=""
                         MinWidth="0"
@@ -588,11 +596,19 @@
                             Style="{StaticResource CaptionTextBlockStyle}"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                             TextWrapping="Wrap"/>
+                        <TextBlock
+                            x:Name="TaskbarHiddenNote"
+                            Text="Hidden for now: every provider is set to None under Taskbar display and overlay"
+                            Visibility="Collapsed"
+                            Margin="0,4,0,0"
+                            Style="{StaticResource CaptionTextBlockStyle}"
+                            TextWrapping="Wrap"/>
                     </StackPanel>
 
                     <ToggleSwitch
                         Grid.Column="1"
                         x:Name="TaskbarDisplayToggle" AutomationProperties.Name="Taskbar display"
+                        Toggled="OnDisplayToggled"
                         OnContent=""
                         OffContent=""
                         MinWidth="0"

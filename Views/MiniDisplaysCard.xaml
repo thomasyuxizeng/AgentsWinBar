@@ -13,40 +13,71 @@
                 <TextBlock Text="{Binding DisplayName}" VerticalAlignment="Center"/>
             </StackPanel>
         </DataTemplate>
+        <!-- A label can have 40 characters: it ends in an ellipsis instead of being cut off -->
+        <DataTemplate x:Key="ChoiceTemplate">
+            <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+        </DataTemplate>
     </UserControl.Resources>
     <Grid Padding="16" Margin="0,8,0,0" CornerRadius="8"
           Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
           BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
-        <StackPanel Spacing="10">
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup>
+                <!-- The overlay sits below the taskbar display (the window is only ~350 DIP wide on a 150% display), or beside it
+                     when there is room, so the account boxes always have space for a label -->
+                <VisualState x:Name="SideBySide">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="540"/>
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="SecondColumn.Width" Value="*"/>
+                        <Setter Target="DisplaysGrid.ColumnSpacing" Value="24"/>
+                        <Setter Target="DisplaysGrid.RowSpacing" Value="0"/>
+                        <Setter Target="OverlayPanel.(Grid.Row)" Value="0"/>
+                        <Setter Target="OverlayPanel.(Grid.Column)" Value="1"/>
+                    </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="Stacked">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="0"/>
+                    </VisualState.StateTriggers>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+        <StackPanel Spacing="16">
             <StackPanel>
-                <TextBlock Text="Taskbar strip and overlay"/>
-                <TextBlock Text="Pick the account each one shows, or None to leave a provider off it. The flyout and dashboard always show every account."
+                <TextBlock Text="Taskbar display and overlay" TextWrapping="Wrap"/>
+                <TextBlock Text="Choose the account each one shows, or None to leave a provider off. The flyout and dashboard still show every account."
                            TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
             </StackPanel>
 
-            <!-- One row per provider: icon and name, then the strip's and the overlay's choice. Rows are built in code
-                 (plain ComboBoxItems, as elsewhere on this page, so the closed box always shows the saved choice). -->
-            <Grid x:Name="ChoicesGrid" ColumnSpacing="8" RowSpacing="6">
+            <!-- Per display: its name, a note while it isn't on screen, and one row per provider (icon, name, choice). The rows
+                 are built in code (plain ComboBoxItems, as elsewhere on this page, so the closed box always shows the saved choice). -->
+            <Grid x:Name="DisplaysGrid" RowSpacing="16">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
-                    <!-- Capped, so a wide window keeps the two boxes beside each other at a readable width -->
-                    <ColumnDefinition Width="*" MaxWidth="220"/>
-                    <ColumnDefinition Width="*" MaxWidth="220"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition x:Name="SecondColumn" Width="0"/>
                 </Grid.ColumnDefinitions>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
-                <TextBlock x:Name="StripHeader" Grid.Column="1" Text="Taskbar strip" TextTrimming="CharacterEllipsis"
-                           Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                <TextBlock x:Name="OverlayHeader" Grid.Column="2" Text="Overlay" TextTrimming="CharacterEllipsis"
-                           Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                <StackPanel Spacing="8">
+                    <TextBlock Text="Taskbar display" FontWeight="SemiBold"/>
+                    <Grid x:Name="StripRows" ColumnSpacing="8" RowSpacing="6"/>
+                    <TextBlock x:Name="StripNote" Visibility="Collapsed" TextWrapping="Wrap"
+                               Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               AutomationProperties.LiveSetting="Polite"/>
+                </StackPanel>
+                <StackPanel x:Name="OverlayPanel" Grid.Row="1" Spacing="8">
+                    <TextBlock Text="Always-on overlay" FontWeight="SemiBold"/>
+                    <Grid x:Name="OverlayRows" ColumnSpacing="8" RowSpacing="6"/>
+                    <TextBlock x:Name="OverlayNote" Visibility="Collapsed" TextWrapping="Wrap"
+                               Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               AutomationProperties.LiveSetting="Polite"/>
+                </StackPanel>
             </Grid>
-
-            <TextBlock x:Name="EmptyNote" Visibility="Collapsed" TextWrapping="Wrap"
-                       Style="{StaticResource CaptionTextBlockStyle}"
-                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                       AutomationProperties.LiveSetting="Polite"/>
         </StackPanel>
     </Grid>
 </UserControl>

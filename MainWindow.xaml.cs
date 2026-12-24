@@ -449,18 +449,20 @@ public sealed partial class MainWindow : Window
 
     /// <summary>
     /// Creates or closes the overlay so it matches the saved setting. Like the strip, it stays closed while every provider
-    /// is set to None for it; the menu still shows the setting.
+    /// is set to None for it; the menu item keeps the setting's tick and says why nothing is on screen.
     /// </summary>
     private void ApplyOverlaySetting()
     {
         var settings = _settingsService.Settings;
+        var hasContent = MiniDisplaySelection.HasContent(settings, MiniDisplay.Overlay);
 
         if (_overlayMenuItem != null)
         {
             _overlayMenuItem.IsChecked = settings.AlwaysOnOverlayEnabled;
+            _overlayMenuItem.Text = hasContent ? "Always-on overlay" : "Always-on overlay (nothing picked in Settings)";
         }
 
-        var enabled = settings.AlwaysOnOverlayEnabled && MiniDisplaySelection.HasContent(settings, MiniDisplay.Overlay);
+        var enabled = settings.AlwaysOnOverlayEnabled && hasContent;
 
         if (enabled && _overlay == null)
         {

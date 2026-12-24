@@ -15,13 +15,24 @@ namespace AgentsWinBar.Views;
 /// </summary>
 public sealed partial class MiniDisplaysCard : UserControl
 {
+    private static readonly MiniDisplay[] Displays = [MiniDisplay.Strip, MiniDisplay.Overlay];
+
+    private sealed record Row(ProviderConfigViewModel Provider, MiniDisplay Display, UIElement Label, ComboBox Box);
+
     private ObservableCollection<ProviderConfigViewModel>? _providers;
     private readonly List<ProviderConfigViewModel> _watched = [];
-    private readonly Dictionary<(ProviderConfigViewModel, MiniDisplay), ComboBox> _boxes = [];
-    private readonly List<(ProviderConfigViewModel Provider, UIElement Label)> _labels = [];
+    private readonly List<Row> _rows = [];
+    private bool _stripOn;
+    private bool _overlayOn;
     private bool _loading;
 
     public MiniDisplaysCard() => InitializeComponent();
+
+    /// <summary>What a display has to show may have changed (see <see cref="HasContent"/>).</summary>
+    internal event EventHandler? ContentChanged;
+
+    /// <summary>Whether an enabled provider is picked for <paramref name="display"/>; without one it stays hidden.</summary>
+    internal bool HasContent(MiniDisplay display) => _watched.Any(p => p.IsEnabled && p.GetChoice(display).Shown);
 
     /// <summary>Shows the choices of <paramref name="providers"/>, or detaches from them when null.</summary>
     internal void SetProviders(ObservableCollection<ProviderConfigViewModel>? providers)
@@ -32,36 +43,34 @@ public sealed partial class MiniDisplaysCard : UserControl
         Rebuild();
     }
 
-    // Moved up or down, or reloaded: rebuild the rows (three at most)
+    /// <summary>The displays' own switches (under Behavior), so the card can say when a display is switched off.</summary>
+    internal void SetDisplaysOn(bool strip, bool overlay)
+    {
+        (_stripOn, _overlayOn) = (strip, overlay);
+        UpdateNotes();
+    }
+
+    // Moved up or down, or reloaded: rebuild the rows (three per display at most)
     private void OnProvidersChanged(object? sender, NotifyCollectionChangedEventArgs e) => Rebuild();
 
     // An account added or removed (or its graphs toggle changed): its provider's choices change
     private void OnAccountsChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
-        foreach (var provider in _watched.Where(p => ReferenceEquals(p.AdditionalAccounts, sender)))
-        {
-            LoadChoices(provider, MiniDisplay.Strip);
-            LoadChoices(provider, MiniDisplay.Overlay);
-        }
+        foreach (var row in _rows.Where(r => ReferenceEquals(r.Provider.AdditionalAccounts, sender))) LoadChoices(row);
+        UpdateNotes();
     }
 
     private void OnProviderPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (sender is not ProviderConfigViewModel provider) return;
-        switch (e.PropertyName)
+        if (_loading) return;
+        foreach (var row in _rows.Where(r => ReferenceEquals(r.Provider, sender)))
         {
-            case nameof(ProviderConfigViewModel.IsEnabled):
-                UpdateEnabled(provider);
-                break;
+            if (e.PropertyName == nameof(ProviderConfigViewModel.IsEnabled)) UpdateEnabled(row);
             // Changed from outside the boxes, as when the chosen account is removed
-            case nameof(ProviderConfigViewModel.StripChoice) when !_loading:
-                LoadChoices(provider, MiniDisplay.Strip);
-                break;
-            case nameof(ProviderConfigViewModel.OverlayChoice) when !_loading:
-                LoadChoices(provider, MiniDisplay.Overlay);
-                break;
+            else if (e.PropertyName is nameof(ProviderConfigViewModel.StripChoice) or nameof(ProviderConfigViewModel.OverlayChoice))
+                LoadChoices(row);
         }
-        UpdateEmptyNote();
+        UpdateNotes();
     }
 
     private void Rebuild()
@@ -72,123 +81,116 @@ public sealed partial class MiniDisplaysCard : UserControl
             provider.AdditionalAccounts.CollectionChanged -= OnAccountsChanged;
         }
         _watched.Clear();
-        _boxes.Clear();
-        _labels.Clear();
-        // Keep the column headers (row 0)
-        ChoicesGrid.Children.Clear();
-        ChoicesGrid.Children.Add(StripHeader);
-        ChoicesGrid.Children.Add(OverlayHeader);
-        while (ChoicesGrid.RowDefinitions.Count > 1) ChoicesGrid.RowDefinitions.RemoveAt(1);
-        var any = _providers is { Count: > 0 };
-        StripHeader.Visibility = OverlayHeader.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
-        if (_providers is not { Count: > 0 } providers)
+        _rows.Clear();
+        _watched.AddRange(_providers ?? []);
+
+        foreach (var display in Displays)
         {
-            EmptyNote.Visibility = Visibility.Collapsed;
-            return;
+            var grid = display == MiniDisplay.Strip ? StripRows : OverlayRows;
+            grid.Children.Clear();
+            grid.RowDefinitions.Clear();
+            grid.ColumnDefinitions.Clear();
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            grid.ColumnDefinitions.Add(new ColumnDefinition());
+            foreach (var provider in _watched)
+            {
+                var row = CreateRow(provider, display);
+                Grid.SetRow((FrameworkElement)row.Label, grid.RowDefinitions.Count);
+                Grid.SetRow(row.Box, grid.RowDefinitions.Count);
+                Grid.SetColumn(row.Box, 1);
+                grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                grid.Children.Add(row.Label);
+                grid.Children.Add(row.Box);
+                _rows.Add(row);
+                LoadChoices(row);
+                UpdateEnabled(row);
+            }
         }
 
-        foreach (var provider in providers)
+        foreach (var provider in _watched)
         {
-            var row = ChoicesGrid.RowDefinitions.Count;
-            ChoicesGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var label = ProviderLabel(provider);
-            AddCell(label, row, 0);
-            _labels.Add((provider, label));
-            foreach (var display in new[] { MiniDisplay.Strip, MiniDisplay.Overlay })
-            {
-                var box = new ComboBox
-                {
-                    HorizontalAlignment = HorizontalAlignment.Stretch,
-                    MinWidth = 0,
-                    Tag = (provider, display)
-                };
-                AutomationProperties.SetName(box, $"{provider.DisplayName} on the {(display == MiniDisplay.Strip ? "taskbar strip" : "overlay")}");
-                box.SelectionChanged += OnChoiceChanged;
-                _boxes[(provider, display)] = box;
-                AddCell(box, row, display == MiniDisplay.Strip ? 1 : 2);
-                LoadChoices(provider, display);
-            }
-            UpdateEnabled(provider);
             provider.PropertyChanged += OnProviderPropertyChanged;
             provider.AdditionalAccounts.CollectionChanged += OnAccountsChanged;
-            _watched.Add(provider);
         }
-        UpdateEmptyNote();
+        UpdateNotes();
     }
 
-    private void AddCell(FrameworkElement element, int row, int column)
-    {
-        Grid.SetRow(element, row);
-        Grid.SetColumn(element, column);
-        ChoicesGrid.Children.Add(element);
-    }
-
-    private FrameworkElement ProviderLabel(ProviderConfigViewModel provider)
+    private Row CreateRow(ProviderConfigViewModel provider, MiniDisplay display)
     {
         var label = (FrameworkElement)((DataTemplate)Resources["ProviderLabelTemplate"]).LoadContent();
         label.DataContext = provider;
-        return label;
+        var box = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, MinWidth = 0 };
+        AutomationProperties.SetName(box, $"{provider.DisplayName} on the {(display == MiniDisplay.Strip ? "taskbar display" : "overlay")}");
+        var row = new Row(provider, display, label, box);
+        box.SelectionChanged += (_, _) => OnChoiceChanged(row);
+        return row;
     }
 
-    /// <summary>"Main", every additional account and "None"; the saved choice selected (main when its account is gone).</summary>
-    private void LoadChoices(ProviderConfigViewModel provider, MiniDisplay display)
+    /// <summary>The main account, every additional account and "None"; the saved choice selected (main when its account is gone).</summary>
+    private void LoadChoices(Row row)
     {
-        if (!_boxes.TryGetValue((provider, display), out var box)) return;
-        var choice = provider.GetChoice(display);
+        var choice = row.Provider.GetChoice(row.Display);
         _loading = true;
         try
         {
-            box.Items.Clear();
-            var main = new ComboBoxItem { Content = "Main", Tag = MiniDisplayChoice.Main };
-            box.Items.Add(main);
-            box.SelectedItem = main;
-            foreach (var account in provider.AdditionalAccounts)
+            row.Box.Items.Clear();
+            ComboBoxItem Add(string text, MiniDisplayChoice value)
             {
-                var item = new ComboBoxItem { Content = account.Label, Tag = MiniDisplayChoice.Account(account.Id) };
-                box.Items.Add(item);
-                if (choice.Shown && account.Id == choice.AccountId) box.SelectedItem = item;
+                var item = new ComboBoxItem { Content = text, Tag = value, ContentTemplate = (DataTemplate)Resources["ChoiceTemplate"] };
+                row.Box.Items.Add(item);
+                if (value == choice) row.Box.SelectedItem = item;
+                return item;
             }
-            var none = new ComboBoxItem { Content = "None", Tag = MiniDisplayChoice.None };
-            box.Items.Add(none);
-            if (!choice.Shown) box.SelectedItem = none;
+
+            var main = Add("Main account", MiniDisplayChoice.Main);
+            foreach (var account in row.Provider.AdditionalAccounts) Add(account.Label, MiniDisplayChoice.Account(account.Id));
+            Add("None", MiniDisplayChoice.None);
+            row.Box.SelectedItem ??= main;
             // The view model follows what the box shows, so a choice whose account is gone reads as main everywhere
-            provider.SetChoice(display, (MiniDisplayChoice)((ComboBoxItem)box.SelectedItem).Tag);
+            row.Provider.SetChoice(row.Display, SelectedChoice(row));
         }
         finally { _loading = false; }
+        ShowFullLabel(row);
     }
 
-    private void OnChoiceChanged(object sender, SelectionChangedEventArgs e)
+    private static MiniDisplayChoice SelectedChoice(Row row) =>
+        row.Box.SelectedItem is ComboBoxItem { Tag: MiniDisplayChoice choice } ? choice : MiniDisplayChoice.Main;
+
+    /// <summary>The tooltip of a box carries an additional account's whole label, which the box may shorten.</summary>
+    private static void ShowFullLabel(Row row) => ToolTipService.SetToolTip(row.Box,
+        SelectedChoice(row).AccountId != null ? (row.Box.SelectedItem as ComboBoxItem)?.Content : null);
+
+    private void OnChoiceChanged(Row row)
     {
-        if (_loading || sender is not ComboBox { Tag: (ProviderConfigViewModel provider, MiniDisplay display) } box ||
-            box.SelectedItem is not ComboBoxItem { Tag: MiniDisplayChoice choice }) return;
+        if (_loading || row.Box.SelectedItem == null) return;
         _loading = true;
-        try { provider.SetChoice(display, choice); }
+        try { row.Provider.SetChoice(row.Display, SelectedChoice(row)); }
         finally { _loading = false; }
-        UpdateEmptyNote();
+        ShowFullLabel(row);
+        UpdateNotes();
     }
 
     /// <summary>A provider switched off above keeps its choices but cannot be changed until it is switched back on.</summary>
-    private void UpdateEnabled(ProviderConfigViewModel provider)
+    private static void UpdateEnabled(Row row)
     {
-        foreach (var display in new[] { MiniDisplay.Strip, MiniDisplay.Overlay })
-            if (_boxes.TryGetValue((provider, display), out var box)) box.IsEnabled = provider.IsEnabled;
-        foreach (var (owner, label) in _labels)
-            if (ReferenceEquals(owner, provider)) label.Opacity = provider.IsEnabled ? 1 : 0.5;
+        row.Box.IsEnabled = row.Provider.IsEnabled;
+        row.Label.Opacity = row.Provider.IsEnabled ? 1 : 0.5;
     }
 
-    /// <summary>Says which display stays hidden because no enabled provider is picked for it.</summary>
-    private void UpdateEmptyNote()
+    /// <summary>Says why a display is not on screen: it is switched off, or no enabled provider is picked for it.</summary>
+    private void UpdateNotes()
     {
-        var providers = _watched.Where(p => p.IsEnabled).ToList();
-        var strip = providers.Any(p => p.StripChoice.Shown);
-        var overlay = providers.Any(p => p.OverlayChoice.Shown);
-        EmptyNote.Text = (strip, overlay) switch
-        {
-            (false, false) => "Nothing is picked for the taskbar strip or the overlay, so both stay hidden.",
-            (false, true) => "Nothing is picked for the taskbar strip, so it stays hidden.",
-            (true, false) => "Nothing is picked for the overlay, so it stays hidden.",
-            _ => string.Empty
-        };
-        EmptyNote.Visibility = EmptyNote.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        ShowNote(StripNote, _stripOn, HasContent(MiniDisplay.Strip));
+        ShowNote(OverlayNote, _overlayOn, HasContent(MiniDisplay.Overlay));
+        ContentChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void ShowNote(TextBlock note, bool isOn, bool hasContent)
+    {
+        note.Text = _watched.Count == 0 ? string.Empty
+            : !isOn ? "Switched off under Behavior."
+            : !hasContent ? "Hidden, as nothing is picked for it."
+            : string.Empty;
+        note.Visibility = note.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 }
