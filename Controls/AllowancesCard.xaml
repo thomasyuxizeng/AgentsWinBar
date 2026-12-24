@@ -17,6 +17,7 @@
             <Setter Property="FontSize" Value="11"/>
             <Setter Property="TextAlignment" Value="Right"/>
             <Setter Property="VerticalAlignment" Value="Bottom"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
             <Setter Property="Foreground" Value="{ThemeResource TextFillColorTertiaryBrush}"/>
         </Style>
     </UserControl.Resources>
@@ -25,26 +26,14 @@
             Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
         <StackPanel Spacing="4">
             <!-- The same columns as AllowanceRow, so the captions sit over their numbers -->
-            <Grid ColumnSpacing="12" Background="Transparent"
-                  ToolTipService.ToolTip="Order: best used first. What is unused at a reset is lost, so the most left for the time left comes first&#x0a;Left: of that account's own plan&#x0a;Budget: the use that finishes it exactly at the reset&#x0a;Bar: what is left&#x0a;Line on the bar: the time left">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
+            <Grid Background="Transparent"
+                  ToolTipService.ToolTip="Order: what is unused at a reset is lost, so the most left for the time left comes first&#x0a;Left per day: the use a day that finishes the week exactly at its reset&#x0a;Every percentage is of that account's own plan">
                 <TextBlock Text="WHERE TO WORK NEXT" Style="{StaticResource SectionCaption}"/>
-                <Grid x:Name="Captions" ColumnSpacing="12" Grid.ColumnSpan="2">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="16"/>
-                        <ColumnDefinition x:Name="NameCaptionColumn" Width="148"/>
-                        <ColumnDefinition Width="*" MinWidth="48"/>
-                        <ColumnDefinition Width="40"/>
-                        <ColumnDefinition Width="56"/>
-                        <ColumnDefinition Width="68"/>
-                        <ColumnDefinition x:Name="NoteCaptionColumn" Width="184"/>
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Grid.Column="3" Text="Left" Style="{StaticResource ColumnCaption}"/>
+                <Grid x:Name="Captions">
+                    <TextBlock Grid.Column="3" Text="Weekly used" Style="{StaticResource ColumnCaption}"/>
                     <TextBlock Grid.Column="4" Text="Resets in" Style="{StaticResource ColumnCaption}"/>
-                    <TextBlock Grid.Column="5" Text="Budget" Style="{StaticResource ColumnCaption}"/>
+                    <TextBlock Grid.Column="5" Text="Left per day" Style="{StaticResource ColumnCaption}"/>
+                    <TextBlock Grid.Column="6" Text="Unused at reset" Style="{StaticResource ColumnCaption}"/>
                 </Grid>
             </Grid>
             <StackPanel x:Name="Rows" Spacing="0"/>

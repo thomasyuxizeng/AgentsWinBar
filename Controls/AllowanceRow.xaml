@@ -9,16 +9,7 @@
     <!-- A button: a row leads to its card, by mouse and by keyboard. The margin keeps its text on the card's own edge -->
     <Button x:Name="RowButton" Click="OnClick" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
             Background="Transparent" BorderThickness="0" Padding="8,4" Margin="-8,0" CornerRadius="4">
-        <Grid x:Name="Root" ColumnSpacing="12" RowSpacing="1">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="16"/>
-                <ColumnDefinition x:Name="NameColumn" Width="148"/>
-                <ColumnDefinition x:Name="GaugeColumn" Width="*" MinWidth="48"/>
-                <ColumnDefinition Width="40"/>
-                <ColumnDefinition Width="56"/>
-                <ColumnDefinition Width="68"/>
-                <ColumnDefinition x:Name="NoteColumn" Width="184"/>
-            </Grid.ColumnDefinitions>
+        <Grid x:Name="Root" RowSpacing="2">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
@@ -27,47 +18,31 @@
             <Viewbox Width="16" Height="16" VerticalAlignment="Center">
                 <PathIcon x:Name="Icon" Foreground="{ThemeResource TextFillColorPrimaryBrush}"/>
             </Viewbox>
-            <TextBlock x:Name="NameText" Grid.Column="1" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-
-            <!-- Filled: what is left of the budget. Line: how much of its time is left; filled past it is room to spare -->
-            <Grid Grid.Column="2" Height="6" VerticalAlignment="Center">
-                <Border CornerRadius="3" Background="{ThemeResource ControlStrongFillColorDisabledBrush}"/>
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition x:Name="FillOn" Width="0*"/>
-                        <ColumnDefinition x:Name="FillOff" Width="100*"/>
-                    </Grid.ColumnDefinitions>
-                    <Border x:Name="Fill" CornerRadius="3" />
-                </Grid>
-                <Grid x:Name="TimeGrid" Margin="0,-3">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition x:Name="TimeOn" Width="0*"/>
-                        <ColumnDefinition x:Name="TimeOff" Width="100*"/>
-                    </Grid.ColumnDefinitions>
-                    <Rectangle Grid.Column="1" Width="2" Margin="-1,0,0,0" HorizontalAlignment="Left" RadiusX="1" RadiusY="1"
-                               Fill="{ThemeResource TextFillColorPrimaryBrush}"/>
-                </Grid>
-            </Grid>
-
-            <TextBlock x:Name="LeftText" Grid.Column="3" FontSize="13" FontWeight="SemiBold" TextAlignment="Right" VerticalAlignment="Center"
-                       Typography.NumeralAlignment="Tabular"/>
-            <TextBlock x:Name="ResetsText" Grid.Column="4" FontSize="12" Typography.NumeralAlignment="Tabular" TextAlignment="Right" VerticalAlignment="Center"
-                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-            <TextBlock x:Name="BudgetText" Grid.Column="5" FontSize="12" Typography.NumeralAlignment="Tabular" TextAlignment="Right" VerticalAlignment="Center"
-                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-
-            <!-- What to know before picking it; the row's tooltip has it in words -->
-            <StackPanel x:Name="NoteHost" Grid.Column="6" Orientation="Horizontal" Spacing="8" Margin="4,0,0,0" VerticalAlignment="Center">
-                <Border x:Name="NextPill" Padding="7,1,7,2" CornerRadius="9" VerticalAlignment="Center" Visibility="Collapsed"
+            <Grid Grid.Column="1" ColumnSpacing="8" HorizontalAlignment="Left" VerticalAlignment="Center">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="NameText" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                <Border x:Name="NextPill" Grid.Column="1" Padding="7,1,7,2" CornerRadius="9" VerticalAlignment="Center" Visibility="Collapsed"
                         Background="{ThemeResource AccentFillColorDefaultBrush}">
                     <TextBlock Text="Use next" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"/>
                 </Border>
-                <controls:StateChip x:Name="Chip" Visibility="Collapsed"/>
-                <TextBlock x:Name="NoteText" FontSize="12" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular"
-                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                <FontIcon x:Name="StaleIcon" FontFamily="Segoe Fluent Icons" Glyph="&#xE7BA;" FontSize="12" VerticalAlignment="Center" Visibility="Collapsed"
-                          Foreground="{ThemeResource SystemFillColorCautionBrush}"/>
-            </StackPanel>
+            </Grid>
+
+            <!-- The week's own bar, as on the account's card -->
+            <controls:UsageMeter x:Name="Meter" Grid.Column="2" Height="6" VerticalAlignment="Center"/>
+
+            <TextBlock x:Name="UsedText" Grid.Column="3" FontSize="13" FontWeight="SemiBold" TextAlignment="Right" VerticalAlignment="Center"
+                       Typography.NumeralAlignment="Tabular"/>
+            <TextBlock x:Name="ResetsText" Grid.Column="4" FontSize="12" Typography.NumeralAlignment="Tabular" TextAlignment="Right" VerticalAlignment="Center"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+            <TextBlock x:Name="PerDayText" Grid.Column="5" FontSize="12" Typography.NumeralAlignment="Tabular" TextAlignment="Right" VerticalAlignment="Center"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+            <TextBlock x:Name="UnusedText" Grid.Column="6" FontSize="12" Typography.NumeralAlignment="Tabular" TextAlignment="Right" VerticalAlignment="Center"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+            <!-- What stands in the way instead; under the name when a narrow row has no room for its words -->
+            <controls:StateChip x:Name="Chip" Grid.Column="6" HorizontalAlignment="Right" VerticalAlignment="Center" Visibility="Collapsed"/>
         </Grid>
     </Button>
 </UserControl>

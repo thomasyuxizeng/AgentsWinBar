@@ -13,18 +13,15 @@ public enum AllowanceState
     AtLimit
 }
 
-/// <summary>How the use so far compares with the time that has passed.</summary>
-public enum AllowancePace { Unknown, Spare, Steady, Fast }
-
 /// <summary>
 /// One allowance work can be sent to: an account's own windows, or Gemini's separate External pool (Claude and GPT models).
-/// The longest window (the week) is the budget: <paramref name="LeftPercent"/> is what remains of it and
-/// <paramref name="TimeLeftPercent"/> how much of its time. <paramref name="PerDay"/> is the use a day that finishes it exactly at the
+/// The longest window (the week) is the budget: <paramref name="Line"/> is that window as its card shows it and
+/// <paramref name="LeftPercent"/> what remains of it. <paramref name="PerDay"/> is the use a day that finishes it exactly at the
 /// reset (null with less than a day to go). <paramref name="Holding"/> is the window that holds the account back when it is not open.
+/// <paramref name="OldReadingUtc"/> is when the numbers were read, when they could not be refreshed since.
 /// </summary>
-public sealed record Allowance(string ProviderId, string Name, AllowanceState State, AllowancePace Pace, double LeftPercent,
-    double? TimeLeftPercent, DateTime? ResetsAtUtc, double? PerDay, PaceProjection Projection, DashboardWindow? Holding,
-    bool HoldingIsBudget, bool IsStale)
+public sealed record Allowance(string ProviderId, string Name, AllowanceState State, WindowLine Line, double LeftPercent,
+    double? PerDay, PaceProjection Projection, DashboardWindow? Holding, bool HoldingIsBudget, DateTime? OldReadingUtc)
 {
     /// <summary>Points an hour that would use the budget up by its reset: the higher, the more is lost by not using it.</summary>
     public double? PerHour { get; init; }
@@ -33,15 +30,13 @@ public sealed record Allowance(string ProviderId, string Name, AllowanceState St
 /// <summary>
 /// "Where to work next": every allowance in the order it is best used. Quota does not carry over a reset, so among
 /// allowances with room now the first is the one that must be used fastest to be used at all (what is left over the time left);
-/// allowances that are nearly out or at a limit follow in the order they come back. A percentage is always of that account's own plan:
-/// providers do not state sizes, so accounts are never compared in absolute amounts. No WinUI types, so it is unit tested.
+/// allowances that are nearly out or at a limit follow in the order they come back, and those with old numbers come last. A percentage is
+/// always of that account's own plan: providers do not state sizes, so accounts are never compared in absolute amounts. No WinUI types, so
+/// it is unit tested.
 /// </summary>
 public static class AllowanceRanking
 {
-    /// <summary>At least this much would go unused at the current pace before it counts as spare.</summary>
-    private const double SparePoints = 15;
-    /// <summary>Use must be this far ahead of the clock to count as too fast (one busy hour on Monday is not a trend).</summary>
-    private const double FastPoints = 3;
+    private const int WeekMinutes = 7 * 1440;
 
     public static IReadOnlyList<Allowance> Rank(IEnumerable<DashboardProvider>? providers, DateTime nowUtc)
     {
@@ -55,12 +50,12 @@ public static class AllowanceRanking
             // A window for one model ("Fable only") limits that model, not the account: it counts only when nothing else is known
             var own = known.Where(w => w.Kind is DashboardWindowKind.Session or DashboardWindowKind.Weekly).ToList();
             if (own.Count == 0) own = known.Where(w => !IsExternal(w)).ToList();
-            var stale = provider.UsageIsStale || provider.OldReadingUtc != null || !string.IsNullOrWhiteSpace(provider.Error);
-            if (own.Count > 0) allowances.Add(Build(provider.Id, provider.DisplayName, own, now, stale));
-            if (external.Count > 0) allowances.Add(Build(provider.Id, $"{provider.DisplayName} External", external, now, stale));
+            var oldReading = DashboardGlance.OldReadingUtc(provider);
+            if (own.Count > 0) allowances.Add(Build(provider.Id, provider.DisplayName, own, now, oldReading));
+            if (external.Count > 0) allowances.Add(Build(provider.Id, $"{provider.DisplayName} External", external, now, oldReading));
         }
         // OrderBy is stable: equals stay in dashboard order
-        return allowances.OrderBy(a => a.State)
+        return allowances.OrderBy(a => a.OldReadingUtc != null).ThenBy(a => a.State)
             .ThenBy(a => a.State == AllowanceState.Open ? DateTime.MinValue : a.Holding?.ResetsAtUtc ?? DateTime.MaxValue)
             .ThenByDescending(a => a.PerHour ?? -1).ThenByDescending(a => a.LeftPercent).ToList();
     }
@@ -69,7 +64,7 @@ public static class AllowanceRanking
     public static bool IsExternal(DashboardWindow window) =>
         window.Kind == DashboardWindowKind.Extra && window.Accent == WindowAccent.ClaudeAndOpenAi;
 
-    private static Allowance Build(string id, string name, IReadOnlyList<DashboardWindow> windows, DateTime now, bool stale)
+    private static Allowance Build(string id, string name, IReadOnlyList<DashboardWindow> windows, DateTime now, DateTime? oldReading)
     {
         var budget = windows.OrderByDescending(w => w.WindowMinutes).ThenByDescending(w => w.UsedPercent).First();
         var left = Math.Clamp(100 - budget.UsedPercent, 0, 100);
@@ -83,77 +78,64 @@ public static class AllowanceRanking
         }
 
         double? hours = budget.ResetsAtUtc is { } reset && DashboardValues.Utc(reset) > now ? (DashboardValues.Utc(reset) - now).TotalHours : null;
-        var pace = budget.Pace.Kind switch
-        {
-            PaceKind.WillRunOut or PaceKind.LimitReached => budget.UsedPercent - (budget.ElapsedPercent ?? 0) >= FastPoints ? AllowancePace.Fast : AllowancePace.Steady,
-            PaceKind.OnTrack => 100 - budget.Pace.ProjectedUsedAtReset >= SparePoints ? AllowancePace.Spare : AllowancePace.Steady,
-            _ => AllowancePace.Unknown
-        };
-        return new Allowance(id, name, state, pace, left, budget.ElapsedPercent is { } elapsed ? Math.Clamp(100 - elapsed, 0, 100) : null,
-            budget.ResetsAtUtc, hours >= 24 ? left / (hours.Value / 24) : null, budget.Pace, holding, ReferenceEquals(holding, budget), stale)
+        // The column is headed "Weekly used": another window says which it is
+        if (budget.Kind != DashboardWindowKind.Weekly && budget.WindowMinutes != WeekMinutes) name = $"{name} {WindowTitles.AfterProvider(WindowTitles.InGroup(budget.Title))}";
+        return new Allowance(id, name, state, WindowLine.For(budget, now, oldReading), left, hours >= 24 ? left / (hours.Value / 24) : null,
+            budget.Pace, holding, ReferenceEquals(holding, budget), oldReading)
         {
             PerHour = hours is { } h ? left / Math.Max(h, 0.25) : null
         };
     }
 
-    /// <summary>"45%", rounded down so room is never overstated.</summary>
-    public static string LeftText(Allowance allowance) => $"{Math.Floor(allowance.LeftPercent):0}%";
+    /// <summary>Can be pointed at as the one to use next: open, with something left, and known to be so.</summary>
+    public static bool CanUseNext(Allowance allowance) =>
+        allowance is { State: AllowanceState.Open, OldReadingUtc: null, LeftPercent: >= 1 };
 
-    /// <summary>"1d 5h", or a dash when the reset is unknown or past.</summary>
-    public static string ResetsText(Allowance allowance, DateTime nowUtc) =>
-        allowance.ResetsAtUtc is { } reset && DashboardValues.Utc(reset) > nowUtc
-            ? PaceCalculator.FormatDuration((DashboardValues.Utc(reset) - nowUtc).TotalMinutes) : "—";
+    /// <summary>"36%" (rounded down, so room is never overstated), what is left on the last day, a dash when the reset is unknown or the reading is old.</summary>
+    public static string LeftPerDay(Allowance allowance) => allowance.OldReadingUtc != null || allowance.PerHour == null ? WindowLine.NoValue
+        : (allowance.PerDay ?? allowance.LeftPercent) is var share && share > 0 && share < 1 ? "<1%" : $"{Math.Floor(share):0}%";
 
-    /// <summary>"36%/day" (rounded down), "all" on the last day, or empty when nothing is left or no reset is known.</summary>
-    public static string BudgetText(Allowance allowance) =>
-        allowance.LeftPercent < 1 || allowance.PerHour == null ? string.Empty
-            : allowance.PerDay is { } perDay ? perDay >= 1 ? $"{Math.Floor(perDay):0}%/day" : "<1%/day" : AllOfIt;
-
-    /// <summary>The budget on the last day.</summary>
-    public const string AllOfIt = "all";
-
-    /// <summary>
-    /// What the row shows of <see cref="NoteText"/>: a chip for what holds the allowance back ("Session 100%", "At limit", "Out in 1d 8h"),
-    /// and a quiet value beside it (when a held one is back, or "33% spare"). Empty when there is nothing to know.
-    /// </summary>
-    public static (PaceMark Mark, string Chip, string Quiet) Mark(Allowance allowance, DateTime nowUtc) => allowance.State switch
+    /// <summary>"33%": what would be left over at the reset at this pace; a dash without a forecast.</summary>
+    public static string Unused(Allowance allowance) => allowance.Line.Mark switch
     {
-        AllowanceState.AtLimit when allowance.HoldingIsBudget => (PaceMark.AtLimit, "At limit", string.Empty),
-        AllowanceState.NearlyOut when allowance.HoldingIsBudget => (PaceMark.AtLimit, "Nearly out", string.Empty),
-        AllowanceState.AtLimit or AllowanceState.NearlyOut => (PaceMark.AtLimit,
-            $"{Title(allowance.Holding)} {Math.Floor(allowance.Holding!.UsedPercent):0}%",
-            WindowLine.ResetIn(allowance.Holding.ResetsAtUtc, nowUtc) is { } back ? $"↻ {back}" : string.Empty),
-        _ => allowance.Pace switch
-        {
-            AllowancePace.Fast => (PaceMark.RunsOut, $"Out in {PaceCalculator.FormatDuration(allowance.Projection.MinutesToLimit)}", string.Empty),
-            AllowancePace.Spare => (PaceMark.None, string.Empty, $"{Math.Floor(100 - allowance.Projection.ProjectedUsedAtReset):0}% spare"),
-            AllowancePace.Steady => (PaceMark.None, string.Empty, "On pace"),
-            _ => (PaceMark.None, string.Empty, string.Empty)
-        }
+        PaceMark.AtLimit or PaceMark.RunsOut => "0%",
+        PaceMark.Forecast => $"{Math.Max(0, 100 - Math.Round(allowance.Projection.ProjectedUsedAtReset)):0}%",
+        _ => WindowLine.NoValue
     };
 
-    /// <summary>What to know before picking it: what holds it back, how early it runs out, or how much would go unused.</summary>
-    public static string NoteText(Allowance allowance, DateTime nowUtc)
+    /// <summary>
+    /// What stands in the way, as a chip in place of <see cref="Unused"/>: "1d old", the week's own "At limit" or "Out in 1d 8h", or the session's
+    /// "5-hour back in 2h 41m" and "5-hour out in 5m". Null when nothing does.
+    /// </summary>
+    public static ChipState? Chip(Allowance allowance, DateTime nowUtc)
     {
-        var note = allowance.State switch
+        if (allowance.OldReadingUtc is { } read) return new(PaceMark.RunsOut, StaleCaption.Old(read, nowUtc));
+        if (allowance is { State: not AllowanceState.Open, HoldingIsBudget: false, Holding: { } holding })
         {
-            AllowanceState.AtLimit => allowance.HoldingIsBudget ? "At its limit until the reset"
-                : $"{Title(allowance.Holding)} at its limit{Back(allowance.Holding, nowUtc)}",
-            AllowanceState.NearlyOut => allowance.HoldingIsBudget ? "Nearly used up"
-                : $"{Title(allowance.Holding)} {Math.Floor(allowance.Holding!.UsedPercent):0}% used{Back(allowance.Holding, nowUtc)}",
-            _ => allowance.Pace switch
+            var title = WindowTitles.InGroup(holding.Title);
+            var line = WindowLine.For(holding, nowUtc);
+            return line.Mark switch
             {
-                AllowancePace.Fast => $"Runs out in {PaceCalculator.FormatDuration(allowance.Projection.MinutesToLimit)} at this pace",
-                AllowancePace.Spare => $"{Math.Floor(100 - allowance.Projection.ProjectedUsedAtReset):0}% would go unused",
-                AllowancePace.Steady => "On pace",
-                _ => allowance.LeftPercent > 99 ? "Not used yet" : allowance.Projection.Kind == PaceKind.NotStarted ? "Only just started" : string.Empty
-            }
-        };
-        return !allowance.IsStale ? note : note.Length > 0 ? $"{note} · stale" : "Stale reading";
+                PaceMark.AtLimit => new(PaceMark.AtLimit, holding.ResetsAtUtc == null ? $"{title} at limit" : $"{title} back in {line.Reset}"),
+                PaceMark.RunsOut => new(PaceMark.RunsOut, $"{title} out in {PaceCalculator.FormatShort(holding.Pace.MinutesToLimit)}"),
+                _ => new(PaceMark.AtLimit, $"{title} {line.Percent} used")
+            };
+        }
+        return allowance.Line.Mark is PaceMark.AtLimit or PaceMark.RunsOut ? new(allowance.Line.Mark, allowance.Line.AtReset) : null;
     }
 
-    private static string Title(DashboardWindow? window) => string.IsNullOrWhiteSpace(window?.Title) ? "A window" : window.Title;
-
-    private static string Back(DashboardWindow? window, DateTime nowUtc) => window?.ResetsAtUtc is { } reset && DashboardValues.Utc(reset) > nowUtc
-        ? $", back in {PaceCalculator.FormatDuration((DashboardValues.Utc(reset) - nowUtc).TotalMinutes)}" : string.Empty;
+    /// <summary>The row in full for its tooltip, one labelled fact a line.</summary>
+    public static string Tip(Allowance allowance, DateTime nowUtc)
+    {
+        var perDay = LeftPerDay(allowance);
+        var unused = Unused(allowance);
+        var held = allowance is { State: not AllowanceState.Open, HoldingIsBudget: false } ? Chip(allowance, nowUtc)?.Text : null;
+        return string.Join('\n', new[]
+        {
+            $"{allowance.Name}: {allowance.Line.Tip}",
+            perDay == WindowLine.NoValue ? null : $"Left per day until the reset: {perDay}",
+            unused == WindowLine.NoValue ? null : $"Unused at the reset at this pace: {unused}",
+            held
+        }.Where(line => !string.IsNullOrEmpty(line)));
+    }
 }

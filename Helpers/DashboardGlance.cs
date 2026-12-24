@@ -2,89 +2,83 @@ using AgentsWinBar.Models;
 
 namespace AgentsWinBar.Helpers;
 
-/// <summary>How loud a dashboard attention entry is: amber for caution, red for critical.</summary>
-public enum AttentionSeverity { Caution, Critical }
-
 /// <summary>
-/// One entry in the dashboard's "Needs attention" list: a short label ("Near limit"), what it applies to
-/// ("Claude Weekly, Codex Weekly") the provider to scroll to when it is clicked, and what to do about it (<paramref name="Hint"/>, for the tooltip).
+/// One entry in the dashboard's "Needs attention" list: what it is about ("Codex 5-hour"), its state as a chip ("Out in 5m"), the provider
+/// to scroll to when it is clicked, and what to do about it (<paramref name="Hint"/>, for the tooltip).
 /// </summary>
-public sealed record AttentionItem(string Label, string Detail, AttentionSeverity Severity, string ProviderId, string? Hint = null);
+public sealed record AttentionItem(string Name, ChipState Chip, string ProviderId, string? Hint = null);
 
 /// <summary>
-/// Pure, cross-provider summary logic for the dashboard: what needs attention, which providers count as stale,
+/// Pure, cross-provider summary logic for the dashboard: what needs attention, which providers' numbers are old,
 /// and whether the all-provider spend adds anything to the panels.
 /// No WinUI types, so it is unit tested; the page only formats the results.
 /// </summary>
 public static class DashboardGlance
 {
-    /// <summary>
-    /// True when the provider's numbers should not be trusted at face value: a failed refresh kept old usage,
-    /// the reading itself is old, or the status or cost shown is last-known-good. Unlike
-    /// <see cref="DashboardProvider.IsStale"/> it ignores plain age since the last refresh (the header already says when that was).
-    /// </summary>
-    public static bool IsStale(DashboardProvider? provider) => provider != null &&
-        (provider.UsageIsStale || provider.StatusIsStale || provider.OldReadingUtc != null || provider.Cost?.IsStale == true);
+    /// <summary>When the usage shown was read, if it could not be refreshed since; null while it is fresh (or there is none).</summary>
+    public static DateTime? OldReadingUtc(DashboardProvider? provider) => provider is not { Windows.Count: > 0 } ? null
+        : provider.AuthRequired || provider.SignInExpired || provider.UsageIsStale ? provider.LastSuccessfulUsageFetchUtc ?? provider.FetchedAtUtc
+        : provider.OldReadingUtc;
 
-    /// <summary>"Claude Weekly": a window named with its provider, for cross-provider lists.</summary>
+    /// <summary>The account has no working sign-in: missing, rejected or expired.</summary>
+    public static bool IsSignedOut(DashboardProvider? provider) => provider is { AuthRequired: true } or { SignInExpired: true };
+
+    /// <summary>"Claude weekly": a window named with its provider, for cross-provider lists.</summary>
     public static string WindowLabel(DashboardProvider provider, DashboardWindow window) =>
-        string.IsNullOrWhiteSpace(window.Title) ? provider.DisplayName : $"{provider.DisplayName} {window.Title}";
+        string.IsNullOrWhiteSpace(window.Title) ? provider.DisplayName : $"{provider.DisplayName} {WindowTitles.AfterProvider(window.Title)}";
 
     /// <summary>
-    /// The attention list, most severe first. Each window appears at most once (at limit, then nearly out,
-    /// then runs out before reset, then near limit); providers with the same kind of problem share one entry. Empty when everything is fine.
+    /// The attention list, worst first: accounts that cannot be read, outages, limits reached, then limits that run out before they
+    /// reset (the soonest first) and the rest. One entry a window, with the chip its card shows. Empty when everything is fine.
     /// </summary>
-    public static IReadOnlyList<AttentionItem> Attention(IReadOnlyList<DashboardProvider>? providers)
+    public static IReadOnlyList<AttentionItem> Attention(IReadOnlyList<DashboardProvider>? providers, DateTime nowUtc)
     {
-        var items = new List<AttentionItem>();
-        if (providers == null || providers.Count == 0) return items;
-
-        void Group(string label, AttentionSeverity severity, IReadOnlyList<(string ProviderId, string Name)> entries)
+        List<AttentionItem> unread = [], outages = [], reached = [], nearly = [], disruptions = [], old = [];
+        List<(double Minutes, AttentionItem Item)> runsOut = [];
+        foreach (var p in providers ?? [])
         {
-            if (entries.Count == 0) return;
-            items.Add(new(label, string.Join(", ", entries.Select(e => e.Name)), severity, entries[0].ProviderId));
+            if (ProviderStatusPresentation.IsIncident(p.ServiceStatus))
+            {
+                var error = ProviderStatusPresentation.Severity(p.ServiceStatus) == ProviderStatusSeverity.Error;
+                (error ? outages : disruptions).Add(new($"{p.DisplayName} service",
+                    new(error ? PaceMark.AtLimit : PaceMark.RunsOut, ProviderStatusPresentation.Description(p.ServiceStatus)), p.Id));
+            }
+            if (IsSignedOut(p))
+            {
+                // One entry for the account; what its limits were is not a live warning
+                unread.Add(new(p.DisplayName, new(PaceMark.AtLimit, "Signed out"), p.Id, p.AuthHint));
+                continue;
+            }
+            var reading = OldReadingUtc(p);
+            if (!string.IsNullOrWhiteSpace(p.Error)) unread.Add(new(p.DisplayName, new(PaceMark.AtLimit, "Refresh failed"), p.Id, p.Error));
+            else if (reading is { } read) old.Add(new(p.DisplayName, new(PaceMark.RunsOut, StaleCaption.Old(read, nowUtc)), p.Id));
+
+            foreach (var window in p.Windows)
+                Line(WindowLabel(p, window), WindowLine.For(window, nowUtc, reading), window.Pace.MinutesToLimit, p.Id);
+            if (p.ApiCredits is { State: ApiCreditsState.Ok } api)
+            {
+                if (api.IsOverBudget)
+                    reached.Add(new("API credits", new(PaceMark.AtLimit, $"Over by {CostFormatter.Money(api.SpentUsd - api.MonthlyUsd)}"), p.Id));
+                else Line("API credits", WindowLine.For(api, nowUtc), double.MaxValue, p.Id);
+            }
         }
+        return [.. unread, .. outages, .. reached, .. runsOut.OrderBy(r => r.Minutes).Select(r => r.Item), .. nearly, .. disruptions, .. old];
 
-        foreach (var p in providers.Where(p => p.AuthRequired))
-            items.Add(new("Signed out", p.DisplayName, AttentionSeverity.Critical, p.Id, p.AuthHint));
-        // A signed-out provider gets one explicit entry; its held windows are not live warnings.
-        providers = providers.Where(p => !p.AuthRequired).ToArray();
-        var failed = providers.Where(p => !string.IsNullOrWhiteSpace(p.Error)).Select(p => (p.Id, p.DisplayName)).ToList();
-        var incidents = providers.Where(p => ProviderStatusPresentation.IsIncident(p.ServiceStatus)).ToList();
-        var windows = providers.SelectMany(p => p.Windows.Select(w => (Provider: p, Window: w))).ToList();
-        var atLimit = windows.Where(x => UsageThresholds.IsAtLimit(x.Window.UsedPercent)).ToList();
-        var nearlyOut = windows.Except(atLimit).Where(x => x.Window.UsedPercent >= UsageThresholds.Critical).ToList();
-        var runsOut = windows.Except(atLimit).Except(nearlyOut).Where(x => x.Window.Pace.Kind == PaceKind.WillRunOut).ToList();
-        var nearLimit = windows.Except(atLimit).Except(nearlyOut).Except(runsOut)
-            .Where(x => x.Window.UsedPercent >= UsageThresholds.Warning).ToList();
-        var api = providers.Select(p => (Provider: p, Api: p.ApiCredits)).FirstOrDefault(x => x.Api is { State: ApiCreditsState.Ok });
-
-        Group("Fetch failed", AttentionSeverity.Critical, failed);
-        foreach (var p in incidents.Where(p => ProviderStatusPresentation.Severity(p.ServiceStatus) == ProviderStatusSeverity.Error))
-            items.Add(new($"{p.DisplayName} service", ProviderStatusPresentation.Description(p.ServiceStatus), AttentionSeverity.Critical, p.Id));
-        Group("At limit", AttentionSeverity.Critical, atLimit.Select(x => (x.Provider.Id, WindowLabel(x.Provider, x.Window))).ToList());
-        Group("Nearly out", AttentionSeverity.Critical, nearlyOut.Select(x => (x.Provider.Id, WindowLabel(x.Provider, x.Window))).ToList());
-        if (api.Api is { } overBudget && (overBudget.IsOverBudget || overBudget.PercentUsed >= UsageThresholds.Critical))
-            items.Add(new("API credits", overBudget.IsOverBudget ? $"over by {CostFormatter.Money(overBudget.SpentUsd - overBudget.MonthlyUsd)}" : $"{Math.Floor(overBudget.PercentUsed):0}% used", AttentionSeverity.Critical, api.Provider.Id));
-
-        foreach (var p in incidents.Where(p => ProviderStatusPresentation.Severity(p.ServiceStatus) != ProviderStatusSeverity.Error))
-            items.Add(new($"{p.DisplayName} service", ProviderStatusPresentation.Description(p.ServiceStatus), AttentionSeverity.Caution, p.Id));
-        Group("Runs out early", AttentionSeverity.Caution, runsOut.Select(x => (x.Provider.Id, WindowLabel(x.Provider, x.Window))).ToList());
-        Group("Near limit", AttentionSeverity.Caution, nearLimit.Select(x => (x.Provider.Id, WindowLabel(x.Provider, x.Window))).ToList());
-        if (api.Api is { IsOverBudget: false } low && low.PercentUsed is >= UsageThresholds.Warning and < UsageThresholds.Critical)
-            items.Add(new("API credits", $"{Math.Floor(low.PercentUsed):0}% used", AttentionSeverity.Caution, api.Provider.Id));
-        Group("Stale data", AttentionSeverity.Caution,
-            providers.Where(p => string.IsNullOrWhiteSpace(p.Error) && IsStale(p)).Select(p => (p.Id, p.DisplayName)).ToList());
-        return items;
+        void Line(string name, WindowLine line, double minutesToLimit, string providerId)
+        {
+            if (line.Mark == PaceMark.AtLimit) reached.Add(new(name, new(line.Mark, line.AtReset), providerId));
+            else if (line.Mark == PaceMark.RunsOut) runsOut.Add((minutesToLimit, new(name, new(line.Mark, line.AtReset), providerId)));
+            else if (line.UsedPercent >= UsageThresholds.Critical) nearly.Add(new(name, new(PaceMark.AtLimit, $"{line.Percent} used"), providerId));
+        }
     }
 
     /// <summary>Nothing needs attention, and at least one provider has reported usage to say so about.</summary>
-    public static bool IsAllClear(IReadOnlyList<DashboardProvider>? providers) =>
-        providers != null && providers.Any(p => p.Windows.Count > 0) && Attention(providers).Count == 0;
+    public static bool IsAllClear(IReadOnlyList<DashboardProvider>? providers, DateTime nowUtc) =>
+        providers != null && providers.Any(p => p.Windows.Count > 0) && Attention(providers, nowUtc).Count == 0;
 
     /// <summary>What a card without any usage says; empty when it has usage, is being refreshed (the header says so) or has a banner that explains it.</summary>
     public static string NoUsageText(DashboardProvider? provider) =>
-        provider == null || provider.Windows.Count > 0 || provider.IsLoading || provider.AuthRequired || !string.IsNullOrWhiteSpace(provider.Error)
+        provider == null || provider.Windows.Count > 0 || provider.IsLoading || IsSignedOut(provider) || !string.IsNullOrWhiteSpace(provider.Error)
             ? string.Empty : "No usage yet";
 
     /// <summary>

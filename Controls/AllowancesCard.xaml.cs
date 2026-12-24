@@ -15,7 +15,11 @@ public sealed partial class AllowancesCard : UserControl
     /// <summary>A row was clicked: the card to scroll to.</summary>
     public event EventHandler<string>? Opened;
 
-    public AllowancesCard() => InitializeComponent();
+    public AllowancesCard()
+    {
+        InitializeComponent();
+        AllowanceRow.SetColumns(Captions, compact: false);
+    }
 
     public void Update(IReadOnlyList<Allowance> allowances, DateTime nowUtc)
     {
@@ -38,7 +42,7 @@ public sealed partial class AllowancesCard : UserControl
         for (var i = 0; i < allowances.Count; i++)
         {
             // Only an allowance that can be worked on is worth pointing at
-            var useNext = i == 0 && allowances.Count > 1 && allowances[0].State == AllowanceState.Open && allowances[0].LeftPercent >= 1;
+            var useNext = i == 0 && allowances.Count > 1 && AllowanceRanking.CanUseNext(allowances[0]);
             _rows[i].Apply(allowances[i], useNext, nowUtc);
         }
     }
@@ -63,9 +67,7 @@ public sealed partial class AllowancesCard : UserControl
             var compact = e.NewSize.Width < CompactBelow;
             if (compact == _compact) return;
             _compact = compact;
-            NoteCaptionColumn.Width = new GridLength(compact ? 0 : 184);
-            NameCaptionColumn.Width = new GridLength(compact ? 156 : 148);
-            Captions.Margin = new Thickness(0, 0, compact ? -12 : 0, 0);
+            AllowanceRow.SetColumns(Captions, compact);
             foreach (var row in _rows) row.SetCompact(compact);
         }
         catch (Exception ex) { App.LogHandled("Dashboard allowances layout failed", ex); }

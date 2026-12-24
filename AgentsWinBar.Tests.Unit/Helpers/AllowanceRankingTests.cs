@@ -18,7 +18,7 @@ public class AllowanceRankingTests
         Pace = known ? PaceCalculator.Project(used, minutes, Now.AddHours(hoursLeft), Now) : new PaceProjection(PaceKind.Unknown)
     };
 
-    private static DashboardWindow Session(double used, double hoursLeft = 2.5) => Window("Session", DashboardWindowKind.Session, used, hoursLeft, 300);
+    private static DashboardWindow Session(double used, double hoursLeft = 2.5) => Window("5-hour", DashboardWindowKind.Session, used, hoursLeft, 300);
     private static DashboardWindow Weekly(double used, double hoursLeft) => Window("Weekly", DashboardWindowKind.Weekly, used, hoursLeft, Week);
     private static DashboardProvider Provider(string id, params DashboardWindow[] windows) => new() { Id = id, DisplayName = id, Windows = windows };
     private static IReadOnlyList<Allowance> Rank(params DashboardProvider[] providers) => AllowanceRanking.Rank(providers, Now);
@@ -84,17 +84,16 @@ public class AllowanceRankingTests
     }
 
     [TestMethod]
-    // 82% of the week gone: 55% used leaves a third unused, 78% is on pace, 88% runs out
-    [DataRow(55, 30, AllowancePace.Spare)]
-    [DataRow(78, 30, AllowancePace.Steady)]
-    [DataRow(88, 30, AllowancePace.Fast)]
-    // Just ahead of the clock is no trend
-    [DataRow(12, 151, AllowancePace.Steady)]
-    // Nothing used yet, or the week only just began
-    [DataRow(0, 30, AllowancePace.Unknown)]
-    [DataRow(1, 167, AllowancePace.Unknown)]
-    public void Rank_ComparesUseWithTheTimePassed(double used, double hoursLeft, AllowancePace expected) =>
-        Rank(Provider("claude", Weekly(used, hoursLeft))).Single().Pace.Should().Be(expected);
+    // 82% of the week gone: 55% used leaves a third over, 78% a little, 88% runs out first
+    [DataRow(55, 30, "33%")]
+    [DataRow(78, 30, "5%")]
+    [DataRow(88, 30, "0%")]
+    [DataRow(100, 30, "0%")]
+    // Nothing used yet, or the week only just began: no forecast
+    [DataRow(0, 30, "—")]
+    [DataRow(1, 167, "—")]
+    public void Unused_IsWhatTheForecastLeavesOver(double used, double hoursLeft, string expected) =>
+        AllowanceRanking.Unused(Rank(Provider("claude", Weekly(used, hoursLeft))).Single()).Should().Be(expected);
 
     [TestMethod]
     public void Rank_WhenTheWindowHasNotStarted_RanksAfterThoseThatRunDown()
@@ -105,64 +104,64 @@ public class AllowanceRankingTests
 
         ranked.Select(a => a.ProviderId).Should().Equal("running", "untouched");
         ranked[1].PerHour.Should().BeNull();
-        AllowanceRanking.NoteText(ranked[1], Now).Should().Be("Not used yet");
-        AllowanceRanking.ResetsText(ranked[1], Now).Should().Be("—");
-        AllowanceRanking.BudgetText(ranked[1]).Should().BeEmpty();
+        ranked[1].Line.Reset.Should().Be("—");
+        AllowanceRanking.LeftPerDay(ranked[1]).Should().Be("—");
+        AllowanceRanking.Unused(ranked[1]).Should().Be("—");
+        AllowanceRanking.Chip(ranked[1], Now).Should().BeNull();
     }
 
     [TestMethod]
-    public void BudgetText_SaysHowMuchADayFinishesIt()
+    public void Rank_PutsOldReadingsLast_AndNeverPointsAtThem()
     {
-        AllowanceRanking.BudgetText(Rank(Provider("a", Weekly(55, 30))).Single()).Should().Be("36%/day");
-        // Under a day to go there is no daily amount
-        AllowanceRanking.BudgetText(Rank(Provider("a", Weekly(55, 10))).Single()).Should().Be("all");
-        AllowanceRanking.BudgetText(Rank(Provider("a", Weekly(98, 150))).Single()).Should().Be("<1%/day");
-        AllowanceRanking.BudgetText(Rank(Provider("a", Weekly(100, 50))).Single()).Should().BeEmpty();
+        var old = Provider("old", Weekly(20, 30)) with { UsageIsStale = true, LastSuccessfulUsageFetchUtc = Now.AddHours(-26) };
+
+        var ranked = Rank(old, Provider("full", Weekly(100, 40)), Provider("open", Weekly(50, 100)));
+
+        ranked.Select(a => a.ProviderId).Should().Equal("open", "full", "old");
+        ranked.Select(AllowanceRanking.CanUseNext).Should().Equal(true, false, false);
+        AllowanceRanking.Chip(ranked[2], Now).Should().Be(new ChipState(PaceMark.RunsOut, "1d old"));
+        AllowanceRanking.LeftPerDay(ranked[2]).Should().Be("—");
+        AllowanceRanking.Unused(ranked[2]).Should().Be("—");
     }
 
     [TestMethod]
-    public void LeftText_RoundsDownSoRoomIsNeverOverstated() =>
-        AllowanceRanking.LeftText(Rank(Provider("a", Weekly(61.1, 50))).Single()).Should().Be("38%");
-
-    [TestMethod]
-    public void NoteText_SaysWhatHoldsItBackOrWhereItIsHeading()
+    public void Rank_WhenTheBudgetIsNotAWeek_TheNameSaysWhichWindowItIs()
     {
-        string Note(params DashboardWindow[] windows) => AllowanceRanking.NoteText(Rank(Provider("a", windows)).Single(), Now);
-
-        Note(Session(100, 2.5), Weekly(20, 50)).Should().Be("Session at its limit, back in 2h 30m");
-        Note(Session(96.4, 2.5), Weekly(20, 50)).Should().Be("Session 96% used, back in 2h 30m");
-        Note(Session(10), Weekly(100, 50)).Should().Be("At its limit until the reset");
-        Note(Session(10), Weekly(93, 50)).Should().Be("Nearly used up");
-        Note(Session(10), Weekly(55, 30)).Should().Be("33% would go unused");
-        Note(Session(10), Weekly(78, 30)).Should().Be("On pace");
-        Note(Session(10), Weekly(78, 52)).Should().StartWith("Runs out in 1d ");
+        Rank(Provider("codex", Session(20))).Single().Name.Should().Be("codex 5-hour");
+        Rank(Provider("codex", Session(20), Weekly(30, 50))).Single().Name.Should().Be("codex");
     }
 
     [TestMethod]
-    public void NoteText_WhenTheReadingIsOld_SaysSo()
+    public void LeftPerDay_IsTheShareOfEachDayUntilTheReset()
     {
-        var allowance = Rank(Provider("a", Weekly(78, 30)) with { UsageIsStale = true }).Single();
-
-        allowance.IsStale.Should().BeTrue();
-        AllowanceRanking.NoteText(allowance, Now).Should().Be("On pace · stale");
+        AllowanceRanking.LeftPerDay(Rank(Provider("a", Weekly(55, 30))).Single()).Should().Be("36%");
+        // On the last day it is all that is left
+        AllowanceRanking.LeftPerDay(Rank(Provider("a", Weekly(55, 10))).Single()).Should().Be("45%");
+        AllowanceRanking.LeftPerDay(Rank(Provider("a", Weekly(98, 150))).Single()).Should().Be("<1%");
+        AllowanceRanking.LeftPerDay(Rank(Provider("a", Weekly(100, 50))).Single()).Should().Be("0%");
     }
 
     [TestMethod]
-    public void Mark_ChipsWhatHoldsItBackAndSaysWhenItIsBack()
+    public void Chip_NamesTheWindowThatStandsInTheWay()
     {
-        AllowanceRanking.Mark(Rank(Provider("a", Session(100, 2.5), Weekly(10, 40))).Single(), Now).Should().Be((PaceMark.AtLimit, "Session 100%", "↻ 2h 30m"));
-        AllowanceRanking.Mark(Rank(Provider("a", Session(96.7, 1.5), Weekly(10, 40))).Single(), Now).Should().Be((PaceMark.AtLimit, "Session 96%", "↻ 1h 30m"));
-        AllowanceRanking.Mark(Rank(Provider("a", Session(10), Weekly(100, 40))).Single(), Now).Should().Be((PaceMark.AtLimit, "At limit", ""));
-        AllowanceRanking.Mark(Rank(Provider("a", Session(10), Weekly(93, 40))).Single(), Now).Should().Be((PaceMark.AtLimit, "Nearly out", ""));
+        ChipState? Chip(params DashboardWindow[] windows) => AllowanceRanking.Chip(Rank(Provider("a", windows)).Single(), Now);
+
+        Chip(Session(100, 2.5), Weekly(20, 50)).Should().Be(new ChipState(PaceMark.AtLimit, "5-hour back in 2h 30m"));
+        // Half the session gone and 96% used: 6 minutes to go
+        Chip(Session(96, 2.5), Weekly(20, 50)).Should().Be(new ChipState(PaceMark.RunsOut, "5-hour out in 6m"));
+        // It will just last to its reset, but carries little work
+        Chip(Session(96.4, 0.1), Weekly(20, 50)).Should().Be(new ChipState(PaceMark.AtLimit, "5-hour 96% used"));
+        Chip(Session(10), Weekly(100, 50)).Should().Be(new ChipState(PaceMark.AtLimit, "At limit"));
+        Chip(Session(10), Weekly(75, 84)).Should().Be(new ChipState(PaceMark.RunsOut, "Out in 1d 4h"));
+        Chip(Session(10), Weekly(55, 30)).Should().BeNull();
     }
 
     [TestMethod]
-    public void Mark_ForAnOpenAllowance_IsItsPace()
+    public void Tip_HasEveryColumnInWords()
     {
-        // Half the week gone
-        AllowanceRanking.Mark(Rank(Provider("a", Weekly(75, 84))).Single(), Now).Should().Be((PaceMark.RunsOut, "Out in 1d 4h", ""));
-        AllowanceRanking.Mark(Rank(Provider("a", Weekly(30, 84))).Single(), Now).Should().Be((PaceMark.None, "", "40% spare"));
-        AllowanceRanking.Mark(Rank(Provider("a", Weekly(48, 84))).Single(), Now).Should().Be((PaceMark.None, "", "On pace"));
-        AllowanceRanking.Mark(Rank(Provider("a", Weekly(0, 167.9))).Single(), Now).Should().Be((PaceMark.None, "", ""));
+        var tip = AllowanceRanking.Tip(Rank(Provider("a", Session(100, 2.5), Weekly(55, 30))).Single(), Now);
+
+        tip.Should().StartWith("a: Weekly: 55% used");
+        tip.Should().Contain("Left per day until the reset: 36%").And.Contain("Unused at the reset at this pace: 33%").And.EndWith("5-hour back in 2h 30m");
     }
 }

@@ -8,25 +8,24 @@ namespace AgentsWinBar.Tests.Unit.Helpers;
 public class DashboardGlanceTests
 {
     [TestMethod]
-    public void Attention_SignedOutWithErrorStaleAndHighUsage_ReportsSignOutFirstAndOnlyOnce()
+    public void Attention_SignedOutWithErrorStaleAndHighUsage_ReportsOnlyTheSignOut()
     {
         var signedOut = Provider("claude", Window("Weekly", 99)) with
         {
             AuthRequired = true, AuthHint = "Sign in again in WSL.",
-            Error = "Token missing", UsageIsStale = true,
-            ServiceStatus = new() { Indicator = ProviderStatusIndicator.Major }
+            Error = "Token missing", UsageIsStale = true
         };
-        var items = DashboardGlance.Attention([Provider("codex") with { Error = "Network error" }, signedOut]);
+        var items = DashboardGlance.Attention([Provider("codex") with { Error = "Network error" }, signedOut], Now);
         items.Should().HaveCount(2);
-        items[0].Should().Be(new AttentionItem("Signed out", "Claude", AttentionSeverity.Critical, "claude", "Sign in again in WSL."));
-        items[1].Label.Should().Be("Fetch failed");
-        items[1].Detail.Should().Be("Codex");
+        items[0].Should().Be(new AttentionItem("Codex", new(PaceMark.AtLimit, "Refresh failed"), "codex", "Network error"));
+        items[1].Should().Be(new AttentionItem("Claude", new(PaceMark.AtLimit, "Signed out"), "claude", "Sign in again in WSL."));
     }
 
     private static readonly DateTime Reset = new(2026, 10, 15, 21, 0, 0, DateTimeKind.Utc);
+    private static readonly DateTime Now = Reset.AddHours(-2);
 
-    private static DashboardWindow Window(string title, double used, DateTime? reset = null, PaceKind pace = PaceKind.OnTrack) =>
-        new() { Key = title.ToLowerInvariant(), Title = title, UsedPercent = used, ResetsAtUtc = reset, Pace = new(pace) };
+    private static DashboardWindow Window(string title, double used, DateTime? reset = null, PaceKind pace = PaceKind.OnTrack, double minutesToLimit = 60) =>
+        new() { Key = title.ToLowerInvariant(), Title = title, UsedPercent = used, ResetsAtUtc = reset, Pace = new(pace, MinutesToLimit: minutesToLimit) };
 
     private static DashboardProvider Provider(string id, params DashboardWindow[] windows) =>
         new() { Id = id, DisplayName = char.ToUpperInvariant(id[0]) + id[1..], Windows = windows };
@@ -37,51 +36,36 @@ public class DashboardGlanceTests
     [TestMethod]
     public void Attention_WhenEverythingIsFine_ReturnsEmpty()
     {
-        var providers = new[] { Provider("claude", Window("Session", 20)), Provider("codex", Window("Weekly", 74.9)) };
+        var providers = new[] { Provider("claude", Window("5-hour", 20)), Provider("codex", Window("Weekly", 74.9)) };
 
-        DashboardGlance.Attention(providers).Should().BeEmpty();
+        DashboardGlance.Attention(providers, Now).Should().BeEmpty();
     }
 
     [TestMethod]
-    public void Attention_WhenNull_ReturnsEmpty() => DashboardGlance.Attention(null).Should().BeEmpty();
+    public void Attention_WhenNull_ReturnsEmpty() => DashboardGlance.Attention(null, Now).Should().BeEmpty();
 
     [TestMethod]
-    public void Attention_WhenWindowsNearLimitAndNearlyOut_GroupsByKindAcrossProviders()
+    public void Attention_ListsEveryWindowOnItsOwn_ReachedThenSoonestToRunOutThenNearlyOut()
     {
         var providers = new[]
         {
-            Provider("claude", Window("Session", 10), Window("Weekly", 87)),
-            Provider("codex", Window("Session", 95), Window("Weekly", 83))
+            Provider("claude", Window("5-hour", 92), Window("Weekly", 78, pace: PaceKind.WillRunOut, minutesToLimit: 1920)),
+            Provider("codex", Window("5-hour", 96, pace: PaceKind.WillRunOut, minutesToLimit: 5), Window("Weekly", 100))
         };
 
-        var items = DashboardGlance.Attention(providers);
-
-        items.Should().HaveCount(2);
-        items[0].Should().Be(new AttentionItem("Nearly out", "Codex Session", AttentionSeverity.Critical, "codex"));
-        items[1].Should().Be(new AttentionItem("Near limit", "Claude Weekly, Codex Weekly", AttentionSeverity.Caution, "claude"));
+        DashboardGlance.Attention(providers, Now).Should().Equal(
+            new AttentionItem("Codex weekly", new(PaceMark.AtLimit, "At limit"), "codex"),
+            new AttentionItem("Codex 5-hour", new(PaceMark.RunsOut, "Out in 5m"), "codex"),
+            new AttentionItem("Claude weekly", new(PaceMark.RunsOut, "Out in 1d 8h"), "claude"),
+            new AttentionItem("Claude 5-hour", new(PaceMark.AtLimit, "92% used"), "claude"));
     }
 
     [TestMethod]
-    public void Attention_WhenWindowWillRunOut_ListsItOnceUnderRunsOut()
-    {
-        var providers = new[] { Provider("codex", Window("Session", 80, pace: PaceKind.WillRunOut)) };
-
-        var items = DashboardGlance.Attention(providers);
-
-        items.Should().ContainSingle().Which.Should().Be(
-            new AttentionItem("Runs out early", "Codex Session", AttentionSeverity.Caution, "codex"));
-    }
+    public void Attention_AWindowThatLastsToItsReset_IsNotListedBelowTheCriticalMark() =>
+        DashboardGlance.Attention([Provider("claude", Window("Weekly", 87))], Now).Should().BeEmpty();
 
     [TestMethod]
-    public void Attention_WhenNearlyOutAndRunningOut_ListsOnlyNearlyOut()
-    {
-        var providers = new[] { Provider("codex", Window("Session", 92, pace: PaceKind.WillRunOut)) };
-
-        DashboardGlance.Attention(providers).Should().ContainSingle().Which.Label.Should().Be("Nearly out");
-    }
-
-    [TestMethod]
-    public void Attention_WhenIncidentAndFetchError_OrdersCriticalFirst()
+    public void Attention_WhenIncidentAndFetchError_OrdersTheFailureFirst()
     {
         var minor = Provider("codex") with
         {
@@ -89,19 +73,17 @@ public class DashboardGlanceTests
         };
         var failed = Provider("gemini") with { Error = "Request timed out", UsageIsStale = true };
 
-        var items = DashboardGlance.Attention([minor, failed]);
-
-        items.Select(i => i.Label).Should().Equal("Fetch failed", "Codex service");
-        items[1].Detail.Should().Be("Partial System Degradation");
-        items[1].Severity.Should().Be(AttentionSeverity.Caution);
+        DashboardGlance.Attention([minor, failed], Now).Should().Equal(
+            new AttentionItem("Gemini", new(PaceMark.AtLimit, "Refresh failed"), "gemini", "Request timed out"),
+            new AttentionItem("Codex service", new(PaceMark.RunsOut, "Partial System Degradation"), "codex"));
     }
 
     [TestMethod]
-    public void Attention_WhenMajorIncident_IsCritical()
+    public void Attention_WhenMajorIncident_IsRed()
     {
         var major = Provider("claude") with { ServiceStatus = new ProviderStatus { Indicator = ProviderStatusIndicator.Major } };
 
-        DashboardGlance.Attention([major]).Should().ContainSingle().Which.Severity.Should().Be(AttentionSeverity.Critical);
+        DashboardGlance.Attention([major], Now).Should().ContainSingle().Which.Chip.Mark.Should().Be(PaceMark.AtLimit);
     }
 
     [TestMethod]
@@ -110,40 +92,32 @@ public class DashboardGlanceTests
         var ok = Provider("claude") with { ServiceStatus = new ProviderStatus { Indicator = ProviderStatusIndicator.None } };
         var unknown = Provider("codex") with { ServiceStatus = new ProviderStatus { Indicator = ProviderStatusIndicator.Unknown } };
 
-        DashboardGlance.Attention([ok, unknown]).Should().BeEmpty();
+        DashboardGlance.Attention([ok, unknown], Now).Should().BeEmpty();
     }
 
     [TestMethod]
-    public void Attention_WhenProvidersStale_ListsThemTogetherButNotFailedOnes()
+    public void Attention_WhenUsageIsOld_SaysHowOldAndMakesNoForecast()
     {
-        var providers = new[]
-        {
-            Provider("claude") with { OldReadingUtc = Reset },
-            Provider("codex") with { StatusIsStale = true },
-            Provider("gemini") with { Error = "boom", UsageIsStale = true }
-        };
+        var old = Provider("claude", Window("5-hour", 80, pace: PaceKind.WillRunOut)) with { OldReadingUtc = Now.AddHours(-19) };
+        var statusOnly = Provider("codex", Window("5-hour", 20)) with { StatusIsStale = true };
 
-        var items = DashboardGlance.Attention(providers);
-
-        items.Should().ContainSingle(i => i.Label == "Stale data").Which.Detail.Should().Be("Claude, Codex");
+        DashboardGlance.Attention([old, statusOnly], Now).Should().Equal(new AttentionItem("Claude", new(PaceMark.RunsOut, "19h old"), "claude"));
     }
 
     [TestMethod]
-    public void Attention_WhenApiCreditsOverBudget_IsCritical()
+    public void Attention_WhenApiCreditsOverBudget_SaysByHowMuch()
     {
         var claude = Provider("claude") with { ApiCredits = Api(114.6, over: true) with { SpentUsd = 229.13m } };
 
-        DashboardGlance.Attention([claude]).Should().ContainSingle().Which.Should().Be(
-            new AttentionItem("API credits", "over by $29.13", AttentionSeverity.Critical, "claude"));
+        DashboardGlance.Attention([claude], Now).Should().Equal(new AttentionItem("API credits", new(PaceMark.AtLimit, "Over by $29.13"), "claude"));
     }
 
     [TestMethod]
-    public void Attention_WhenApiCreditsAboveWarning_IsCaution()
+    public void Attention_WhenApiCreditsNearlyUsed_SaysHowMuch()
     {
-        var claude = Provider("claude") with { ApiCredits = Api(80.9) };
-
-        DashboardGlance.Attention([claude]).Should().ContainSingle().Which.Should().Be(
-            new AttentionItem("API credits", "80% used", AttentionSeverity.Caution, "claude"));
+        DashboardGlance.Attention([Provider("claude") with { ApiCredits = Api(90.9) }], Now).Should().Equal(
+            new AttentionItem("API credits", new(PaceMark.AtLimit, "91% used"), "claude"));
+        DashboardGlance.Attention([Provider("claude") with { ApiCredits = Api(80.9) }], Now).Should().BeEmpty();
     }
 
     [TestMethod]
@@ -151,19 +125,31 @@ public class DashboardGlanceTests
     {
         var claude = Provider("claude") with { ApiCredits = new ApiCreditsInfo { State = ApiCreditsState.NoKey, PercentUsed = 99 } };
 
-        DashboardGlance.Attention([claude]).Should().BeEmpty();
+        DashboardGlance.Attention([claude], Now).Should().BeEmpty();
     }
 
     [TestMethod]
-    public void IsStale_WhenOnlyOldFetch_ReturnsFalse() =>
-        DashboardGlance.IsStale(Provider("claude") with { IsStale = true }).Should().BeFalse();
+    public void OldReadingUtc_IsTheLastGoodReadingOnlyWhenItCouldNotBeRefreshed()
+    {
+        var read = Now.AddHours(-3);
+        var provider = Provider("claude", Window("5-hour", 20)) with { LastSuccessfulUsageFetchUtc = read };
+
+        DashboardGlance.OldReadingUtc(provider).Should().BeNull();
+        DashboardGlance.OldReadingUtc(provider with { UsageIsStale = true }).Should().Be(read);
+        DashboardGlance.OldReadingUtc(provider with { AuthRequired = true }).Should().Be(read);
+        DashboardGlance.OldReadingUtc(provider with { SignInExpired = true }).Should().Be(read);
+        DashboardGlance.OldReadingUtc(Provider("claude") with { UsageIsStale = true, LastSuccessfulUsageFetchUtc = read }).Should().BeNull();
+        DashboardGlance.OldReadingUtc(null).Should().BeNull();
+    }
 
     [TestMethod]
-    public void IsStale_WhenCostIsLastKnownGood_ReturnsTrue() =>
-        DashboardGlance.IsStale(Provider("claude") with { Cost = new DashboardCost { IsStale = true } }).Should().BeTrue();
-
-    [TestMethod]
-    public void IsStale_WhenNull_ReturnsFalse() => DashboardGlance.IsStale(null).Should().BeFalse();
+    public void IsSignedOut_WhenMissingOrExpired_IsTrue()
+    {
+        DashboardGlance.IsSignedOut(Provider("claude") with { AuthRequired = true }).Should().BeTrue();
+        DashboardGlance.IsSignedOut(Provider("claude") with { SignInExpired = true }).Should().BeTrue();
+        DashboardGlance.IsSignedOut(Provider("claude")).Should().BeFalse();
+        DashboardGlance.IsSignedOut(null).Should().BeFalse();
+    }
 
     [TestMethod]
     public void ShowCombinedSpend_WhenOneProviderHasCost_ReturnsFalse()
@@ -183,24 +169,15 @@ public class DashboardGlanceTests
 
     [TestMethod]
     public void WindowLabel_CombinesProviderAndWindow() =>
-        DashboardGlance.WindowLabel(Provider("claude"), Window("Weekly", 1)).Should().Be("Claude Weekly");
-
-    [TestMethod]
-    public void Attention_WhenUsedUp_IsAtLimitBeforeNearlyOut()
-    {
-        var items = DashboardGlance.Attention([Provider("claude", Window("Session", 95)), Provider("codex", Window("Session", 100))]);
-
-        items.Select(i => (i.Label, i.Detail)).Should().Equal(("At limit", "Codex Session"), ("Nearly out", "Claude Session"));
-        items.Should().OnlyContain(i => i.Severity == AttentionSeverity.Critical);
-    }
+        DashboardGlance.WindowLabel(Provider("claude"), Window("Weekly", 1)).Should().Be("Claude weekly");
 
     [TestMethod]
     public void IsAllClear_WhenNothingHasReported_IsFalse()
     {
-        DashboardGlance.IsAllClear(null).Should().BeFalse();
-        DashboardGlance.IsAllClear([Provider("claude")]).Should().BeFalse();
-        DashboardGlance.IsAllClear([Provider("claude", Window("Session", 95))]).Should().BeFalse();
-        DashboardGlance.IsAllClear([Provider("claude", Window("Session", 20)), Provider("codex")]).Should().BeTrue();
+        DashboardGlance.IsAllClear(null, Now).Should().BeFalse();
+        DashboardGlance.IsAllClear([Provider("claude")], Now).Should().BeFalse();
+        DashboardGlance.IsAllClear([Provider("claude", Window("5-hour", 95))], Now).Should().BeFalse();
+        DashboardGlance.IsAllClear([Provider("claude", Window("5-hour", 20)), Provider("codex")], Now).Should().BeTrue();
     }
 
     [TestMethod]
@@ -212,7 +189,7 @@ public class DashboardGlanceTests
     {
         DashboardGlance.NoUsageText(Provider("claude") with { IsLoading = true }).Should().BeEmpty();
         DashboardGlance.NoUsageText(null).Should().BeEmpty();
-        DashboardGlance.NoUsageText(Provider("claude", Window("Session", 20))).Should().BeEmpty();
+        DashboardGlance.NoUsageText(Provider("claude", Window("5-hour", 20))).Should().BeEmpty();
         DashboardGlance.NoUsageText(Provider("claude") with { AuthRequired = true }).Should().BeEmpty();
         DashboardGlance.NoUsageText(Provider("claude") with { Error = "Request timed out" }).Should().BeEmpty();
     }
