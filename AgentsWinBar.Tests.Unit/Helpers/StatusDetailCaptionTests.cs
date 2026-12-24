@@ -157,15 +157,4 @@ public class StatusDetailCaptionTests
     [TestMethod]
     public void LastKnownData_UnknownTime_OmitsAge() =>
         StatusDetailCaption.LastKnownData(true, true, null, Now).Should().Be("Showing last-known data");
-
-    [TestMethod]
-    public void LastKnownData_Provider_RequiresWindows()
-    {
-        StatusDetailCaption.LastKnownData((DashboardProvider?)null, Now).Should().BeEmpty();
-        var window = new DashboardWindow();
-        var stale = new DashboardProvider { UsageIsStale = true, LastSuccessfulUsageFetchUtc = Now.AddHours(-1), Windows = [window] };
-        StatusDetailCaption.LastKnownData(stale, Now).Should().Be("Showing last-known data from 1h ago");
-        StatusDetailCaption.LastKnownData(stale with { Windows = [] }, Now).Should().BeEmpty();
-        StatusDetailCaption.LastKnownData(stale with { UsageIsStale = false }, Now).Should().BeEmpty();
-    }
 }

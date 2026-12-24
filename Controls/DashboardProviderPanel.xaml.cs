@@ -564,7 +564,10 @@ public sealed partial class DashboardProviderPanel : UserControl
         var text = WeekOutlookCalculator.Text(week);
         if (text == _weekTip) return;
         _weekTip = text;
+        // On the values too: a panel's own name is not always reached
         AutomationProperties.SetName(_weekFacts, text);
+        AutomationProperties.SetName(_sessionsValue, text);
+        AutomationProperties.SetName(_lastWeekValue, last.Length > 0 ? $"Last week {last} used" : string.Empty);
         ToolTipService.SetToolTip(_weekFacts, text.Length == 0 ? null : $"{text}\nEstimated from this account's own readings over the last 14 days");
     }
 

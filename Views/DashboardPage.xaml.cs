@@ -296,6 +296,7 @@ public sealed partial class DashboardPage : Page
         }
         else DashboardFormat.SetText(SubtitleText, "Waiting for the first refresh…");
         SetTip(SubtitleText, string.Join('\n', lines));
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(SubtitleText, string.Join(". ", lines));
         SetTip(RefreshButton, next.Length > 0 ? $"Refresh now\n{next}" : "Refresh now");
     }
 

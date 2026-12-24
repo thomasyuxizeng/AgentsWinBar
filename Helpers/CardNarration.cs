@@ -11,7 +11,7 @@ public static class CardNarration
         : data.SignInExpired ? "Sign-in expired"
         : data.HasError ? "Couldn't load usage"
         : data.IsLoading ? "Reading usage…"
-        : "No usage reported yet";
+        : "No usage yet";
 
     public static bool IsProblem(UsageData data) => data.AuthRequired || data.SignInExpired || data.HasError;
 
@@ -19,7 +19,7 @@ public static class CardNarration
     public static string ProblemDetail(UsageData data) =>
         (data.AuthRequired && !string.IsNullOrWhiteSpace(data.AuthMessage) ? data.AuthMessage : data.Error)?.Trim() ?? string.Empty;
 
-    /// <summary>"Claude · Work. Session 62% used, resets in 1h 47m. Weekly 78% used, resets in 2d 3h. Stale · last updated 2h ago".</summary>
+    /// <summary>"Claude · Work. Session 62% used, resets in 1h 47m. Weekly 78% used, resets in 2d 3h, runs out in 1d 8h. Stale · last updated 2h ago".</summary>
     public static string Card(string name, UsageData data, DateTime nowUtc)
     {
         var parts = new List<string> { name };
@@ -27,7 +27,10 @@ public static class CardNarration
         {
             if (window == null) return;
             var reset = window.ResetText;
-            parts.Add($"{title} {window.PercentText} used" + (reset.Length > 0 ? $", {char.ToLowerInvariant(reset[0])}{reset[1..]}" : string.Empty));
+            // The card's warning mark, in words
+            var pace = PaceCalculator.Project(window.Percent, window.WindowMinutes, window.ResetAt, nowUtc);
+            parts.Add($"{title} {window.PercentText} used" + (reset.Length > 0 ? $", {char.ToLowerInvariant(reset[0])}{reset[1..]}" : string.Empty)
+                + (pace.Kind == PaceKind.WillRunOut ? $", runs out in {PaceCalculator.FormatDuration(pace.MinutesToLimit)}" : string.Empty));
         }
         Window(data.SessionLabel, data.Session);
         Window(data.WeeklyLabel, data.Weekly);

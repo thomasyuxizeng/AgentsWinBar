@@ -293,7 +293,8 @@ internal static class DashboardFormat
     public static string ApiResetsIn(ApiCreditsInfo? info) => info == null ? string.Empty : $"{Math.Max(1, info.DaysLeft)}d";
     public static string ApiUpdated(ApiCreditsInfo? info) => info?.FetchedAtUtc is { } at ? $"{Local(at)} · {Ago(at)}" : "—";
     public static string ApiAutomationName(ApiCreditsInfo? info) => info is { State: ApiCreditsState.Ok }
-        ? $"API credits: {ApiSpent(info)} {ApiOf(info)}, {info.PercentUsed:F0}% used" : "API credits";
+        ? $"API credits: {ApiSpent(info)} {ApiOf(info)}, {info.PercentUsed:F0}% used, {ApiLeft(info)}, resets {ApiResets(info)}" + (info.PaceUsdPerDay > 0 ? $", budget {ApiPace(info)}" : string.Empty)
+        : "API credits";
     public static Visibility VisApiBreakdown(ApiCreditsInfo? info) => Vis(info is { State: ApiCreditsState.Ok, HasBreakdown: true });
     public static Visibility VisApiUnattributed(ApiCreditsInfo? info) => Vis(info is { State: ApiCreditsState.Ok, HasBreakdown: true, UnattributedUsd: >= 0.005m });
     public static string ApiUnattributed(ApiCreditsInfo? info) => info == null ? string.Empty : Money(info.UnattributedUsd, "USD");

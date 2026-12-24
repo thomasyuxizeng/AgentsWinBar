@@ -75,8 +75,4 @@ public static class StatusDetailCaption
         !usageIsStale || !hasUsageShown ? string.Empty
         : lastSuccessUtc is { } at ? $"Showing last-known data from {StaleCaption.Age(at, nowUtc)}"
         : "Showing last-known data";
-
-    /// <summary>Last-known-data note for a dashboard provider's failed-fetch banner.</summary>
-    public static string LastKnownData(DashboardProvider? provider, DateTime nowUtc) => provider == null ? string.Empty
-        : LastKnownData(provider.UsageIsStale, provider.Windows.Count > 0, provider.LastSuccessfulUsageFetchUtc, nowUtc);
 }
