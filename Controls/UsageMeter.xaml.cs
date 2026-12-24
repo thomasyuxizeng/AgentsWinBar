@@ -5,37 +5,21 @@ using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
-using Windows.UI;
 
 namespace AgentsWinBar.Controls;
 
 /// <summary>
-/// A meter control for displaying usage percentage, with an optional underlying bar showing how much of
-/// the usage window's time has passed (visible when usage is behind schedule: plenty to spare) and a marker
-/// line at the same position that appears only when usage is ahead of schedule (using it too fast).
+/// A usage bar in two layers of one hue: solid is what is used now, pale is what this pace adds by the reset
+/// (<see cref="ForecastPercent"/>). The colour comes from <see cref="BarColours"/>.
 /// </summary>
 public sealed partial class UsageMeter : UserControl
 {
-    // Soft, translucent lavender for the time-passed layer of the main bars: distinct from the blue/amber/red
-    // usage colours but blends into the empty track, so it reads as a quiet background hint
-    private static readonly Color MainTimeColor = Color.FromArgb(0x58, 0xA9, 0x9D, 0xEE);
-
     public static readonly DependencyProperty PercentProperty =
         DependencyProperty.Register(
             nameof(Percent),
             typeof(double),
             typeof(UsageMeter),
             new PropertyMetadata(0.0, OnPercentChanged));
-
-    /// <summary>
-    /// How much of the usage window's time has elapsed (0-100). A negative value means unknown (layer hidden).
-    /// </summary>
-    public static readonly DependencyProperty TimePercentProperty =
-        DependencyProperty.Register(
-            nameof(TimePercent),
-            typeof(double),
-            typeof(UsageMeter),
-            new PropertyMetadata(-1.0, OnPercentChanged));
 
     /// <summary>
     /// The bar's tooltip: its facts in full, one a line (<see cref="WindowLine.Tip"/>).
@@ -53,38 +37,9 @@ public sealed partial class UsageMeter : UserControl
         set => SetValue(TipProperty, value);
     }
 
-    /// <summary>Where the usage will be at the reset at this pace: a tick in the bar's own colour. Negative hides it.</summary>
-    public static readonly DependencyProperty HeadingPercentProperty = DependencyProperty.Register(nameof(HeadingPercent),
-        typeof(double), typeof(UsageMeter), new PropertyMetadata(-1.0, OnPercentChanged));
-
-    public double HeadingPercent
-    {
-        get => (double)GetValue(HeadingPercentProperty);
-        set => SetValue(HeadingPercentProperty, value);
-    }
-
-    /// <summary>How much of the window before this one was used: a small dot. Negative hides it.</summary>
-    public static readonly DependencyProperty PreviousPercentProperty = DependencyProperty.Register(nameof(PreviousPercent),
-        typeof(double), typeof(UsageMeter), new PropertyMetadata(-1.0, OnPercentChanged));
-
-    public double PreviousPercent
-    {
-        get => (double)GetValue(PreviousPercentProperty);
-        set => SetValue(PreviousPercentProperty, value);
-    }
-
-    /// <summary>
-    /// Which provider's models the bar is for. None (the default) is a main session/weekly window and uses
-    /// the standard blue; extra windows use a provider colour (Claude: faded Anthropic orange, OpenAI: teal,
-    /// both: an orange to teal gradient) so the two kinds can be told apart. Warning colours (amber, red)
-    /// are the same for every kind because urgency matters more.
-    /// </summary>
-    public static readonly DependencyProperty AccentProperty =
-        DependencyProperty.Register(
-            nameof(Accent),
-            typeof(WindowAccent),
-            typeof(UsageMeter),
-            new PropertyMetadata(WindowAccent.None, OnPercentChanged));
+    /// <summary>The window's own colour, for one that keeps it whatever is used (Fable, External).</summary>
+    public static readonly DependencyProperty AccentProperty = DependencyProperty.Register(nameof(Accent),
+        typeof(WindowAccent), typeof(UsageMeter), new PropertyMetadata(WindowAccent.None, OnPercentChanged));
 
     public WindowAccent Accent
     {
@@ -92,16 +47,41 @@ public sealed partial class UsageMeter : UserControl
         set => SetValue(AccentProperty, value);
     }
 
+    /// <summary>Where the usage will be at the reset at this pace, 100 when it runs out before that. Negative means no forecast.</summary>
+    public static readonly DependencyProperty ForecastPercentProperty = DependencyProperty.Register(nameof(ForecastPercent),
+        typeof(double), typeof(UsageMeter), new PropertyMetadata(-1.0, OnPercentChanged));
+
+    public double ForecastPercent
+    {
+        get => (double)GetValue(ForecastPercentProperty);
+        set => SetValue(ForecastPercentProperty, value);
+    }
+
+    /// <summary>The limit comes before the reset at this pace: the bar warns in amber whatever is used so far.</summary>
+    public static readonly DependencyProperty RunsOutProperty = DependencyProperty.Register(nameof(RunsOut),
+        typeof(bool), typeof(UsageMeter), new PropertyMetadata(false, OnPercentChanged));
+
+    public bool RunsOut
+    {
+        get => (bool)GetValue(RunsOutProperty);
+        set => SetValue(RunsOutProperty, value);
+    }
+
+    /// <summary>Everything the bar draws of one window's line.</summary>
+    public void Show(WindowLine line)
+    {
+        // The tooltip and the colour first: each property redraws only what changed
+        Tip = line.Tip;
+        Accent = line.Accent;
+        RunsOut = line.RunsOut;
+        Percent = line.UsedPercent;
+        ForecastPercent = line.ForecastPercent;
+    }
+
     public double Percent
     {
         get => (double)GetValue(PercentProperty);
         set => SetValue(PercentProperty, value);
-    }
-
-    public double TimePercent
-    {
-        get => (double)GetValue(TimePercentProperty);
-        set => SetValue(TimePercentProperty, value);
     }
 
     /// <summary>
@@ -210,17 +190,9 @@ public sealed partial class UsageMeter : UserControl
         _resetAnimation?.Dispose();
         _resetAnimation = null;
         _previousFillBrush = null;
-        _barBrushes.Clear();
-        _timeBrushes.Clear();
-        _appliedTimeWidth = double.NaN;
-        _appliedMarkerX = double.NaN;
-        _appliedActualWidth = double.NaN;
         UsageBar.Fill = null;
-        TimeBar.Fill = null;
+        ForecastBar.Fill = null;
         BackgroundRect.Fill = null;
-        TimeMarker.Fill = null;
-        HeadingMark.Fill = null;
-        PreviousMark.Fill = null;
         ToolTipService.SetToolTip(this, null);
         DataContext = null;
     }
@@ -268,7 +240,7 @@ public sealed partial class UsageMeter : UserControl
             // The usage may already have dropped to empty before this timestamp arrived, so fall back to the previous fill
             if (BarResetGhost.ColourPercent(ResetFromPercent) is { } fromPercent && BarResetGhost.Width(ActualWidth, ResetFromPercent) is { } fromWidth)
             {
-                _resetAnimation.Play(BarBrushFor(fromPercent), fromWidth, ResetHost);
+                _resetAnimation.Play(BarColours.Used(Accent, UsageThresholds.Level(fromPercent)), fromWidth, ResetHost);
                 return;
             }
 
@@ -300,13 +272,8 @@ public sealed partial class UsageMeter : UserControl
         catch (Exception ex) { App.Services.GetRequiredService<ILogger<UsageMeter>>().LogError(ex, "Usage meter size update failed"); }
     }
 
-    private (double Percent, double Time, WindowAccent Accent, string Tip, double Heading, double Previous, double Width)? _lastUpdate;
+    private (double Percent, double Forecast, bool RunsOut, WindowAccent Accent, string Tip, double Width)? _lastUpdate;
     private string? _tooltip;
-    private double _appliedTimeWidth = double.NaN;
-    private double _appliedMarkerX = double.NaN;
-    private double _appliedActualWidth = double.NaN;
-    private readonly Dictionary<(WindowAccent Accent, int Band), Brush> _barBrushes = new();
-    private readonly Dictionary<WindowAccent, Brush> _timeBrushes = new();
 
     private void SetTooltip(string? text)
     {
@@ -315,24 +282,14 @@ public sealed partial class UsageMeter : UserControl
         ToolTipService.SetToolTip(this, text);
     }
 
-    private Brush BarBrushFor(double honestPercent)
-    {
-        var key = (Accent, UsageThresholds.Level(honestPercent));
-        if (!_barBrushes.TryGetValue(key, out var barBrush))
-            _barBrushes[key] = barBrush = CreateBarBrush(honestPercent, Accent);
-        return barBrush;
-    }
-
     private void UpdateBar()
     {
         if (_disposed) return;
-        var signature = (Percent, TimePercent, Accent, Tip, HeadingPercent, PreviousPercent, ActualWidth);
+        var signature = (Percent, ForecastPercent, RunsOut, Accent, Tip, ActualWidth);
         if (_lastUpdate == signature) return;
         _lastUpdate = signature;
         var visualPercent = DashboardValues.Percent(Percent);
         var honestPercent = double.IsFinite(Percent) ? Math.Max(0, Percent) : 0;
-        var widthChanged = !ActualWidth.Equals(_appliedActualWidth);
-        _appliedActualWidth = ActualWidth;
 
         var newFill = ActualWidth * (visualPercent / 100.0);
         if (Math.Abs(newFill - _fillWidth) > 0.5)
@@ -342,137 +299,20 @@ public sealed partial class UsageMeter : UserControl
         }
         _fillWidth = newFill;
         if (!UsageBar.Width.Equals(newFill)) UsageBar.Width = newFill;
-        var barBrush = BarBrushFor(honestPercent);
+        var level = UsageThresholds.Level(honestPercent, RunsOut);
+        var barBrush = BarColours.Used(Accent, level);
         if (!ReferenceEquals(UsageBar.Fill, barBrush)) UsageBar.Fill = barBrush;
         SetTooltip(string.IsNullOrEmpty(Tip) ? null : Tip);
 
-        // Under two points from the fill the tick would only blur the bar's end
-        PlaceMark(HeadingMark, HeadingPercent - honestPercent >= 2 ? HeadingPercent : -1);
-        if (HeadingMark.Visibility == Visibility.Visible)
-        {
-            // Never past the limit, so never amber or red ahead of time
-            var brush = Accent == WindowAccent.ClaudeAndOpenAi ? _sharedPoolMark ??= new SolidColorBrush(OpenAiTeal) : barBrush;
-            if (!ReferenceEquals(HeadingMark.Fill, brush)) HeadingMark.Fill = brush;
-        }
-        PlaceMark(PreviousMark, PreviousPercent);
-
-        if (!double.IsFinite(TimePercent) || TimePercent < 0)
-        {
-            if (TimeBar.Visibility != Visibility.Collapsed) TimeBar.Visibility = Visibility.Collapsed;
-            if (TimeMarker.Visibility != Visibility.Collapsed) TimeMarker.Visibility = Visibility.Collapsed;
-            _appliedTimeWidth = double.NaN;
-            _appliedMarkerX = double.NaN;
-            return;
-        }
-
-        var time = Math.Clamp(TimePercent, 0, 100);
-        if (TimeBar.Visibility != Visibility.Visible) TimeBar.Visibility = Visibility.Visible;
-        var timeWidth = ActualWidth * (time / 100.0);
-        if (widthChanged || double.IsNaN(_appliedTimeWidth) || time <= 0 || time >= 100 ||
-            Math.Abs(timeWidth - _appliedTimeWidth) >= 0.25)
-        {
-            _appliedTimeWidth = timeWidth;
-            if (!TimeBar.Width.Equals(timeWidth)) TimeBar.Width = timeWidth;
-        }
-        var timeBrush = TimeBrushFor(Accent);
-        if (!ReferenceEquals(TimeBar.Fill, timeBrush)) TimeBar.Fill = timeBrush;
-
-        // The marker only appears when usage is outpacing the schedule (the blue has run past the time
-        // position, so the violet layer is hidden). Otherwise the violet layer already shows the headroom.
-        // Keep it fully inside the bar, even at 0% and 100%.
-        var markerVis = honestPercent > time && ActualWidth > TimeMarker.Width ? Visibility.Visible : Visibility.Collapsed;
-        if (TimeMarker.Visibility != markerVis) TimeMarker.Visibility = markerVis;
-        if (markerVis == Visibility.Visible)
-        {
-            var markerX = Math.Clamp(ActualWidth * (time / 100.0) - TimeMarker.Width / 2, 0, Math.Max(0, ActualWidth - TimeMarker.Width));
-            if (widthChanged || double.IsNaN(_appliedMarkerX) || Math.Abs(markerX - _appliedMarkerX) >= 0.25)
-            {
-                _appliedMarkerX = markerX;
-                var markerMargin = new Thickness(markerX, 0, 0, 0);
-                if (TimeMarker.Margin != markerMargin) TimeMarker.Margin = markerMargin;
-            }
-        }
-        else
-        {
-            _appliedMarkerX = double.NaN;
-        }
-    }
-
-    private SolidColorBrush? _sharedPoolMark;
-
-    /// <summary>Centres a mark on a percent, whole inside the bar; a negative percent hides it.</summary>
-    private void PlaceMark(FrameworkElement mark, double percent)
-    {
-        var visible = double.IsFinite(percent) && percent >= 0 && ActualWidth > 40;
-        var visibility = visible ? Visibility.Visible : Visibility.Collapsed;
-        if (mark.Visibility != visibility) mark.Visibility = visibility;
-        if (!visible) return;
-        var x = Math.Clamp(ActualWidth * Math.Min(percent, 100) / 100 - mark.Width / 2, 1, ActualWidth - mark.Width - 1);
-        if (Math.Abs(mark.Margin.Left - x) >= 0.25) mark.Margin = new Thickness(x, 0, 0, 0);
-    }
-
-    // Provider colours for extra windows
-    private static readonly Color ClaudeOrange = Color.FromArgb(255, 0xD9, 0x77, 0x57);   // Anthropic orange (#D97757)
-    private static readonly Color OpenAiTeal = Color.FromArgb(255, 0x10, 0xA3, 0x7F);     // OpenAI green (#10A37F)
-
-    private Brush TimeBrushFor(WindowAccent accent)
-    {
-        if (!_timeBrushes.TryGetValue(accent, out var brush)) _timeBrushes[accent] = brush = CreateTimeBrush(accent);
-        return brush;
-    }
-
-    // Brushes are owned per-control (never cached statically across windows, since Brush is a DependencyObject
-    // tied to its visual tree / compositor).
-    internal static Brush GetBarBrush(double percent, WindowAccent accent) => CreateBarBrush(percent, accent);
-
-    private static Brush CreateBarBrush(double percent, WindowAccent accent)
-    {
-        // Urgency colours are the same for every kind of bar
-        if (percent >= UsageThresholds.Critical) return new SolidColorBrush(Color.FromArgb(255, 232, 17, 35));   // Red - Critical
-        if (percent >= UsageThresholds.Warning) return new SolidColorBrush(Color.FromArgb(255, 255, 185, 0));   // Yellow - Warning
-
-        return accent switch
-        {
-            WindowAccent.Claude => new SolidColorBrush(ClaudeOrange),
-            WindowAccent.OpenAi or WindowAccent.Other => new SolidColorBrush(OpenAiTeal),
-            WindowAccent.ClaudeAndOpenAi => ClaudeToOpenAiGradient(),
-            _ => new SolidColorBrush(Color.FromArgb(255, 0, 120, 212))   // Blue - main windows
-        };
-    }
-
-    /// <summary>
-    /// The translucent time-passed layer: lavender on the main bars, and a faded version of the provider's
-    /// colour on the extra bars, so e.g. a Fable bar looks orange even before any usage fills it.
-    /// </summary>
-    internal static Brush GetTimeBrush(WindowAccent accent) => CreateTimeBrush(accent);
-
-    private static Brush CreateTimeBrush(WindowAccent accent)
-    {
-        const byte alpha = 0x88;
-        return accent switch
-        {
-            WindowAccent.Claude => new SolidColorBrush(WithAlpha(ClaudeOrange, alpha)),
-            WindowAccent.OpenAi or WindowAccent.Other => new SolidColorBrush(WithAlpha(OpenAiTeal, alpha)),
-            WindowAccent.ClaudeAndOpenAi => ClaudeToOpenAiGradient(alpha),
-            _ => new SolidColorBrush(MainTimeColor)
-        };
-    }
-
-    private static Color WithAlpha(Color color, byte alpha) => Color.FromArgb(alpha, color.R, color.G, color.B);
-
-    /// <summary>
-    /// Orange (Claude) to teal (OpenAI), for a pool shared by Claude and GPT models. Orange and teal are
-    /// near-opposites, so blending them directly passes through muddy brown-grey. The gradient is steered
-    /// around that by bridging colours that follow the hue wheel the long way (orange, gold, fresh green,
-    /// OpenAI green) at a matching richness, so the whole bar stays clean.
-    /// </summary>
-    private static LinearGradientBrush ClaudeToOpenAiGradient(byte alpha = 255)
-    {
-        var brush = new LinearGradientBrush { StartPoint = new Windows.Foundation.Point(0, 0.5), EndPoint = new Windows.Foundation.Point(1, 0.5) };
-        brush.GradientStops.Add(new GradientStop { Color = WithAlpha(ClaudeOrange, alpha), Offset = 0 });
-        brush.GradientStops.Add(new GradientStop { Color = WithAlpha(Color.FromArgb(255, 0xD2, 0xA2, 0x4C), alpha), Offset = 0.34 });   // gold
-        brush.GradientStops.Add(new GradientStop { Color = WithAlpha(Color.FromArgb(255, 0x4D, 0xAE, 0x75), alpha), Offset = 0.67 });   // fresh green
-        brush.GradientStops.Add(new GradientStop { Color = WithAlpha(OpenAiTeal, alpha), Offset = 1 });
-        return brush;
+        // Under a point of forecast is under a pixel of colour on every bar
+        var forecast = double.IsFinite(ForecastPercent) ? Math.Min(ForecastPercent, 100) : -1;
+        var shown = forecast - honestPercent >= 1;
+        var visibility = shown ? Visibility.Visible : Visibility.Collapsed;
+        if (ForecastBar.Visibility != visibility) ForecastBar.Visibility = visibility;
+        if (!shown) return;
+        var width = ActualWidth * forecast / 100;
+        if (double.IsNaN(ForecastBar.Width) || Math.Abs(ForecastBar.Width - width) >= 0.25) ForecastBar.Width = width;
+        var forecastBrush = BarColours.Forecast(Accent, level);
+        if (!ReferenceEquals(ForecastBar.Fill, forecastBrush)) ForecastBar.Fill = forecastBrush;
     }
 }

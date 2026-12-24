@@ -33,4 +33,13 @@ public class WindowAccentTests
         WindowAccents.FromTitle("FABLE ONLY").Should().Be(WindowAccent.Claude);
         WindowAccents.FromTitle("claude AND gpt weekly").Should().Be(WindowAccent.ClaudeAndOpenAi);
     }
+
+    [TestMethod]
+    [DataRow(WindowAccent.None, false)]
+    [DataRow(WindowAccent.Claude, true)]
+    [DataRow(WindowAccent.ClaudeAndOpenAi, true)]
+    [DataRow(WindowAccent.OpenAi, false)]
+    [DataRow(WindowAccent.Other, false)]
+    public void KeepsColour_ForFableAndTheExternalPoolOnly(WindowAccent accent, bool expected) =>
+        WindowAccents.KeepsColour(accent).Should().Be(expected);
 }

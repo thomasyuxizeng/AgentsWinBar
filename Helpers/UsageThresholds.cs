@@ -1,6 +1,9 @@
 namespace AgentsWinBar.Helpers;
 
-/// <summary>The one place the usage colour thresholds live: amber from <see cref="Warning"/>, red from <see cref="Critical"/>.</summary>
+/// <summary>
+/// The one place a usage colour is decided, for every bar, chart and number: red from <see cref="Critical"/>, amber from
+/// <see cref="Warning"/> or when the limit comes before the reset, else blue.
+/// </summary>
 public static class UsageThresholds
 {
     public const double Warning = 75;
@@ -9,9 +12,6 @@ public static class UsageThresholds
     /// <summary>Less than one point left: nothing more can be done until the reset.</summary>
     public static bool IsAtLimit(double percent) => percent > 99;
 
-    /// <summary>"Near limit" from <see cref="Warning"/>, "Nearly out" from <see cref="Critical"/>, "At limit" when used up; empty below.</summary>
-    public static string Label(double percent) => IsAtLimit(percent) ? "At limit" : Level(percent) switch { 2 => "Nearly out", 1 => "Near limit", _ => string.Empty };
-
-    /// <summary>0 = normal, 1 = warning (amber), 2 = critical (red).</summary>
-    public static int Level(double percent) => percent >= Critical ? 2 : percent >= Warning ? 1 : 0;
+    /// <summary>0 = normal, 1 = warning (amber), 2 = critical (red). <paramref name="runsOut"/>: at this pace the limit comes before the reset.</summary>
+    public static int Level(double percent, bool runsOut = false) => percent >= Critical ? 2 : percent >= Warning || runsOut ? 1 : 0;
 }

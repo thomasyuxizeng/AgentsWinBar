@@ -1,23 +1,23 @@
 namespace AgentsWinBar.Helpers;
 
 /// <summary>
-/// Which provider's models an extra usage window belongs to; decides the colour of its bar.
+/// Which provider's models a usage window belongs to; decides the colour of its bar.
 /// </summary>
 public enum WindowAccent
 {
-    /// <summary>A main window (session/weekly): the standard blue bar.</summary>
+    /// <summary>A main window (5-hour, weekly): coloured by its state.</summary>
     None,
 
-    /// <summary>Anthropic / Claude models (e.g. "Fable only"): faded Anthropic orange.</summary>
+    /// <summary>Anthropic / Claude models (e.g. "Fable"): Anthropic orange, whatever is used.</summary>
     Claude,
 
-    /// <summary>OpenAI / GPT models: teal.</summary>
+    /// <summary>OpenAI / GPT models: coloured by its state.</summary>
     OpenAi,
 
-    /// <summary>A pool shared by Claude and GPT models (e.g. Antigravity's Claude and GPT quota): orange to teal gradient.</summary>
+    /// <summary>A pool shared by Claude and GPT models (Antigravity's External quota): an orange to teal gradient, whatever is used.</summary>
     ClaudeAndOpenAi,
 
-    /// <summary>Anything else: a subtle teal.</summary>
+    /// <summary>Anything else: coloured by its state.</summary>
     Other
 }
 
@@ -25,6 +25,9 @@ public static class WindowAccents
 {
     private static readonly string[] ClaudeWords = ["claude", "fable", "sonnet", "opus", "haiku", "anthropic"];
     private static readonly string[] OpenAiWords = ["gpt", "openai", "codex"];
+
+    /// <summary>The bar has a colour of its own that no state changes; the chip and the number say the state.</summary>
+    public static bool KeepsColour(WindowAccent accent) => accent is WindowAccent.Claude or WindowAccent.ClaudeAndOpenAi;
 
     /// <summary>
     /// Works out the accent from a window's title ("Fable only", "Claude and GPT weekly", ...).
@@ -39,7 +42,7 @@ public static class WindowAccents
 
         var lower = title.ToLowerInvariant();
 
-        // "External 5h" / "External 7d" is Antigravity's shared Claude and GPT pool (see WindowTitles.Short)
+        // "External 5-hour" / "External weekly" is Antigravity's shared Claude and GPT pool (see WindowTitles.Short)
         if (lower.StartsWith("external", StringComparison.Ordinal))
         {
             return WindowAccent.ClaudeAndOpenAi;

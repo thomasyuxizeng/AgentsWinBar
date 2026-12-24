@@ -45,13 +45,11 @@ public class UsageThresholdsTests
     }
 
     [TestMethod]
-    [DataRow(74.99, "")]
-    [DataRow(75, "Near limit")]
-    [DataRow(90, "Nearly out")]
-    [DataRow(96, "Nearly out")]
-    [DataRow(99, "Nearly out")]
-    [DataRow(99.5, "At limit")]
-    [DataRow(105, "At limit")]
-    public void Label_SaysAtLimitOnlyWhenUsedUp(double percent, string expected) =>
-        UsageThresholds.Label(percent).Should().Be(expected);
+    [DataRow(20, false, 0)]
+    [DataRow(20, true, 1)]
+    [DataRow(75, false, 1)]
+    [DataRow(90, false, 2)]
+    [DataRow(96, true, 2)]
+    public void Level_IsAmberWhenItRunsOutFirst_ButNeverLessThanRed(double percent, bool runsOut, int expected) =>
+        UsageThresholds.Level(percent, runsOut).Should().Be(expected);
 }
