@@ -28,4 +28,12 @@ public class ProviderLogoPathsTests
         foreach (var id in new[] { "codex", "gemini" })
             ProviderLogoPaths.Get(id, classic: false).Should().NotMatchRegex(@"[aA][^a-zA-Z]*\s[01][01]\d");
     }
+
+    [TestMethod]
+    public void Get_CurrentCodexMark_StartsAtZero()
+    {
+        // Absolute points only, so every number is a coordinate; a negative one would be drawn outside the icon's box
+        var path = ProviderLogoPaths.Get("codex", classic: false);
+        path.Should().NotMatchRegex("[a-y]").And.NotContain("-");
+    }
 }
