@@ -41,23 +41,4 @@ public class ColumnLayoutMathTests
     [DataRow(double.PositiveInfinity, 0d)]
     public void Columns_WhenMinimumOrSpacingUnusable_StaysWithinOneToItemCount(double minItemWidth, double spacing) =>
         ColumnLayoutMath.Columns(1300, minItemWidth, spacing, 7).Should().BeInRange(1, 7);
-
-    [TestMethod]
-    public void ColumnWidth_WhenColumnsShareWidth_SubtractsTheGaps() =>
-        ColumnLayoutMath.ColumnWidth(1300, 3, 16).Should().BeApproximately((1300 - 32) / 3.0, 1e-9);
-
-    [TestMethod]
-    [DataRow(0d, 2)]
-    [DataRow(-1d, 2)]
-    [DataRow(double.NaN, 2)]
-    [DataRow(double.PositiveInfinity, 2)]
-    [DataRow(10d, 5)]      // gaps wider than the width
-    [DataRow(300d, 0)]     // no columns is treated as one
-    [DataRow(300d, -4)]
-    public void ColumnWidth_WhenInputsUnusable_IsFiniteAndNotNegative(double width, int columns)
-    {
-        var result = ColumnLayoutMath.ColumnWidth(width, columns, 16);
-        double.IsFinite(result).Should().BeTrue();
-        result.Should().BeGreaterThanOrEqualTo(0);
-    }
 }

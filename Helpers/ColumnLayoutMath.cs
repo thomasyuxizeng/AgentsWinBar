@@ -1,8 +1,7 @@
 namespace AgentsWinBar.Helpers;
 
 /// <summary>
-/// Column arithmetic for laying a short list out in equal-width columns, filled row by row (see
-/// <c>Controls.ColumnsLayout</c>). Every input a layout pass can produce (zero, negative, NaN or infinite sizes, no items)
+/// Column arithmetic for laying a short list out in equal-width columns, filled row by row. Every input a layout pass can produce (zero, negative, NaN or infinite sizes, no items)
 /// gives a usable answer: at least one column and never a division by zero.
 /// </summary>
 public static class ColumnLayoutMath
@@ -19,14 +18,6 @@ public static class ColumnLayoutMath
         var step = Math.Max(1, Usable(minItemWidth) + gap);
         var fit = Math.Floor((width + gap) / step);
         return fit >= itemCount ? itemCount : Math.Max(1, (int)fit);
-    }
-
-    /// <summary>The width of each of <paramref name="columns"/> equal columns sharing <paramref name="width"/>; never negative.</summary>
-    public static double ColumnWidth(double width, int columns, double spacing)
-    {
-        if (!double.IsFinite(width) || width <= 0) return 0;
-        var count = Math.Max(1, columns);
-        return Math.Max(0, (width - Usable(spacing) * (count - 1)) / count);
     }
 
     private static double Usable(double value) => double.IsFinite(value) && value > 0 ? value : 0;
