@@ -58,6 +58,10 @@
                                      Fill="{x:Bind StatusBrush}" Stroke="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                                      StrokeThickness="1" Visibility="{x:Bind IncidentVisibility}"
                                      ToolTipService.ToolTip="{x:Bind StatusDescription}"/>
+                            <!-- An additional account's initial, in the gap beside the logo so it covers nothing; the main account has none -->
+                            <TextBlock Text="{x:Bind AccountMark}" FontSize="9" FontWeight="SemiBold" Margin="14,-6,-12,0"
+                                       HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="{x:Bind AccountMarkVisibility}"
+                                       Foreground="{ThemeResource TextFillColorPrimaryBrush}"/>
                         </Grid>
 
                         <controls:UsageMeter

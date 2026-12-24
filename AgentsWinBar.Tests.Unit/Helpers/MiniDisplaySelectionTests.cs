@@ -75,6 +75,17 @@ public class MiniDisplaySelectionTests
     }
 
     [TestMethod]
+    [DataRow(null, "")]
+    [DataRow("  ", "")]
+    [DataRow("Extra", "E")]
+    [DataRow(" work", "W")]
+    [DataRow("🎓 Uni", "🎓")]
+    public void AccountMark_ForAReading_IsTheLabelsInitialOrEmptyForTheMainAccount(string? label, string expected)
+    {
+        MiniDisplaySelection.AccountMark(new UsageData { Provider = "claude", AccountLabel = label }).Should().Be(expected);
+    }
+
+    [TestMethod]
     public void HasContent_WhenOnlyDisabledProvidersAreShown_IsFalse()
     {
         var settings = new AppSettings { Providers = Configs() };

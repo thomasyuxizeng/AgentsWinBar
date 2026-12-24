@@ -21,6 +21,9 @@ namespace AgentsWinBar;
 public sealed class OverlayRow : InPlaceRow
 {
     public string Name { get; set; } = string.Empty;
+    /// <summary>An additional account's initial, shown on the logo; empty for the main account.</summary>
+    [KeepOnUpdate] public string AccountMark { get; set; } = string.Empty;
+    public Visibility AccountMarkVisibility => AccountMark.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public Microsoft.UI.Xaml.Media.Brush StatusBrush { get; set; } = null!;
     public Visibility IncidentVisibility { get; set; }
     public string StatusDescription { get; set; } = string.Empty;
@@ -674,6 +677,7 @@ public sealed partial class OverlayWindow : Window
         return new OverlayRow
         {
             Name = ProviderIcons.GetDisplayName(data),
+            AccountMark = MiniDisplaySelection.AccountMark(data),
             Icon = ProviderIcons.GetGeometry(data.Provider),
             StatusBrush = Controls.ProviderStatusVisuals.Brush(data.ServiceStatus),
             IncidentVisibility = ProviderStatusPresentation.IsIncident(data.ServiceStatus) ? Visibility.Visible : Visibility.Collapsed,

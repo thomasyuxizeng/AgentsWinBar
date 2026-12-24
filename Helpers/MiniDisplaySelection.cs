@@ -1,3 +1,4 @@
+using System.Globalization;
 using AgentsWinBar.Models;
 
 namespace AgentsWinBar.Helpers;
@@ -23,6 +24,16 @@ public static class MiniDisplaySelection
             })
             .OfType<T>()
             .ToList();
+    }
+
+    /// <summary>
+    /// The initial shown on a provider's logo while a mini display shows an additional account, so it cannot be taken for
+    /// the main one ("Work" is "W"); empty for the main account.
+    /// </summary>
+    public static string AccountMark(UsageData reading)
+    {
+        var label = reading.AccountLabel?.Trim();
+        return string.IsNullOrEmpty(label) ? string.Empty : StringInfo.GetNextTextElement(label).ToUpperInvariant();
     }
 
     /// <summary>Whether <paramref name="display"/> has a provider to show: an enabled provider not set to None.</summary>

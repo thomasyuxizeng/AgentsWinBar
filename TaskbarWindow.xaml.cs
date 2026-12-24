@@ -25,6 +25,9 @@ namespace AgentsWinBar;
 public sealed class TaskbarItem : InPlaceRow
 {
     public string Name { get; set; } = string.Empty;
+    /// <summary>An additional account's initial, shown on the logo; empty for the main account.</summary>
+    [KeepOnUpdate] public string AccountMark { get; set; } = string.Empty;
+    public Visibility AccountMarkVisibility => AccountMark.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public Microsoft.UI.Xaml.Media.Brush StatusBrush { get; set; } = null!;
     public Visibility IncidentVisibility { get; set; }
     public string StatusDescription { get; set; } = string.Empty;
@@ -756,6 +759,7 @@ public sealed partial class TaskbarWindow : Window
             next.Add(new TaskbarItem
             {
                 Name = name,
+                AccountMark = MiniDisplaySelection.AccountMark(data),
                 Icon = inPlace ? Items[next.Count].Icon : ProviderIcons.GetGeometry(data.Provider),
                 StatusBrush = Controls.ProviderStatusVisuals.Brush(data.ServiceStatus),
                 IncidentVisibility = ProviderStatusPresentation.IsIncident(data.ServiceStatus) ? Visibility.Visible : Visibility.Collapsed,
