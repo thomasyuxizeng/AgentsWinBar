@@ -1,7 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
-using AgentsWinBar.Helpers;
 using AgentsWinBar.Models;
 using AgentsWinBar.ViewModels;
 using Microsoft.UI.Xaml;
@@ -75,17 +74,19 @@ public sealed partial class MiniDisplaysCard : UserControl
         _watched.Clear();
         _boxes.Clear();
         _labels.Clear();
+        // Keep the column headers (row 0)
         ChoicesGrid.Children.Clear();
-        ChoicesGrid.RowDefinitions.Clear();
+        ChoicesGrid.Children.Add(StripHeader);
+        ChoicesGrid.Children.Add(OverlayHeader);
+        while (ChoicesGrid.RowDefinitions.Count > 1) ChoicesGrid.RowDefinitions.RemoveAt(1);
+        var any = _providers is { Count: > 0 };
+        StripHeader.Visibility = OverlayHeader.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
         if (_providers is not { Count: > 0 } providers)
         {
             EmptyNote.Visibility = Visibility.Collapsed;
             return;
         }
 
-        ChoicesGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        AddCell(ColumnHeader("Taskbar strip"), 0, 1);
-        AddCell(ColumnHeader("Overlay"), 0, 2);
         foreach (var provider in providers)
         {
             var row = ChoicesGrid.RowDefinitions.Count;
@@ -122,36 +123,11 @@ public sealed partial class MiniDisplaysCard : UserControl
         ChoicesGrid.Children.Add(element);
     }
 
-    private static TextBlock ColumnHeader(string text) => new()
+    private FrameworkElement ProviderLabel(ProviderConfigViewModel provider)
     {
-        Text = text,
-        Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-        Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
-        TextTrimming = TextTrimming.CharacterEllipsis
-    };
-
-    private static StackPanel ProviderLabel(ProviderConfigViewModel provider)
-    {
-        var icon = new Viewbox
-        {
-            Width = 16,
-            Height = 16,
-            VerticalAlignment = VerticalAlignment.Center,
-            Child = new PathIcon
-            {
-                Data = ProviderIcons.GetGeometry(provider.Id),
-                Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorPrimaryBrush"]
-            }
-        };
-        var name = new TextBlock { Text = provider.DisplayName, VerticalAlignment = VerticalAlignment.Center };
-        return new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Spacing = 8,
-            VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(0, 0, 4, 0),
-            Children = { icon, name }
-        };
+        var label = (FrameworkElement)((DataTemplate)Resources["ProviderLabelTemplate"]).LoadContent();
+        label.DataContext = provider;
+        return label;
     }
 
     /// <summary>"Main", every additional account and "None"; the saved choice selected (main when its account is gone).</summary>
