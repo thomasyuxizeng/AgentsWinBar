@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="AgentsWinBar.Controls.NoticeRow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    IsTabStop="False" HorizontalContentAlignment="Stretch" Visibility="Collapsed">
+    <!-- What is wrong, a short fact about it and what to do, in one row -->
+    <Grid x:Name="Root" Background="Transparent" SizeChanged="OnSizeChanged">
+        <Border x:Name="CriticalBack" CornerRadius="6" Background="{ThemeResource SystemFillColorCriticalBackgroundBrush}"/>
+        <Border x:Name="CautionBack" CornerRadius="6" Background="{ThemeResource SystemFillColorCautionBackgroundBrush}" Visibility="Collapsed"/>
+        <Grid Padding="12,8" ColumnSpacing="10" MinHeight="44">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition x:Name="TitleColumn" Width="Auto"/>
+                <ColumnDefinition x:Name="FactColumn" Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <!-- The second row holds the fact and the link where the first has no room for them (Arrange) -->
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <FontIcon x:Name="CriticalIcon" FontFamily="Segoe Fluent Icons" Glyph="&#xEB90;" FontSize="14" VerticalAlignment="Center"
+                      Foreground="{ThemeResource SystemFillColorCriticalBrush}"/>
+            <FontIcon x:Name="CautionIcon" FontFamily="Segoe Fluent Icons" Glyph="&#xE7BA;" FontSize="14" VerticalAlignment="Center" Visibility="Collapsed"
+                      Foreground="{ThemeResource SystemFillColorCautionBrush}"/>
+            <TextBlock x:Name="TitleText" Grid.Column="1" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap"
+                       MaxLines="3" TextTrimming="CharacterEllipsis"/>
+            <TextBlock x:Name="FactText" Grid.Column="2" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+            <Button x:Name="ActionButton" Grid.Column="3" FontSize="12" Padding="10,3" Click="OnActionClicked" Visibility="Collapsed"/>
+            <HyperlinkButton x:Name="Link" Grid.Column="3" FontSize="12" Padding="0" Visibility="Collapsed"/>
+        </Grid>
+    </Grid>
+</UserControl>

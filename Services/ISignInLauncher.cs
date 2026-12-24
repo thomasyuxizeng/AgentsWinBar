@@ -29,10 +29,16 @@ public interface ISignInLauncher
 {
     /// <summary>Opens the sign-in for <paramref name="provider"/>. Throws for an unknown provider.</summary>
     SignInLaunchResult Launch(string provider);
+
+    /// <summary>Opens the sign-in of an additional account, whose tool has to use that account's own folder. Throws for an unknown provider.</summary>
+    SignInLaunchResult Launch(string provider, string accountFolder);
 }
 
-/// <summary>One process to start: an executable with fixed arguments, or a URL opened by the shell.</summary>
-public sealed record SignInProcess(string FileName, string Arguments, string? WorkingDirectory = null);
+/// <summary>
+/// One process to start: an executable with fixed arguments, or a URL opened by the shell. <paramref name="AccountVariables"/>: the environment
+/// variables that point the tool at <paramref name="AccountFolder"/> (an additional account).
+/// </summary>
+public sealed record SignInProcess(string FileName, string Arguments, string? WorkingDirectory = null, string? AccountFolder = null, string? AccountVariables = null);
 
 /// <summary>The bits of Windows the launcher touches, injectable so tests never start anything.</summary>
 public interface ISignInSystem

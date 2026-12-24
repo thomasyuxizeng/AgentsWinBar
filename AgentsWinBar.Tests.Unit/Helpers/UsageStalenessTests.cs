@@ -170,16 +170,23 @@ public class UsageStalenessTests
     public void Tooltip_WhenStaleWithoutReason_SaysNoNewNumbersCame() =>
         UsageStaleness.Tooltip(Shown() with { UsageIsStale = true }, Now).Should().Contain("did not return new numbers");
 
-    // Short
-
     [TestMethod]
-    public void Short_WhenFresh_IsEmpty() => UsageStaleness.Short(Shown(), Now).Should().BeEmpty();
-
-    [TestMethod]
-    public void Short_WhenOld_SaysHowOldAndWhy()
+    public void OldReadingUtc_IsTheLastGoodReadingOnlyWhileOldNumbersAreShown()
     {
-        var old = Shown() with { LastSuccessfulFetch = Now.AddHours(-19) };
-        UsageStaleness.Short(old with { SignInExpired = true }, Now).Should().Be("19h old · sign-in expired");
-        UsageStaleness.Short(old with { UsageIsStale = true }, Now).Should().Be("19h old");
+        var read = Now.AddHours(-19);
+        var data = Shown() with { LastSuccessfulFetch = read };
+        UsageStaleness.OldReadingUtc(data).Should().BeNull();
+        UsageStaleness.OldReadingUtc(data with { UsageIsStale = true }).Should().Be(read);
+        UsageStaleness.OldReadingUtc(data with { SignInExpired = true }).Should().Be(read);
+        UsageStaleness.OldReadingUtc(null).Should().BeNull();
+    }
+
+    [TestMethod]
+    public void IsSignedOut_WhenMissingOrExpired_IsTrue()
+    {
+        UsageStaleness.IsSignedOut(Shown() with { AuthRequired = true }).Should().BeTrue();
+        UsageStaleness.IsSignedOut(Shown() with { SignInExpired = true }).Should().BeTrue();
+        UsageStaleness.IsSignedOut(Shown()).Should().BeFalse();
+        UsageStaleness.IsSignedOut(null).Should().BeFalse();
     }
 }

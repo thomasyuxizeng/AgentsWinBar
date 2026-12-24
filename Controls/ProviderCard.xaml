@@ -11,7 +11,7 @@
     <!-- A button: the card opens its details by mouse, touch and keyboard, and a screen reader gets the whole card in one line -->
     <Button
         x:Name="CardButton"
-        Padding="12,10"
+        Padding="10,10"
         HorizontalAlignment="Stretch"
         HorizontalContentAlignment="Stretch"
         Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
@@ -22,22 +22,27 @@
         <Grid>
 
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>  <!-- Header: Icon, Name, Status indicator -->
+            <RowDefinition Height="Auto"/>  <!-- Header -->
             <RowDefinition Height="Auto"/>  <!-- Session bar section -->
             <RowDefinition Height="Auto"/>  <!-- Weekly bar section -->
             <RowDefinition Height="Auto"/>  <!-- Extra windows (e.g. Fable only, Claude and GPT quota) -->
             <RowDefinition Height="Auto"/>  <!-- Local cost estimate -->
         </Grid.RowDefinitions>
 
-        <!-- Header: Icon, Name, Status indicator -->
-        <Grid Grid.Row="0" Margin="0,0,0,8">
+        <!-- Which account, then the headings of the columns below; an account that needs attention has its state there instead, and
+             the headings in a row of their own -->
+        <Grid Grid.Row="0" x:Name="HeaderGrid" Margin="0,0,0,8" RowSpacing="6">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
 
-            <!-- Icon and name; a long account label ends in an ellipsis before the status (the tooltip has it in full) -->
+            <!-- Icon and name; a long account label ends in an ellipsis before the corner (the tooltip has it in full) -->
             <Viewbox
                 Width="16"
                 Height="16"
@@ -45,36 +50,36 @@
                 VerticalAlignment="Center">
                 <PathIcon x:Name="ProviderIcon" Foreground="{ThemeResource TextFillColorPrimaryBrush}"/>
             </Viewbox>
-            <TextBlock
-                Grid.Column="1"
-                x:Name="ProviderName"
-                Margin="0,0,8,0"
-                FontWeight="SemiBold"
-                FontSize="13"
-                TextTrimming="CharacterEllipsis"
-                VerticalAlignment="Center"/>
-
-            <!-- Status indicator (right aligned) -->
-            <Grid Grid.Column="2" VerticalAlignment="Center">
-                <!-- Provider service health (neutral when unavailable) -->
-                <Ellipse
-                    x:Name="StatusNormal"
-                    Width="8"
-                    Height="8"
-                    Fill="#9CA3AF"
-                    Visibility="Collapsed"/>
+            <Grid Grid.Column="1" ColumnSpacing="6" HorizontalAlignment="Left" VerticalAlignment="Center">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock
+                    x:Name="ProviderName"
+                    FontWeight="SemiBold"
+                    FontSize="13"
+                    TextTrimming="CharacterEllipsis"
+                    VerticalAlignment="Center"/>
                 <!-- Loading state: small spinner. Active only while shown (see ProviderCard.UpdateUI): the card is updated
                      in place, and a collapsed but active ring would keep animating -->
                 <ProgressRing
                     x:Name="StatusLoading"
-                    Width="14"
-                    Height="14"
+                    Grid.Column="1"
+                    Width="12"
+                    Height="12"
+                    MinWidth="12"
+                    MinHeight="12"
                     IsActive="False"
                     Visibility="Collapsed"/>
             </Grid>
+            <local:StateChip x:Name="StateChip" Grid.Column="2" Margin="8,0,0,0" HorizontalAlignment="Right" VerticalAlignment="Center" Visibility="Collapsed"/>
+            <TextBlock x:Name="StateDetailText" Grid.Row="1" Grid.ColumnSpan="2" FontSize="12" TextTrimming="CharacterEllipsis"
+                       VerticalAlignment="Bottom" Foreground="{ThemeResource SystemFillColorCautionBrush}"/>
+            <local:WindowCaptions x:Name="Captions" Grid.Column="2" VerticalAlignment="Bottom" IsHitTestVisible="False"/>
         </Grid>
 
-        <!-- One window: its name, pace and numbers, over its bar -->
+        <!-- One window: its name and numbers, over its bar -->
         <StackPanel Grid.Row="1" x:Name="SessionSection" Spacing="4">
             <local:WindowHeader x:Name="SessionHeader"/>
             <local:UsageMeter x:Name="SessionMeter" Height="8"/>
@@ -99,13 +104,17 @@
             <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="local:CardExtraRow">
                     <StackPanel Spacing="4">
+                        <!-- Over the first window of a pool of its own ("Claude and GPT models") -->
+                        <TextBlock Text="{x:Bind Group}" FontSize="12" FontWeight="SemiBold" Margin="0,4,0,2" TextTrimming="CharacterEllipsis"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   Visibility="{x:Bind GroupVisibility}"/>
                         <local:WindowHeader Line="{x:Bind Line}"/>
                         <local:UsageMeter
                             Height="8"
-                            Accent="{x:Bind Accent}"
-                            Percent="{x:Bind Percent}"
-                            TimePercent="{x:Bind TimePercent}"
-                            HeadingPercent="{x:Bind Line.HeadingPercent}"
+                            Percent="{x:Bind Line.UsedPercent}"
+                            ForecastPercent="{x:Bind Line.ForecastPercent}"
+                            RunsOut="{x:Bind Line.RunsOut}"
+                            Accent="{x:Bind Line.Accent}"
                             Tip="{x:Bind Line.Tip}"
                             ResetFromPercent="{x:Bind ResetFromUsedPercent}"
                             ResetDetectedAtUtc="{x:Bind ResetDetectedAtUtc}"/>
@@ -115,17 +124,14 @@
         </ItemsControl>
 
         <StackPanel Grid.Row="4" x:Name="NotesPanel" Margin="0,10,0,0" Spacing="2" Visibility="Collapsed">
-            <!-- Last-known-good usage numbers (a refresh failed or the sign-in expired): how old they are and why, in full in the tooltip -->
-            <!-- A grid, not a horizontal StackPanel, so a long caption wraps inside the card instead of being cut off -->
-            <Grid x:Name="UsageStaleRow" ColumnSpacing="4" Visibility="Collapsed">
+            <!-- An incident at the provider itself: the dot in its colour, then what it is -->
+            <Grid x:Name="IncidentRow" ColumnSpacing="6" Margin="0,0,0,4" Visibility="Collapsed" Background="Transparent">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
-                <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE7BA;" FontSize="12" VerticalAlignment="Top" Margin="0,2,0,0"
-                          Foreground="{ThemeResource SystemFillColorCautionBrush}"/>
-                <TextBlock x:Name="UsageStaleText" Grid.Column="1" FontSize="12" TextWrapping="Wrap"
-                           Foreground="{ThemeResource SystemFillColorCautionBrush}"/>
+                <Ellipse x:Name="IncidentDot" Width="8" Height="8" Margin="0,5,0,0" VerticalAlignment="Top"/>
+                <TextBlock x:Name="IncidentText" Grid.Column="1" FontSize="12" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"/>
             </Grid>
             <!-- Last-known-good cost totals: say so instead of looking fresh -->
             <Grid x:Name="CostStaleRow" ColumnSpacing="4" Visibility="Collapsed">
@@ -141,25 +147,14 @@
             <local:ValueTable x:Name="CostSummary" Visibility="Collapsed"/>
         </StackPanel>
 
-        <!-- In place of the bars while there are no numbers: why (a problem has a warning mark) -->
-        <Grid Grid.Row="1" x:Name="NoNumbersPanel" ColumnSpacing="6" Visibility="Collapsed" Background="Transparent">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="*"/>
-            </Grid.ColumnDefinitions>
-            <FontIcon
-                x:Name="NoNumbersMark"
-                FontFamily="Segoe Fluent Icons"
-                Glyph="&#xE7BA;"
-                FontSize="12"
-                Foreground="{ThemeResource SystemFillColorCautionBrush}"/>
-            <TextBlock
-                Grid.Column="1"
-                x:Name="NoNumbersText"
-                TextWrapping="Wrap"
-                Style="{StaticResource CaptionTextBlockStyle}"
-                Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-        </Grid>
+        <!-- In place of the bars while there are no numbers: why -->
+        <TextBlock
+            Grid.Row="1"
+            x:Name="NoNumbersText"
+            TextWrapping="Wrap"
+            Visibility="Collapsed"
+            Style="{StaticResource CaptionTextBlockStyle}"
+            Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
 
         </Grid>
     </Button>

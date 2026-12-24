@@ -1,4 +1,5 @@
 using AgentsWinBar.Models;
+using AgentsWinBar.Views;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -11,9 +12,9 @@ namespace AgentsWinBar.Controls;
 /// </summary>
 public sealed record CardExtraRow
 {
-    public Helpers.WindowAccent Accent { get; set; }
-    public double Percent { get; set; }
-    public double TimePercent { get; set; } = -1;
+    /// <summary>Over the first window of a pool of its own; empty for the others.</summary>
+    public string Group { get; set; } = string.Empty;
+    public Visibility GroupVisibility => Group.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public Helpers.WindowLine Line { get; set; } = Helpers.WindowLine.Empty;
     public DateTime? ResetDetectedAtUtc { get; set; }
     public double? ResetFromUsedPercent { get; set; }
@@ -85,13 +86,14 @@ public sealed partial class ProviderCard : UserControl
             // Only a label can be too long for the header
             ToolTipService.SetToolTip(ProviderName, string.IsNullOrWhiteSpace(Data.AccountLabel) ? null : name);
         }
-        var narration = Helpers.CardNarration.Card(name, Data, DateTime.UtcNow);
+        var now = DateTime.UtcNow;
+        var narration = Helpers.CardNarration.Card(name, Data, now);
         if (!string.Equals(AutomationProperties.GetName(CardButton), narration, StringComparison.Ordinal)) AutomationProperties.SetName(CardButton, narration);
 
         CostSummary.Visibility = Data.Cost?.HasData == true ? Visibility.Visible : Visibility.Collapsed;
         CostSummary.SetRows(Data.Cost != null ? Helpers.CostFormatter.CardRows(Data.Cost) : []);
         ToolTipService.SetToolTip(CostSummary, Data.Cost != null
-            ? Helpers.CostFormatter.Summary(Data.Cost) + "\nList-price estimates, not billing." : null);
+            ? Helpers.CostFormatter.Summary(Data.Cost) + "\nAt list prices, not your bill." : null);
         var costFrom = Data.Cost?.LastSuccessfulFetch ?? Data.Cost?.FetchedAt;
         var costStale = Data.Cost is { HasData: true, IsStale: true } ? $"Costs {Helpers.StaleCaption.Old(costFrom, DateTime.UtcNow)}" : string.Empty;
         CostStaleText.Text = costStale;
@@ -99,32 +101,30 @@ public sealed partial class ProviderCard : UserControl
         ToolTipService.SetToolTip(CostStaleRow, costStale.Length > 0
             ? $"{Helpers.StaleCaption.CostText(true, costFrom, DateTime.UtcNow)}\n{Data.Cost?.StaleReason}".TrimEnd() : null);
 
-        // Usage numbers that could not be refreshed: say how old they are (empty while fresh, and during the first refresh after start-up)
-        var usageStale = Helpers.UsageStaleness.Short(Data, DateTime.UtcNow);
-        UsageStaleText.Text = usageStale;
-        UsageStaleRow.Visibility = usageStale.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        ToolTipService.SetToolTip(UsageStaleRow, usageStale.Length > 0
-            ? $"{Helpers.UsageStaleness.Caption(Data, DateTime.UtcNow)}\n{Helpers.UsageStaleness.Tooltip(Data, DateTime.UtcNow)}" : null);
+        // What is wrong with the account, in the corner; the headings give way to it
+        var state = Helpers.CardNarration.State(Data, now);
+        StateChip.Set(state?.Mark ?? Helpers.PaceMark.None, state?.Text ?? string.Empty);
+        DashboardFormat.SetText(StateDetailText, Helpers.CardNarration.StateDetail(Data, now));
+        var stateTip = string.Join('\n', new[] { Helpers.UsageStaleness.Caption(Data, now), Helpers.UsageStaleness.Tooltip(Data, now) }.Where(t => t.Length > 0));
+        if (stateTip.Length == 0 && state != null) stateTip = Helpers.CardNarration.ProblemDetail(Data);
+        ToolTipService.SetToolTip(StateChip, stateTip.Length > 0 ? stateTip : null);
+        Grid.SetRow(Captions, state != null ? 1 : 0);
+
+        var incident = Helpers.ProviderStatusPresentation.IsIncident(Data.ServiceStatus);
+        DashboardFormat.SetVisible(IncidentRow, incident);
+        if (incident)
+        {
+            IncidentDot.Fill = ProviderStatusVisuals.Brush(Data.ServiceStatus);
+            DashboardFormat.SetText(IncidentText, Helpers.ProviderStatusPresentation.Description(Data.ServiceStatus));
+            ToolTipService.SetToolTip(IncidentRow, Helpers.StatusDetailCaption.Tooltip(Data.ServiceStatus, now));
+        }
 
         // Collapsed as a whole when it has nothing to say, or its margin would leave a gap under the bars
-        NotesPanel.Visibility = usageStale.Length > 0 || Data.Cost?.HasData == true ? Visibility.Visible : Visibility.Collapsed;
+        NotesPanel.Visibility = incident || Data.Cost?.HasData == true ? Visibility.Visible : Visibility.Collapsed;
 
         var isLoading = Data.IsLoading;
 
-        // Update status indicator
-        StatusNormal.Visibility = Visibility.Collapsed;
-        StatusLoading.Visibility = Visibility.Collapsed;
-        StatusNormal.Fill = ProviderStatusVisuals.Brush(Data.ServiceStatus);
-        ToolTipService.SetToolTip(StatusNormal, Helpers.StatusDetailCaption.Tooltip(Data.ServiceStatus, DateTime.UtcNow));
-
-        if (isLoading)
-        {
-            StatusLoading.Visibility = Visibility.Visible;
-        }
-        else
-        {
-            StatusNormal.Visibility = Visibility.Visible;
-        }
+        DashboardFormat.SetVisible(StatusLoading, isLoading);
         // Spin only while visible: a collapsed ring that stays active keeps the compositor drawing frames
         if (StatusLoading.IsActive != isLoading) StatusLoading.IsActive = isLoading;
 
@@ -136,13 +136,12 @@ public sealed partial class ProviderCard : UserControl
         // Extra windows (Fable, External, ...) get their own bars under session/weekly
         var extras = hasAnyData ? Data.ExtraWindows : [];
 
-        var now = DateTime.UtcNow;
-        var extraRows = extras.Select(x => new CardExtraRow
+        var oldReading = Helpers.UsageStaleness.OldReadingUtc(Data);
+        var firstExternal = extras.FirstOrDefault(x => Helpers.WindowTitles.IsExternal(x.Title));
+        var extraRows = extras.OrderBy(x => Helpers.WindowTitles.IsExternal(x.Title)).Select(x => new CardExtraRow
         {
-            Accent = Helpers.WindowAccents.FromTitle(x.Title),
-            Percent = x.Window.Percent,
-            TimePercent = x.Window.ElapsedPercent ?? -1,
-            Line = Helpers.WindowLine.For(x.Title, x.Window, now),
+            Group = ReferenceEquals(x, firstExternal) ? Helpers.WindowTitles.ExternalGroup : string.Empty,
+            Line = Helpers.WindowLine.For(x.Title, x.Window, now, oldReadingUtc: oldReading) with { Title = Helpers.WindowTitles.InGroup(x.Title) },
             ResetDetectedAtUtc = x.Window.ResetDetectedAtUtc,
             ResetFromUsedPercent = x.Window.ResetFromUsedPercent
         }).ToList();
@@ -154,17 +153,20 @@ public sealed partial class ProviderCard : UserControl
         }
         ExtraList.Visibility = extras.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
+        DashboardFormat.SetVisible(Captions, hasAnyData);
+        DashboardFormat.SetVisible(StateDetailText, hasAnyData && StateDetailText.Text.Length > 0);
+        SessionSection.Opacity = WeeklySection.Opacity = ExtraList.Opacity = oldReading != null ? DashboardFormat.OldNumbersOpacity : 1;
         if (hasAnyData)
         {
             // Show data sections
-            NoNumbersPanel.Visibility = Visibility.Collapsed;
+            NoNumbersText.Visibility = Visibility.Collapsed;
             WeeklySection.Margin = new Thickness(0, hasSessionData ? 10 : 0, 0, 0);
 
             // Session data
             if (hasSessionData)
             {
                 SessionSection.Visibility = Visibility.Visible;
-                ShowWindow(SessionHeader, SessionMeter, Data.SessionLabel, Data.Session!, now);
+                ShowWindow(SessionHeader, SessionMeter, Data.SessionLabel, Data.Session!, now, oldReading);
             }
             else
             {
@@ -175,7 +177,7 @@ public sealed partial class ProviderCard : UserControl
             if (hasWeeklyData)
             {
                 WeeklySection.Visibility = Visibility.Visible;
-                ShowWindow(WeeklyHeader, WeeklyMeter, Data.WeeklyLabel, Data.Weekly!, now);
+                ShowWindow(WeeklyHeader, WeeklyMeter, Data.WeeklyLabel, Data.Weekly!, now, oldReading);
             }
             else
             {
@@ -187,24 +189,18 @@ public sealed partial class ProviderCard : UserControl
             // Nothing to draw: say why (signed out, failed, still loading, nothing reported)
             SessionSection.Visibility = Visibility.Collapsed;
             WeeklySection.Visibility = Visibility.Collapsed;
-            NoNumbersPanel.Visibility = Visibility.Visible;
-            NoNumbersText.Text = Helpers.CardNarration.NoNumbers(Data);
-            var problem = Helpers.CardNarration.IsProblem(Data);
-            NoNumbersMark.Visibility = problem ? Visibility.Visible : Visibility.Collapsed;
-            NoNumbersPanel.ColumnSpacing = problem ? 6 : 0;
-            var detail = problem ? Helpers.CardNarration.ProblemDetail(Data) : string.Empty;
-            ToolTipService.SetToolTip(NoNumbersPanel, detail.Length > 0 ? detail : null);
+            DashboardFormat.SetText(NoNumbersText, Helpers.CardNarration.NoNumbers(Data));
+            DashboardFormat.SetVisible(NoNumbersText, NoNumbersText.Text.Length > 0);
         }
+        // A signed-out card can be its header alone
+        HeaderGrid.Margin = new Thickness(0, 0, 0, hasAnyData || NoNumbersText.Text.Length > 0 ? 8 : NotesPanel.Visibility == Visibility.Visible ? -2 : 0);
     }
 
-    private static void ShowWindow(WindowHeader header, UsageMeter meter, string label, UsageWindow window, DateTime now)
+    private static void ShowWindow(WindowHeader header, UsageMeter meter, string label, UsageWindow window, DateTime now, DateTime? oldReading)
     {
-        var line = Helpers.WindowLine.For(label, window, now);
+        var line = Helpers.WindowLine.For(label, window, now, oldReadingUtc: oldReading);
         header.Line = line;
-        meter.Percent = window.Percent;
-        meter.TimePercent = window.ElapsedPercent ?? -1;
-        meter.HeadingPercent = line.HeadingPercent;
-        meter.Tip = line.Tip;
+        meter.Show(line);
         meter.ResetFromPercent = window.ResetFromUsedPercent;
         meter.ResetDetectedAtUtc = window.ResetDetectedAtUtc;
     }

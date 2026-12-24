@@ -31,7 +31,39 @@ public sealed class SignInLauncher(ISignInSystem system, ILogger<SignInLauncher>
     public SignInLaunchResult Launch(string provider)
     {
         var id = ProviderConstants.ValidateAndNormalize(provider);
-        foreach (var (route, process, description) in Routes(id))
+        return TryEach(id, Routes(id));
+    }
+
+    public SignInLaunchResult Launch(string provider, string accountFolder)
+    {
+        var id = ProviderConstants.ValidateAndNormalize(provider);
+        return TryEach(id, AccountRoutes(id, accountFolder));
+    }
+
+    /// <summary>
+    /// The tool's own sign-in with its folder set to the account's. Only a Command Prompt the app starts itself: the folder is handed over
+    /// in the environment, never on a command line, and Windows Terminal, the desktop app and a web page would not pass it on.
+    /// </summary>
+    internal IEnumerable<(SignInRoute Route, SignInProcess Process, string Description)> AccountRoutes(string id, string folder)
+    {
+        if (!Path.IsPathFullyQualified(folder)) yield break;
+        var (command, title, arguments, prompt, variables) = id switch
+        {
+            "claude" => ("claude", "Claude sign-in", "auth login", string.Empty, "CLAUDE_CONFIG_DIR"),
+            "gemini" => ("agy", "Antigravity sign-in", string.Empty, AgyPrompt, "USERPROFILE;HOME"),
+            _ => (string.Empty, string.Empty, string.Empty, string.Empty, string.Empty)
+        };
+        if (command.Length == 0 || system.FindOnPath(command) is not { } executable) yield break;
+        foreach (var (route, process, description) in Terminal(title, executable, arguments, prompt))
+        {
+            if (route == SignInRoute.CommandPrompt)
+                yield return (route, process with { AccountFolder = folder, AccountVariables = variables }, description);
+        }
+    }
+
+    private SignInLaunchResult TryEach(string id, IEnumerable<(SignInRoute Route, SignInProcess Process, string Description)> routes)
+    {
+        foreach (var (route, process, description) in routes)
         {
             try
             {
@@ -162,6 +194,12 @@ public sealed class WindowsSignInSystem : ISignInSystem
             info.UseShellExecute = false;
             info.WorkingDirectory = folder;
             info.Environment["NoDefaultCurrentDirectoryInExePath"] = "1";
+            if (process is { AccountFolder.Length: > 0, AccountVariables.Length: > 0 })
+            {
+                foreach (var variable in process.AccountVariables.Split(';')) info.Environment[variable] = process.AccountFolder;
+                // As in AgySignInRenewal: without it agy keeps this account's sign-in in the one shared Windows credential
+                if (process.AccountVariables.Contains("USERPROFILE", StringComparison.Ordinal)) info.Environment["AGY_CLI_FORCE_FILE_TOKEN_STORAGE"] = "1";
+            }
         }
         return info;
     }

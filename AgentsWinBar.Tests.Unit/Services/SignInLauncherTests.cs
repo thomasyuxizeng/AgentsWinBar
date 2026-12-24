@@ -122,6 +122,41 @@ public class SignInLauncherTests
     }
 
     [TestMethod]
+    [DataRow("claude", "claude", "CLAUDE_CONFIG_DIR")]
+    [DataRow("gemini", "agy", "USERPROFILE;HOME")]
+    public void Launch_ForAnAdditionalAccount_HandsItsFolderOverInTheEnvironmentOnly(string provider, string tool, string variables)
+    {
+        const string folder = @"C:\Users\Test\accounts\work & home";
+        _system.OnPath.UnionWith([tool, "wt"]);
+
+        Launcher().Launch(provider, folder).Route.Should().Be(SignInRoute.CommandPrompt);
+
+        var started = _system.Started.Single();
+        started.FileName.Should().Be(Cmd);
+        started.Arguments.Should().NotContain("accounts");
+        var info = WindowsSignInSystem.CreateStartInfo(started);
+        info.UseShellExecute.Should().BeFalse();
+        foreach (var variable in variables.Split(';')) info.Environment[variable].Should().Be(folder);
+        info.Environment.ContainsKey("AGY_CLI_FORCE_FILE_TOKEN_STORAGE").Should().Be(provider == "gemini");
+    }
+
+    [TestMethod]
+    [DataRow("claude", @"C:\accounts\work", false)]   // the tool is not installed
+    [DataRow("claude", "work", true)]                // not a full path
+    [DataRow("codex", @"C:\accounts\work", true)]    // has no additional accounts
+    public void Launch_ForAnAdditionalAccountThatCannotBeOpened_StartsNothing(string provider, string folder, bool installed)
+    {
+        if (installed) _system.OnPath.Add(provider);
+
+        Launcher().Launch(provider, folder).Started.Should().BeFalse();
+        _system.Attempts.Should().BeEmpty();
+    }
+
+    [TestMethod]
+    public void Launch_WhenProviderUnknown_Throws() =>
+        FluentActions.Invoking(() => Launcher().Launch("other", @"C:\accounts\work")).Should().Throw<ArgumentException>();
+
+    [TestMethod]
     [DataRow("claude", "https://code.claude.com/docs/en/setup")]
     [DataRow("codex", "https://developers.openai.com/codex/cli/")]
     public void Launch_WhenToolNotOnPath_OpensSetupPageInBrowser(string provider, string url)

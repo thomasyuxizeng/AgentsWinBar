@@ -23,7 +23,7 @@
         <ScrollViewer x:Name="ProvidersScroll" Grid.Row="0">
             <!-- Top, not stretched to the viewport: its height is the cards' own, which the window fits to. A margin here rather
                  than padding on the scroller, which would cut the cards off short of its edges -->
-            <ItemsControl x:Name="ProvidersItemsControl" ItemsSource="{x:Bind Slots}" VerticalAlignment="Top" Margin="14" IsTabStop="False"
+            <ItemsControl x:Name="ProvidersItemsControl" ItemsSource="{x:Bind Slots}" VerticalAlignment="Top" Margin="10,12" IsTabStop="False"
                           SizeChanged="OnCardsSizeChanged">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>

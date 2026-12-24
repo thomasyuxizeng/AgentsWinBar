@@ -20,6 +20,12 @@ public static class UsageStaleness
         data != null && !data.UsageAwaitsFirstRefresh && ShowsNumbers(data) &&
         (data.UsageIsStale || data.AuthRequired || data.SignInExpired);
 
+    /// <summary>When the numbers shown were read, if they are old (see <see cref="IsOld"/>); null while they are fresh.</summary>
+    public static DateTime? OldReadingUtc(UsageData? data) => IsOld(data) ? DashboardValues.Utc(data!.LastSuccessfulFetch ?? data.FetchedAt) : null;
+
+    /// <summary>The account has no working sign-in: missing, rejected or expired.</summary>
+    public static bool IsSignedOut(UsageData? data) => data is { AuthRequired: true } or { SignInExpired: true };
+
     /// <summary>Why the reading is old, in a few words; empty when no reason is known.</summary>
     public static string Reason(UsageData? data) =>
         data == null ? string.Empty
@@ -38,14 +44,6 @@ public static class UsageStaleness
         var text = StaleCaption.Text(true, data!.LastSuccessfulFetch ?? data.FetchedAt, nowUtc);
         var reason = Reason(data);
         return reason.Length > 0 ? $"{text} · {reason}" : text;
-    }
-
-    /// <summary>The card's own short form, beside a warning mark: "19h old · sign-in expired". Empty when the reading is not old.</summary>
-    public static string Short(UsageData? data, DateTime nowUtc)
-    {
-        if (!IsOld(data)) return string.Empty;
-        var age = StaleCaption.Old(data!.LastSuccessfulFetch ?? data.FetchedAt, nowUtc);
-        return Reason(data) is { Length: > 0 } reason ? $"{age} · {reason}" : age;
     }
 
     /// <summary>The longer explanation for a tooltip; empty when the reading is not old or there is nothing to add.</summary>

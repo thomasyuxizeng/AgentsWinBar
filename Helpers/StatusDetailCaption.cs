@@ -3,8 +3,7 @@ using AgentsWinBar.Models;
 namespace AgentsWinBar.Helpers;
 
 /// <summary>
-/// Pure display strings for the incident detail, the status-dot tooltips, the "Last fetched" line and the
-/// "showing last-known data" note. Thin x:Bind wrappers live in DashboardFormat.
+/// Pure display strings for the incident detail, the status-dot tooltips and the "Last fetched" line. Thin x:Bind wrappers live in DashboardFormat.
 /// </summary>
 public static class StatusDetailCaption
 {
@@ -69,10 +68,4 @@ public static class StatusDetailCaption
         if (lastSuccessUtc is not { } at) return text + "last good reading time unknown";
         return StaleCaption.Age(at, nowUtc) == fetchedAgo ? text + "showing last good reading" : text + $"last good reading {StaleCaption.Age(at, nowUtc)}";
     }
-
-    /// <summary>"Showing last-known data from 9m ago" when stale usage is displayed; empty otherwise.</summary>
-    public static string LastKnownData(bool usageIsStale, bool hasUsageShown, DateTime? lastSuccessUtc, DateTime nowUtc) =>
-        !usageIsStale || !hasUsageShown ? string.Empty
-        : lastSuccessUtc is { } at ? $"Showing last-known data from {StaleCaption.Age(at, nowUtc)}"
-        : "Showing last-known data";
 }

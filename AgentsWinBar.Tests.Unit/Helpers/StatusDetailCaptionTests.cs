@@ -140,21 +140,4 @@ public class StatusDetailCaptionTests
     public void FetchedWhenStale_UnknownLastSuccess_SaysUnknown() =>
         StatusDetailCaption.FetchedWhenStale("Sun 11 Oct, 3:34 AM", Now.AddMinutes(-9), true, null, Now)
             .Should().Be("Fetched Sun 11 Oct, 3:34 AM · 9m ago · Stale, last good reading time unknown");
-
-    // LastKnownData
-
-    [TestMethod]
-    public void LastKnownData_NotStaleOrNothingShown_IsEmpty()
-    {
-        StatusDetailCaption.LastKnownData(false, true, Now.AddMinutes(-9), Now).Should().BeEmpty();
-        StatusDetailCaption.LastKnownData(true, false, Now.AddMinutes(-9), Now).Should().BeEmpty();
-    }
-
-    [TestMethod]
-    public void LastKnownData_StaleAndShown_SaysFromAge() =>
-        StatusDetailCaption.LastKnownData(true, true, Now.AddMinutes(-9), Now).Should().Be("Showing last-known data from 9m ago");
-
-    [TestMethod]
-    public void LastKnownData_UnknownTime_OmitsAge() =>
-        StatusDetailCaption.LastKnownData(true, true, null, Now).Should().Be("Showing last-known data");
 }

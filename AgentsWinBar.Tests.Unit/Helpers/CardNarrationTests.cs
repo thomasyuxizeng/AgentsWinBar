@@ -12,21 +12,40 @@ public class CardNarrationTests
     private static UsageWindow Window(double percent) => new() { ReportedPercent = percent, ResetIn = "Resets soon" };
 
     [TestMethod]
-    public void NoNumbers_SaysWhy()
+    public void NoNumbers_SaysWhatTheCornerChipLeavesOut()
     {
         CardNarration.NoNumbers(Empty).Should().Be("No usage yet");
         CardNarration.NoNumbers(Empty with { IsLoading = true }).Should().Be("Reading usage…");
-        CardNarration.NoNumbers(Empty with { Error = "Timed out", IsLoading = true }).Should().Be("Couldn't load usage");
-        CardNarration.NoNumbers(Empty with { Error = "401", SignInExpired = true }).Should().Be("Sign-in expired");
-        CardNarration.NoNumbers(Empty with { Error = "401", AuthRequired = true }).Should().Be("Sign-in needed");
+        CardNarration.NoNumbers(Empty with { Error = "Timed out", IsLoading = true }).Should().Be("No answer");
+        CardNarration.NoNumbers(Empty with { Error = "401", SignInExpired = true }).Should().BeEmpty();
+        CardNarration.NoNumbers(Empty with { Error = "401", AuthRequired = true }).Should().BeEmpty();
     }
 
     [TestMethod]
-    public void IsProblem_WhenOnlyWaiting_IsFalse()
+    public void State_WhenAllIsWell_IsNull()
     {
-        CardNarration.IsProblem(Empty).Should().BeFalse();
-        CardNarration.IsProblem(Empty with { IsLoading = true }).Should().BeFalse();
-        CardNarration.IsProblem(Empty with { AuthRequired = true }).Should().BeTrue();
+        CardNarration.State(Empty with { Session = Window(5) }, Now).Should().BeNull();
+        CardNarration.State(Empty with { IsLoading = true }, Now).Should().BeNull();
+    }
+
+    [TestMethod]
+    public void State_SignedOutComesFirst_AndTheAgeGoesUnderIt()
+    {
+        var data = Empty with { Session = Window(5), SignInExpired = true, Error = "401", LastSuccessfulFetch = Now.AddHours(-19) };
+
+        CardNarration.State(data, Now)!.Text.Should().Be("Signed out");
+        CardNarration.StateDetail(data, Now).Should().Be("19h old");
+        CardNarration.StateDetail(Empty with { AuthRequired = true }, Now).Should().BeEmpty();
+    }
+
+    [TestMethod]
+    public void State_WhenARefreshFailed_IsTheAgeOfTheNumbers_OrTheFailureWithoutAny()
+    {
+        var data = Empty with { Session = Window(5), Error = "HTTP 503", UsageIsStale = true, LastSuccessfulFetch = Now.AddMinutes(-47) };
+
+        CardNarration.State(data, Now)!.Text.Should().Be("47m old");
+        CardNarration.StateDetail(data, Now).Should().Be("Refresh failed");
+        CardNarration.State(Empty with { Error = "HTTP 503" }, Now)!.Text.Should().Be("Refresh failed");
     }
 
     [TestMethod]
@@ -43,7 +62,7 @@ public class CardNarrationTests
         var data = Empty with { Session = Window(62), Weekly = Window(78), ExtraWindows = [new() { Title = "Fable only", Window = Window(41) }] };
 
         CardNarration.Card("Claude · Work", data, Now).Should().Be(
-            "Claude · Work. Session 62% used, resets soon. Weekly 78% used, resets soon. Fable only 41% used, resets soon");
+            "Claude · Work. 5-hour 62% used, resets soon. Weekly 78% used, resets soon. Fable only 41% used, resets soon");
     }
 
     [TestMethod]
@@ -56,7 +75,7 @@ public class CardNarrationTests
 
     [TestMethod]
     public void Card_WithoutUsage_SaysWhy() =>
-        CardNarration.Card("Codex", Empty with { AuthRequired = true }, Now).Should().Be("Codex. Sign-in needed");
+        CardNarration.Card("Codex", Empty with { AuthRequired = true }, Now).Should().Be("Codex. Signed out");
 
     [TestMethod]
     public void Card_DuringAnIncident_EndsWithIt()
