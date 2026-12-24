@@ -7,13 +7,13 @@
     IsTabStop="False" HorizontalContentAlignment="Stretch">
     <!-- The columns are set in code (Arrange), the same for the rows and their headings -->
     <Grid x:Name="Root" Background="Transparent">
-        <Grid x:Name="TitleHost" ColumnSpacing="6" HorizontalAlignment="Left">
+        <Grid x:Name="TitleHost" HorizontalAlignment="Left">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition x:Name="TitleColumn" Width="*"/>
+                <ColumnDefinition x:Name="NoteColumn" Width="Auto"/>
             </Grid.ColumnDefinitions>
             <TextBlock x:Name="TitleText" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-            <TextBlock x:Name="EarlyText" Grid.Column="1" FontSize="11" VerticalAlignment="Center" Visibility="Collapsed"
+            <TextBlock x:Name="EarlyText" Grid.Column="1" Margin="6,0,0,0" TextTrimming="CharacterEllipsis" FontSize="11" VerticalAlignment="Center" Visibility="Collapsed"
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
         </Grid>
         <TextBlock x:Name="UsedText" FontSize="12" FontWeight="SemiBold" TextAlignment="Right" VerticalAlignment="Center"
