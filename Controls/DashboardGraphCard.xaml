@@ -62,7 +62,7 @@
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <TextBlock Text="Daily cost" FontSize="13" FontWeight="SemiBold"/>
-                    <TextBlock Grid.Column="1" Text="Last 30 days" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                    <TextBlock x:Name="CostRangeText" Grid.Column="1" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                 </Grid>
                 <controls:DailyCostChart x:Name="CostChart" PlotHeight="88"/>
             </StackPanel>

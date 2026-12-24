@@ -18,7 +18,7 @@ public static class DashboardContent
 
     public static bool WindowEquals(DashboardWindow? a, DashboardWindow? b) =>
         ReferenceEquals(a, b) || a != null && b != null &&
-        a with { History = b.History } == b && SeriesEquals(a.History, b.History);
+        a with { History = b.History, DailyPeaks = b.DailyPeaks } == b && SeriesEquals(a.History, b.History) && a.DailyPeaks.SequenceEqual(b.DailyPeaks);
 
     public static bool SeriesEquals(BurndownSeries? a, BurndownSeries? b) =>
         ReferenceEquals(a, b) || a != null && b != null &&
@@ -59,7 +59,7 @@ public static class DashboardContent
         string.Equals(a.Title, b.Title, StringComparison.Ordinal) &&
         a.UsedPercent.Equals(b.UsedPercent) &&
         a.Accent == b.Accent &&
-        SeriesEquals(a.History, b.History);
+        SeriesEquals(a.History, b.History) && a.DailyPeaks.SequenceEqual(b.DailyPeaks);
 
     public static bool GraphCostEquals(DashboardCost? a, DashboardCost? b) =>
         ReferenceEquals(a, b) || a != null && b != null &&
@@ -75,8 +75,8 @@ public static class DashboardContent
 
     public static bool WindowStaticEquals(DashboardWindow? a, DashboardWindow? b) =>
         ReferenceEquals(a, b) || a != null && b != null &&
-        a with { ElapsedPercent = b.ElapsedPercent, ResetText = b.ResetText, Pace = b.Pace, PaceSummary = b.PaceSummary, History = b.History } == b &&
-        SeriesEquals(a.History, b.History);
+        a with { ElapsedPercent = b.ElapsedPercent, ResetText = b.ResetText, Pace = b.Pace, PaceSummary = b.PaceSummary, History = b.History, DailyPeaks = b.DailyPeaks } == b &&
+        SeriesEquals(a.History, b.History) && a.DailyPeaks.SequenceEqual(b.DailyPeaks);
 
     public static bool ProviderDisplayEquals(DashboardProvider? a, DashboardProvider? b) =>
         ReferenceEquals(a, b) || a != null && b != null &&
@@ -108,7 +108,7 @@ public static class DashboardContent
 
     public static bool WindowPanelStaticEquals(DashboardWindow? a, DashboardWindow? b) =>
         ReferenceEquals(a, b) || a != null && b != null &&
-        a with { ElapsedPercent = b.ElapsedPercent, ResetText = b.ResetText, Pace = b.Pace, PaceSummary = b.PaceSummary, History = b.History } == b;
+        a with { ElapsedPercent = b.ElapsedPercent, ResetText = b.ResetText, Pace = b.Pace, PaceSummary = b.PaceSummary, History = b.History, DailyPeaks = b.DailyPeaks } == b;
 
     public static bool ProviderPanelStaticEquals(DashboardProvider? a, DashboardProvider? b) =>
         ReferenceEquals(a, b) || a != null && b != null &&

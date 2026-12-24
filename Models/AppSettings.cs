@@ -113,6 +113,9 @@ public class AppSettings
     public decimal ApiCreditsMonthlyUsd { get; set; } = 200;
     public int ApiCreditsCycleStartDay { get; set; } = 1;
 
+    /// <summary>The dashboard's card arrangement and cost period (set from the dashboard itself).</summary>
+    public DashboardViewSettings Dashboard { get; set; } = new();
+
     /// <summary>
     /// Saved overlay position in screen pixels (null = default corner).
     /// </summary>
@@ -193,6 +196,8 @@ public class AppSettings
         CacheExpiryMinutes = ValidRange(CacheExpiryMinutes, 1440, 5);
         if (ApiCreditsMonthlyUsd <= 0 || ApiCreditsMonthlyUsd > 100000) ApiCreditsMonthlyUsd = 200;
         if (ApiCreditsCycleStartDay < 1 || ApiCreditsCycleStartDay > 28) ApiCreditsCycleStartDay = 1;
+        Dashboard ??= new();
+        Dashboard.Normalize();
         Timeouts ??= new();
         Timeouts.WslCommandTimeoutSeconds = ValidRange(Timeouts.WslCommandTimeoutSeconds, 3600, 30);
         Timeouts.WslStatusCheckTimeoutSeconds = ValidRange(Timeouts.WslStatusCheckTimeoutSeconds, 3600, 10);

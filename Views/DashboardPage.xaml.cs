@@ -12,8 +12,8 @@ namespace AgentsWinBar.Views;
 public sealed record GraphVisibilityChange(string ProviderId, bool Visible);
 
 /// <summary>
-/// The dashboard's content: toolbar, an optional summary (cross-provider problems and spend), one panel per provider
-/// side by side, and diagnostics in an expander. It only draws a <see cref="DashboardSnapshot"/>; fetching and timers
+/// The dashboard's content: toolbar, what needs attention, where to work next and the combined spend, one card per account in the
+/// owner's columns, the graphs under them, and diagnostics in an expander; or the arranging view in place of all that. It only draws a <see cref="DashboardSnapshot"/>; fetching and timers
 /// live in <see cref="DashboardAppWindow"/>.
 /// </summary>
 public sealed partial class DashboardPage : Page
@@ -21,13 +21,11 @@ public sealed partial class DashboardPage : Page
     /// <summary>Three panels fit side by side at the default 1350 DIP window (content about 1290 wide).</summary>
     private const double MinPanelWidth = 380;
     private const double ColumnGap = 16;
-    /// <summary>Below this width the spend block moves under the attention list instead of beside it.</summary>
-    private const double SummarySideBySideWidth = 640;
-    /// <summary>Room needed to show the spend (caption, total, 30-day line) on one line.</summary>
-    private const double SpendOneLineWidth = 900;
 
     private readonly Dictionary<string, DashboardProviderPanel> _panels = new();
     private readonly List<StackPanel> _columnStacks = new();
+    /// <summary>The cards on screen, column by column: the graphs below use the same columns.</summary>
+    private IReadOnlyList<IReadOnlyList<string>> _drawn = [];
     private readonly Dictionary<string, DashboardGraphCard> _graphCards = new();
     private readonly Dictionary<string, ToggleButton> _graphToggles = new();
     private readonly HashSet<string> _hiddenGraphs = new(StringComparer.OrdinalIgnoreCase);
@@ -35,23 +33,42 @@ public sealed partial class DashboardPage : Page
     private DashboardSnapshot? _snapshot;
     private IReadOnlyList<AttentionItem> _attention = [];
     private DashboardDiagnostics? _pendingDiagnostics;
-    private string _summaryLayout = string.Empty;
-    private int _arrangedColumns = -1;
-    private string _arrangedOrder = string.Empty;
+    private string _arrangedKey = string.Empty;
     private bool _disposed;
     private bool? _isBusy;
+    /// <summary>The owner's arrangement and choices: the live settings object, changed here and saved by the window.</summary>
+    private DashboardViewSettings _view = new();
+    private readonly CardDrag _drag;
+    /// <summary>The arranging view while it is open; it takes the place of everything else on the page.</summary>
+    private ArrangeView? _arrange;
+    private bool _syncingRange;
 
     public event EventHandler? RefreshRequested;
     public event EventHandler? SettingsRequested;
     public event EventHandler<bool>? TopmostChanged;
     public event EventHandler<bool>? FullScreenChanged;
     public event EventHandler<GraphVisibilityChange>? GraphVisibilityChanged;
+    /// <summary>The arrangement, a choice or the cost period changed (true: the period, so the figures need a new snapshot); the window saves it.</summary>
+    public event EventHandler<bool>? ViewChanged;
 
     public DashboardSnapshot? CurrentSnapshot => _snapshot;
 
     public DashboardPage()
     {
         InitializeComponent();
+        foreach (var days in DashboardViewSettings.RangeChoices)
+        {
+            var item = new SelectorBarItem { Text = DashboardInsights.RangeShortLabel(days), Tag = days };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(item, $"Period: {DashboardInsights.RangeLabel(days).ToLowerInvariant()}");
+            RangeBar.Items.Add(item);
+        }
+        _drag = new CardDrag(DragOverlay, DropLine, DragLabel, DragLabelIcon, DragLabelText, MainScroll,
+            () => _arrange?.Surfaces ?? CardSurfaces(), id => _snapshot?.Providers.FirstOrDefault(p => p.Id == id)?.DisplayName ?? DashboardFormat.ProviderName(id));
+        _drag.Ended += OnCardDropped;
+        Allowances.Opened += OnAllowanceOpened;
+        Spend.ViewChanged += OnSpendViewChanged;
+        SelectRange(_view.CostRangeDays);
+        SelectGraphs();
         AttentionRepeater.ElementPrepared += OnAttentionElementPrepared;
         AttentionRepeater.ElementClearing += OnAttentionElementClearing;
         DiagnosticsExpander.Expanding += OnDiagnosticsExpanding;
@@ -90,6 +107,15 @@ public sealed partial class DashboardPage : Page
         TopmostToggle.Click -= OnTopmostClicked;
         FullScreenToggle.Click -= OnFullScreenClicked;
         SettingsButton.Click -= OnSettingsClicked;
+        RangeBar.SelectionChanged -= OnRangeSelectionChanged;
+        GraphsBar.SelectionChanged -= OnGraphsBarChanged;
+        ArrangeToggle.Click -= OnArrangeClicked;
+        _drag.Cancel();
+        _drag.Ended -= OnCardDropped;
+        CloseArrangeView();
+        Allowances.Cleanup();
+        Spend.Cleanup();
+        TopGrid.Children.Clear();
 
         SetBusy(false);
         AttentionRepeater.ElementPrepared -= OnAttentionElementPrepared;
@@ -98,13 +124,11 @@ public sealed partial class DashboardPage : Page
         // Clearing ItemsSource releases the items. Never set ItemTemplate to null: ItemsRepeater rejects it
         // (E_INVALIDARG), and the throw skipped the rest of this cleanup.
         AttentionRepeater.ItemsSource = null;
-        AttentionPanel.Children.Clear();
-        SummaryGrid.Children.Clear();
-        SummaryCard.Child = null;
+        AttentionCard.Child = null;
         _attention = [];
         _snapshot = null;
 
-        foreach (var panel in _panels.Values) panel.Cleanup();
+        foreach (var panel in _panels.Values) RemovePanel(panel);
         _panels.Clear();
         foreach (var stack in _columnStacks) stack.Children.Clear();
         _columnStacks.Clear();
@@ -118,7 +142,7 @@ public sealed partial class DashboardPage : Page
         GraphToggles.Children.Clear();
         GraphsGrid.Children.Clear();
         GraphsGrid.ColumnDefinitions.Clear();
-        GraphsGrid.RowDefinitions.Clear();
+        _drawn = [];
 
         DiagnosticsExpander.Expanding -= OnDiagnosticsExpanding;
         DiagnosticsExpander.IsExpanded = false;
@@ -146,6 +170,18 @@ public sealed partial class DashboardPage : Page
         if (!_disposed) FullScreenToggle.IsChecked = on;
     }
 
+    /// <summary>
+    /// The owner's arrangement and cost period (the live <see cref="AppSettings.Dashboard"/>). Changes made here are made
+    /// on it and announced with <see cref="ViewChanged"/>; a changed object (from Settings) re-arranges what it affects.
+    /// </summary>
+    public void SetView(DashboardViewSettings? view)
+    {
+        if (_disposed) return;
+        _view = view ?? new DashboardViewSettings();
+        SelectRange(_view.CostRangeDays);
+        SelectGraphs();
+    }
+
     public void Update(DashboardSnapshot snapshot)
     {
         if (_disposed) return;
@@ -165,6 +201,8 @@ public sealed partial class DashboardPage : Page
         UpdateDiagnosticsSummary(snapshot.Diagnostics);
         UpdateProviders(snapshot.Providers);
         UpdateGraphs(snapshot.Providers);
+        // Not under a pointer that is carrying a tile; the drop updates the view itself
+        if (!_drag.IsActive) _arrange?.Update(_view, snapshot.Providers);
     }
 
     public void ApplyClockTick(DashboardSnapshot updated)
@@ -246,8 +284,8 @@ public sealed partial class DashboardPage : Page
     private const char NoBreakSpace = ' ';
 
     /// <summary>
-    /// The summary card: what needs attention across providers (each entry scrolls to its provider) and, when two or more
-    /// providers report cost, the combined spend. With nothing to say the card collapses and the toolbar shows "All clear".
+    /// Everything above the cards: what needs attention across providers (each entry scrolls to its provider), where to work next
+    /// and, when two or more providers report cost, the combined spend. With nothing wrong the toolbar shows "All clear".
     /// </summary>
     private void UpdateSummary(DashboardSnapshot snapshot)
     {
@@ -257,49 +295,51 @@ public sealed partial class DashboardPage : Page
             _attention = attention;
             AttentionRepeater.ItemsSource = attention.ToList();
         }
+        DashboardFormat.SetVisible(AttentionCard, attention.Count > 0);
+        DashboardFormat.SetVisible(AllClear, attention.Count == 0 && snapshot.Providers.Count > 0 && snapshot.Summary.LastRefreshUtc.HasValue);
 
-        var spend = snapshot.Summary.CostAvailable && DashboardGlance.ShowCombinedSpend(snapshot.Providers);
-        if (spend)
-        {
-            var s = snapshot.Summary;
-            var today = DashboardFormat.Money(s.TotalCostToday, s.CostCurrency);
-            if (!string.Equals(SpendToday.Text, today, StringComparison.Ordinal))
-                SpendToday.Text = today;
-            var month = $"{DashboardFormat.Money(s.TotalCost30Days, s.CostCurrency)} in the last 30 days · " +
-                        $"{DashboardFormat.Tokens(s.TotalTokens30Days)} tokens";
-            if (!string.Equals(SpendMonth.Text, month, StringComparison.Ordinal))
-                SpendMonth.Text = month;
-        }
-
-        var attentionVis = attention.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        if (AttentionPanel.Visibility != attentionVis) AttentionPanel.Visibility = attentionVis;
-        var spendVis = spend ? Visibility.Visible : Visibility.Collapsed;
-        if (SpendPanel.Visibility != spendVis) SpendPanel.Visibility = spendVis;
-        var cardVis = attention.Count > 0 || spend ? Visibility.Visible : Visibility.Collapsed;
-        if (SummaryCard.Visibility != cardVis) SummaryCard.Visibility = cardVis;
-        var allClearVis = attention.Count == 0 && snapshot.Providers.Count > 0 && snapshot.Summary.LastRefreshUtc.HasValue
-            ? Visibility.Visible : Visibility.Collapsed;
-        if (AllClear.Visibility != allClearVis) AllClear.Visibility = allClearVis;
-        ArrangeSummary();
+        var hidden = HiddenCards();
+        var allowances = _view.ShowAllowances
+            ? AllowanceRanking.Rank(snapshot.Providers.Where(p => !hidden.Contains(p.Id)), snapshot.GeneratedAtUtc) : [];
+        // One allowance has nothing to be compared with: its card already says it all
+        var showAllowances = allowances.Count > 1;
+        if (showAllowances) Allowances.Update(allowances, snapshot.GeneratedAtUtc);
+        var showSpend = _view.ShowSpend && snapshot.Summary.CostAvailable && DashboardGlance.ShowCombinedSpend(snapshot.Providers);
+        if (showSpend) Spend.Update(snapshot, _view);
+        DashboardFormat.SetVisible(Allowances, showAllowances);
+        DashboardFormat.SetVisible(Spend, showSpend);
+        DashboardFormat.SetVisible(TopGrid, showAllowances || showSpend);
+        ArrangeTop();
     }
 
-    /// <summary>Spend beside the attention list when there is room (or when it is alone), under it otherwise.</summary>
-    private void ArrangeSummary()
+    /// <summary>Under this width the two top cards stack.</summary>
+    private const double TopSideBySideWidth = 960;
+    /// <summary>Under this width the cost period moves under the toolbar.</summary>
+    private const double OneToolbarRowWidth = 1010;
+
+    /// <summary>Two thirds for the allowances and one for the spend, in line with three provider columns below; stacked when narrow.</summary>
+    private void ArrangeTop()
     {
-        var alone = AttentionPanel.Visibility != Visibility.Visible;
-        // Alone, the spend reads as one line instead of a three-line block in an otherwise empty card
-        var oneLine = alone && MainScroll.ActualWidth >= SpendOneLineWidth;
-        var sideBySide = alone || MainScroll.ActualWidth >= SummarySideBySideWidth;
-        var spendVis = SpendPanel.Visibility;
-        var key = $"{alone}|{oneLine}|{sideBySide}|{spendVis}";
-        if (string.Equals(_summaryLayout, key, StringComparison.Ordinal)) return;
-        _summaryLayout = key;
-        SpendPanel.Orientation = oneLine ? Orientation.Horizontal : Orientation.Vertical;
-        SpendPanel.Spacing = oneLine ? 16 : 2;
-        SummaryGrid.RowSpacing = sideBySide ? 0 : 12;
-        Grid.SetColumn(SpendPanel, sideBySide && !alone ? 1 : 0);
-        Grid.SetRow(SpendPanel, sideBySide ? 0 : 1);
-        Grid.SetColumnSpan(AttentionPanel, sideBySide && spendVis == Visibility.Visible ? 1 : 2);
+        var both = Allowances.Visibility == Visibility.Visible && Spend.Visibility == Visibility.Visible;
+        var beside = both && MainScroll.ActualWidth >= TopSideBySideWidth;
+        SetCell(Allowances, 0, 0, beside ? 2 : 3);
+        SetCell(Spend, both && !beside ? 1 : 0, beside ? 2 : 0, beside ? 1 : 3);
+        // The gap belongs to the second row, which is empty when the cards sit side by side
+        var gap = new Thickness(0, both && !beside ? 16 : 0, 0, 0);
+        if (Spend.Margin != gap) Spend.Margin = gap;
+
+        var wide = ActualWidth >= OneToolbarRowWidth;
+        SetCell(RangePanel, wide ? 0 : 1, wide ? 1 : 0, wide ? 1 : 3);
+        SetCell(GraphToggles, wide ? 0 : 1, wide ? 2 : 0, wide ? 1 : 3);
+        var align = wide ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+        if (GraphToggles.HorizontalAlignment != align) GraphToggles.HorizontalAlignment = align;
+
+        static void SetCell(FrameworkElement element, int row, int column, int span)
+        {
+            if (Grid.GetRow(element) != row) Grid.SetRow(element, row);
+            if (Grid.GetColumn(element) != column) Grid.SetColumn(element, column);
+            if (Grid.GetColumnSpan(element) != span) Grid.SetColumnSpan(element, span);
+        }
     }
 
     private void UpdateDiagnosticsSummary(DashboardDiagnostics d)
@@ -320,19 +360,27 @@ public sealed partial class DashboardPage : Page
             DiagnosticsSummary.Text = text;
     }
 
+    /// <summary>Cards the owner hid: they get no panel at all (nothing to draw or keep up to date).</summary>
+    private HashSet<string> HiddenCards() =>
+        new((_view.Cards ?? []).Where(c => c is { Hidden: true }).Select(c => c.Id), StringComparer.OrdinalIgnoreCase);
+
     private void UpdateProviders(IReadOnlyList<DashboardProvider> providers)
     {
-        var ids = providers.Select(p => p.Id).ToList();
+        var hidden = HiddenCards();
+        var ids = providers.Select(p => p.Id).Where(id => !hidden.Contains(id)).ToList();
 
         foreach (var stale in _panels.Keys.Where(k => !ids.Contains(k)).ToList())
         {
-            if (_panels.Remove(stale, out var stalePanel)) stalePanel.Cleanup();
+            if (_panels.Remove(stale, out var stalePanel)) RemovePanel(stalePanel);
         }
         foreach (var provider in providers)
         {
+            if (hidden.Contains(provider.Id)) continue;
             if (!_panels.TryGetValue(provider.Id, out var panel))
             {
                 panel = new DashboardProviderPanel { VerticalAlignment = VerticalAlignment.Top };
+                panel.DragHandle.CardId = provider.Id;
+                _drag.Attach(panel.DragHandle);
                 _panels[provider.Id] = panel;
             }
             if (panel.CurrentData != null && DashboardContent.ProviderPanelStaticEquals(panel.CurrentData, provider))
@@ -341,8 +389,16 @@ public sealed partial class DashboardPage : Page
                 panel.Data = provider;
         }
 
-        EmptyPanel.Visibility = providers.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        DashboardFormat.SetVisible(EmptyPanel, _panels.Count == 0);
+        DashboardFormat.SetText(EmptyTitle, providers.Count == 0 ? "No providers to show" : "Every card is hidden");
+        DashboardFormat.SetText(EmptyHint, providers.Count == 0 ? "Turn providers on in Settings." : "Use the Arrange cards button above to bring them back.");
         Arrange(force: false);
+    }
+
+    private void RemovePanel(DashboardProviderPanel panel)
+    {
+        _drag.Detach(panel.DragHandle);
+        panel.Cleanup();
     }
 
     private void OnScrollSizeChanged(object sender, SizeChangedEventArgs e)
@@ -350,16 +406,20 @@ public sealed partial class DashboardPage : Page
         if (_disposed) return;
         try
         {
-            ArrangeSummary();
+            ArrangeTop();
             Arrange(force: false);
             ArrangeGraphs();
         }
         catch (Exception ex) { App.LogHandled("Dashboard layout update failed", ex); }
     }
 
-    /// <summary>One toggle per provider in the section header, one chart card per provider whose graphs are on.</summary>
-    private void UpdateGraphs(IReadOnlyList<DashboardProvider> providers)
+    /// <summary>One toggle per card in the section header, one chart card for each whose graphs are on. A hidden card has neither.</summary>
+    private void UpdateGraphs(IReadOnlyList<DashboardProvider> all)
     {
+        var hidden = HiddenCards();
+        // In the order the cards are on screen
+        var order = _drawn.SelectMany(c => c).ToList();
+        var providers = !_view.ShowGraphs ? [] : all.Where(p => !hidden.Contains(p.Id)).OrderBy(p => order.IndexOf(p.Id)).ToList();
         var ids = providers.Select(p => p.Id).ToList();
         foreach (var stale in _graphCards.Keys.Where(k => !ids.Contains(k)).ToList())
         {
@@ -421,33 +481,29 @@ public sealed partial class DashboardPage : Page
 
         GraphsSection.Visibility = providers.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         GraphsHiddenNote.Visibility = providers.Count > 0 && _graphCards.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        ArrangeGraphs(providers);
+        ArrangeGraphs();
     }
 
-    private void ArrangeGraphs(IReadOnlyList<DashboardProvider>? providers = null)
+    private void ArrangeGraphs()
     {
-        providers ??= _snapshot?.Providers;
-        if (providers == null) return;
-        var order = providers.Where(p => _graphCards.ContainsKey(p.Id)).Select(p => p.Id).ToList();
-        var available = Math.Max(0, MainScroll.ActualWidth - 12);
-        // Sized by all providers, not just the visible ones, so one card left on does not stretch across the window
-        var columns = Math.Clamp((int)Math.Floor((available + ColumnGap) / (MinPanelWidth + ColumnGap)), 1, Math.Max(1, providers.Count));
-        var key = $"{columns}|{string.Join('|', order)}";
+        // The cards' own columns, so a provider's charts sit under its card; a column without charts keeps its place
+        var columns = _drawn.Select(c => c.Where(_graphCards.ContainsKey).ToList()).ToList();
+        var key = string.Join('/', columns.Select(c => string.Join('|', c)));
         if (key == _graphsArranged) return;
         _graphsArranged = key;
 
         foreach (var card in _graphCards.Values) if (card.Parent is Panel parent) parent.Children.Remove(card);
         GraphsGrid.Children.Clear();
         GraphsGrid.ColumnDefinitions.Clear();
-        GraphsGrid.RowDefinitions.Clear();
-        for (var c = 0; c < columns; c++) GraphsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        for (var r = 0; r < (order.Count + columns - 1) / columns; r++) GraphsGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        for (var i = 0; i < order.Count; i++)
+        if (_graphCards.Count == 0) return;
+        for (var c = 0; c < columns.Count; c++)
         {
-            var card = _graphCards[order[i]];
-            Grid.SetColumn(card, i % columns);
-            Grid.SetRow(card, i / columns);
-            GraphsGrid.Children.Add(card);
+            GraphsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            if (columns[c].Count == 0) continue;
+            var stack = new StackPanel { Spacing = ColumnGap, VerticalAlignment = VerticalAlignment.Top };
+            Grid.SetColumn(stack, c);
+            foreach (var id in columns[c]) stack.Children.Add(_graphCards[id]);
+            GraphsGrid.Children.Add(stack);
         }
     }
 
@@ -468,49 +524,57 @@ public sealed partial class DashboardPage : Page
     {
         try
         {
-            if (sender is FrameworkElement { Tag: string id } && _panels.TryGetValue(id, out var panel))
-                panel.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = true, VerticalAlignmentRatio = 0, VerticalOffset = -8 });
+            if (sender is FrameworkElement { Tag: string id }) ScrollToCard(id);
         }
         catch (Exception ex) { App.LogHandled("Dashboard scroll to provider failed", ex); }
     }
 
+    private void OnAllowanceOpened(object? sender, string id) => ScrollToCard(id);
+
+    /// <summary>Brings a card to the top; a hidden one is found in the arranging view, where it can be shown again.</summary>
+    private void ScrollToCard(string id)
+    {
+        if (_panels.TryGetValue(id, out var panel))
+            panel.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = true, VerticalAlignmentRatio = 0, VerticalOffset = -8 });
+        else SetArranging(true);
+    }
+
     /// <summary>
-    /// Lays the provider panels out side by side in as many columns as fit (each at least <see cref="MinPanelWidth"/> wide),
-    /// so the tops of the panels form the comparison row. With fewer columns than panels each panel goes into the
-    /// currently shortest column. Opening a panel's details never re-arranges (nothing jumps under the pointer).
+    /// Lays the provider panels out in the owner's columns (by default one per provider: Claude, Codex, Gemini, each with
+    /// its accounts stacked), so the tops of the panels form the comparison row. When fewer columns fit, whole columns
+    /// move together into the shortest drawn column (DashboardLayoutPlanner.Fit). Re-arranged only when the arrangement or
+    /// the number of columns that fit changes: opening a panel's details never moves anything under the pointer.
     /// </summary>
     private void Arrange(bool force)
     {
+        // Not under a pointer that is carrying a card; the drop arranges again
+        if (_drag.IsActive) return;
+        var ids = (_snapshot?.Providers.Select(p => p.Id) ?? _panels.Keys).ToList();
+        var layout = DashboardLayoutPlanner.Columns(_view, ids);
+        var shownColumns = layout.Count(c => c.Any(slot => !slot.Hidden && _panels.ContainsKey(slot.Id)));
         var available = Math.Max(0, MainScroll.ActualWidth - 12);
-        var order = _panels.Keys.ToList();
-        var count = Math.Max(1, order.Count);
-        var columns = Math.Clamp((int)Math.Floor((available + ColumnGap) / (MinPanelWidth + ColumnGap)), 1, count);
-        var orderKey = string.Join('|', order);
-        if (!force && columns == _arrangedColumns && orderKey == _arrangedOrder) return;
+        var fit = ColumnLayoutMath.Columns(available, MinPanelWidth, ColumnGap, Math.Max(1, shownColumns));
+        var key = $"{fit}#{string.Join('/', layout.Select(c => string.Join('|', c.Where(slot => _panels.ContainsKey(slot.Id)).Select(slot => slot.Id))))}";
+        if (!force && key == _arrangedKey) return;
+        _arrangedKey = key;
 
-        _arrangedColumns = columns;
-        _arrangedOrder = orderKey;
+        var drawn = DashboardLayoutPlanner.Fit(
+            layout.Select(c => (IReadOnlyList<DashboardCardSlot>)c.Where(slot => _panels.ContainsKey(slot.Id)).ToList()).ToList(),
+            fit, id => _panels.TryGetValue(id, out var panel) ? EstimateHeight(panel.CurrentData) : 0);
+        _drawn = drawn;
         // Release the panels from their previous column before re-parenting them
         foreach (var stack in _columnStacks) stack.Children.Clear();
         _columnStacks.Clear();
         ProvidersGrid.Children.Clear();
         ProvidersGrid.ColumnDefinitions.Clear();
-
-        var heights = new double[columns];
-        for (var c = 0; c < columns; c++)
+        for (var c = 0; c < drawn.Count; c++)
         {
             ProvidersGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             var stack = new StackPanel { Spacing = ColumnGap, VerticalAlignment = VerticalAlignment.Top };
             Grid.SetColumn(stack, c);
             _columnStacks.Add(stack);
             ProvidersGrid.Children.Add(stack);
-        }
-        foreach (var id in order)
-        {
-            var panel = _panels[id];
-            var shortest = Array.IndexOf(heights, heights.Min());
-            _columnStacks[shortest].Children.Add(panel);
-            heights[shortest] += EstimateHeight(panel.CurrentData) + ColumnGap;
+            foreach (var id in drawn[c]) stack.Children.Add(_panels[id]);
         }
     }
 
@@ -521,6 +585,7 @@ public sealed partial class DashboardPage : Page
               + (provider.AuthRequired ? 90 : string.IsNullOrWhiteSpace(provider.Error) ? 0 : 110)
               + (DashboardFormat.HasIncident(provider) ? 130 : 0)
               + (provider.Credits != null ? 30 : 0)
+              + (provider.Week != null ? 28 : 0)
               + (provider.Cost != null ? 250 : 0)
               + ApiSectionHeight(provider.ApiCredits)
               + GeminiApiSectionHeight(provider.GeminiApi);
@@ -536,6 +601,147 @@ public sealed partial class DashboardPage : Page
         : gemini.State == GeminiApiSpendState.NoLog ? 0
         : gemini.State != GeminiApiSpendState.Ok ? 70
         : 130 + 28 * DashboardProviderPanel.GeminiUseRowCount(gemini) + 22 * DashboardProviderPanel.GeminiRouteLineCount(gemini);
+
+    // ---- Cost period ----
+
+    private void SelectRange(int days)
+    {
+        var item = RangeBar.Items.FirstOrDefault(i => i.Tag is int d && d == days) ?? RangeBar.Items.FirstOrDefault(i =>
+            i.Tag is int d && d == DashboardViewSettings.DefaultRangeDays);
+        if (item == null || ReferenceEquals(RangeBar.SelectedItem, item)) return;
+        _syncingRange = true;
+        try { RangeBar.SelectedItem = item; }
+        finally { _syncingRange = false; }
+    }
+
+    private void OnRangeSelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+    {
+        if (_disposed || _syncingRange) return;
+        try
+        {
+            if (sender.SelectedItem is not { Tag: int days }) return;
+            if (_view.CostRangeDays == days) return;
+            _view.CostRangeDays = days;
+            ViewChanged?.Invoke(this, true);
+        }
+        catch (Exception ex) { App.LogHandled("Dashboard cost period change failed", ex); }
+    }
+
+    private void SelectGraphs()
+    {
+        var item = GraphsBar.Items[_view.GraphsByDay ? 1 : 0];
+        if (ReferenceEquals(GraphsBar.SelectedItem, item)) return;
+        _syncingRange = true;
+        try { GraphsBar.SelectedItem = item; }
+        finally { _syncingRange = false; }
+    }
+
+    /// <summary>The days are only worked out while they are shown, so switching takes a new snapshot like the cost period does.</summary>
+    private void OnGraphsBarChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+    {
+        if (_disposed || _syncingRange) return;
+        try
+        {
+            var byDay = sender.Items.IndexOf(sender.SelectedItem) == 1;
+            if (_view.GraphsByDay == byDay) return;
+            _view.GraphsByDay = byDay;
+            ViewChanged?.Invoke(this, true);
+        }
+        catch (Exception ex) { App.LogHandled("Dashboard graphs view change failed", ex); }
+    }
+
+    private void OnSpendViewChanged(object? sender, EventArgs e) => ViewChanged?.Invoke(this, false);
+
+    // ---- Arranging ----
+
+    private void OnArrangeClicked(object sender, RoutedEventArgs e) => SetArranging(ArrangeToggle.IsChecked == true);
+
+    /// <summary>Opens the arranging view in place of the dashboard's content, or closes it and shows the result.</summary>
+    private void SetArranging(bool on)
+    {
+        if (_disposed) return;
+        try
+        {
+            if (ArrangeToggle.IsChecked != on) ArrangeToggle.IsChecked = on;
+            if (on == (_arrange != null)) return;
+            _drag.Cancel();
+            if (on)
+            {
+                _arrange = new ArrangeView(_drag);
+                _arrange.LayoutChanged += OnLayoutChanged;
+                _arrange.DoneRequested += OnArrangeDone;
+                _arrange.Update(_view, _snapshot?.Providers ?? []);
+                ArrangeHost.Child = _arrange;
+            }
+            else CloseArrangeView();
+            DashboardFormat.SetVisible(ArrangeHost, on);
+            DashboardFormat.SetVisible(ContentStack, !on);
+            MainScroll.ChangeView(null, 0, null, true);
+        }
+        catch (Exception ex) { App.LogHandled("Dashboard arrange toggle failed", ex); }
+    }
+
+    private void CloseArrangeView()
+    {
+        if (_arrange is not { } view) return;
+        _arrange = null;
+        ArrangeHost.Child = null;
+        view.LayoutChanged -= OnLayoutChanged;
+        view.DoneRequested -= OnArrangeDone;
+        view.Cleanup();
+    }
+
+    private void OnArrangeDone(object? sender, EventArgs e) => SetArranging(false);
+
+    private void OnLayoutChanged(object? sender, EventArgs e)
+    {
+        try { ApplyLayoutChange(); }
+        catch (Exception ex) { App.LogHandled("Dashboard layout change failed", ex); }
+    }
+
+    /// <summary>Escape: cancels a drag, else leaves the arranging view. False when there was neither.</summary>
+    public bool HandleEscape()
+    {
+        if (_disposed) return false;
+        if (_drag.Cancel()) return true;
+        if (_arrange == null) return false;
+        SetArranging(false);
+        return true;
+    }
+
+    /// <summary>The drawn columns as the drag sees them. In a narrow window they hold several layout columns; a card is then placed beside its neighbour.</summary>
+    private IReadOnlyList<DragSurface> CardSurfaces() => _columnStacks.Select((stack, c) =>
+        new DragSurface(stack, 0, _drawn[c].Select(id => (id, (FrameworkElement)_panels[id])).ToList())).ToList();
+
+    private void OnCardDropped(string id, DropSpot? spot)
+    {
+        if (_disposed) return;
+        try
+        {
+            var ids = _snapshot?.Providers.Select(p => p.Id).ToList() ?? [];
+            var moved = spot is { } to && (to.AnchorId is { } anchor
+                ? DashboardLayoutPlanner.MoveBeside(_view, ids, id, anchor, to.Below)
+                // Only the arranging view has empty columns, and its columns are the layout's own
+                : DashboardLayoutPlanner.Move(_view, ids, id, to.Column, 0));
+            if (moved) ApplyLayoutChange();
+            // A refresh that landed during the drag left the arrangement alone: catch up now
+            else Arrange(force: false);
+            _arrange?.Update(_view, _snapshot?.Providers ?? []);
+        }
+        catch (Exception ex) { App.LogHandled("Dashboard card drop failed", ex); }
+    }
+
+    /// <summary>After an arrangement change: panels (a shown card needs its panel back), columns, graphs and the top; then save.</summary>
+    private void ApplyLayoutChange()
+    {
+        if (_snapshot != null)
+        {
+            UpdateProviders(_snapshot.Providers);
+            UpdateSummary(_snapshot);
+            UpdateGraphs(_snapshot.Providers);
+        }
+        ViewChanged?.Invoke(this, false);
+    }
 
     private void OnRefreshClicked(object sender, RoutedEventArgs e) => RefreshRequested?.Invoke(this, EventArgs.Empty);
     private void OnSettingsClicked(object sender, RoutedEventArgs e) => SettingsRequested?.Invoke(this, EventArgs.Empty);

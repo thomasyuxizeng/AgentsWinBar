@@ -146,6 +146,7 @@ public sealed partial class DashboardAppWindow : Window
         _page.TopmostChanged += OnTopmostChanged;
         _page.FullScreenChanged += OnFullScreenChanged;
         _page.GraphVisibilityChanged += OnGraphVisibilityChanged;
+        _page.ViewChanged += OnViewChanged;
         _settings.SettingsChanged += OnSettingsChanged;
         _viewModel.Providers.CollectionChanged += OnProvidersChanged;
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
@@ -187,6 +188,7 @@ public sealed partial class DashboardAppWindow : Window
             page.TopmostChanged -= OnTopmostChanged;
             page.FullScreenChanged -= OnFullScreenChanged;
             page.GraphVisibilityChanged -= OnGraphVisibilityChanged;
+            page.ViewChanged -= OnViewChanged;
             try { page.Cleanup(); }
             catch (Exception ex)
             {
@@ -241,6 +243,7 @@ public sealed partial class DashboardAppWindow : Window
                 _viewModel.NextRefreshUtc, _viewModel.EffectiveRefreshInterval, _viewModel.RefreshCadence);
             var snapshotEnd = timing ? Stopwatch.GetTimestamp() : 0;
             _page.SetHiddenGraphs(GraphVisibility.HiddenIds(_settings.Settings.Providers));
+            _page.SetView(_settings.Settings.Dashboard);
             _page.Update(snapshot);
             _redrawTracker.RedrawDone();
             if (timing) _logger.LogDebug("Dashboard redraw: GetSnapshot {SnapshotMs:F2} ms, Page.Update {UpdateMs:F2} ms",
@@ -297,6 +300,16 @@ public sealed partial class DashboardAppWindow : Window
     {
         if (!GraphVisibility.TrySet(_settings.Settings.Providers, change.ProviderId, change.Visible)) return;
         _settings.SaveQuietAsync().SafeFireAndForget(onError: ex => _logger.LogWarning(ex, "Saving the graphs setting failed"));
+    });
+
+    /// <summary>
+    /// The arrangement or cost period changed on the dashboard: kept in settings quietly (nothing else needs to know). A new
+    /// period changes the figures, so it is drawn from a fresh snapshot at once; an arrangement the page already applied.
+    /// </summary>
+    private void OnViewChanged(object? sender, bool periodChanged) => HandleEvent(() =>
+    {
+        _settings.SaveQuietAsync().SafeFireAndForget(onError: ex => _logger.LogWarning(ex, "Saving the dashboard layout failed"));
+        if (periodChanged) Redraw();
     });
 
     /// <summary>Settings were saved elsewhere (the Settings window): pick up the graphs choices.</summary>
@@ -418,6 +431,11 @@ public sealed partial class DashboardAppWindow : Window
 
     private void OnEscapeInvoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args) => HandleEvent(() =>
     {
+        if (_page?.HandleEscape() == true)
+        {
+            args.Handled = true;
+            return;
+        }
         if (_appWindow.Presenter.Kind != AppWindowPresenterKind.FullScreen) return;
         ToggleFullScreen();
         args.Handled = true;
@@ -457,7 +475,17 @@ public sealed partial class DashboardAppWindow : Window
     private void UpdateWindowIcon()
     {
         var light = Content is FrameworkElement { ActualTheme: ElementTheme.Light };
-        _appWindow.SetIcon($"Assets/{(light ? "app-dark.ico" : "app.ico")}");
+        var icon = light ? "app-dark.ico" : "app.ico";
+        _appWindow.SetIcon($"Assets/{icon}");
+        TitleIcon.Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri($"ms-appx:///Assets/{icon}")) { DecodePixelWidth = 32 };
+        if (_appWindow.TitleBar is not { } titleBar) return;
+        // Left to itself Windows colours these for the system's theme, not the window's
+        var ink = light ? Colors.Black : Colors.White;
+        titleBar.ButtonForegroundColor = ink;
+        titleBar.ButtonHoverForegroundColor = ink;
+        titleBar.ButtonPressedForegroundColor = ink;
+        titleBar.ButtonHoverBackgroundColor = Windows.UI.Color.FromArgb(24, ink.R, ink.G, ink.B);
+        titleBar.ButtonPressedBackgroundColor = Windows.UI.Color.FromArgb(16, ink.R, ink.G, ink.B);
     }
 
     /// <summary>

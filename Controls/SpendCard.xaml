@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="AgentsWinBar.Controls.SpendCard"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    HorizontalContentAlignment="Stretch"
+    VerticalContentAlignment="Stretch">
+
+    <UserControl.Resources>
+        <Style x:Key="SectionCaption" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="CharacterSpacing" Value="60"/>
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
+        </Style>
+        <!-- Styles for the rows built in code: {ThemeResource} in a style follows the window's own theme, a brush looked up in code
+             comes from the app's theme, which can differ -->
+        <Style x:Key="RowText" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+        </Style>
+        <Style x:Key="RowQuiet" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="TextAlignment" Value="Right"/>
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
+        </Style>
+        <Style x:Key="RowTrack" TargetType="Border">
+            <Setter Property="CornerRadius" Value="3"/>
+            <Setter Property="Background" Value="{ThemeResource SubtleFillColorTertiaryBrush}"/>
+        </Style>
+        <Style x:Key="RowIcon" TargetType="PathIcon">
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}"/>
+        </Style>
+        <Style x:Key="GroupItem" TargetType="SelectorBarItem">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Padding" Value="8,2,8,4"/>
+        </Style>
+    </UserControl.Resources>
+
+    <Border Padding="20,14,20,12" CornerRadius="8" BorderThickness="1"
+            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
+        <StackPanel Spacing="8">
+            <Grid ColumnSpacing="8" Margin="0,-4,-8,-6">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="ESTIMATED SPEND" Style="{StaticResource SectionCaption}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                           ToolTipService.ToolTip="List-price estimate from the session logs on this PC, not your bill"/>
+                <SelectorBar x:Name="GroupBar" Grid.Column="1" Padding="0" SelectionChanged="OnGroupChanged"
+                             AutomationProperties.Name="Split the spend by">
+                    <SelectorBarItem Text="Provider" Style="{StaticResource GroupItem}" AutomationProperties.Name="Spend by provider"/>
+                    <SelectorBarItem Text="Model" Style="{StaticResource GroupItem}" AutomationProperties.Name="Spend by model"/>
+                    <SelectorBarItem Text="Day" Style="{StaticResource GroupItem}" AutomationProperties.Name="Spend by day"/>
+                </SelectorBar>
+            </Grid>
+
+            <StackPanel Spacing="1">
+                <TextBlock FontSize="24" FontWeight="SemiBold" LineHeight="30" TextTrimming="CharacterEllipsis">
+                    <Run x:Name="Total"/><Run x:Name="Period" FontSize="13" FontWeight="Normal" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                </TextBlock>
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <FontIcon x:Name="TrendIcon" FontFamily="Segoe Fluent Icons" FontSize="11" VerticalAlignment="Center"
+                              Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                    <TextBlock x:Name="Trend" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                </StackPanel>
+            </StackPanel>
+
+            <StackPanel x:Name="Rows" Spacing="5"/>
+
+            <!-- By day: one bar a day, stacked by provider, with a legend -->
+            <StackPanel x:Name="DaysPanel" Spacing="4" Visibility="Collapsed">
+                <Canvas x:Name="Days" Height="64" SizeChanged="OnDaysSizeChanged"/>
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="DaysFrom" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                    <StackPanel x:Name="Legend" Grid.Column="1" Orientation="Horizontal" Spacing="12" HorizontalAlignment="Center"/>
+                    <TextBlock x:Name="DaysTo" Grid.Column="2" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                </Grid>
+            </StackPanel>
+
+            <!-- Is it worth it: the use at list prices against what the plans cost, once the owner has said what they pay -->
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="ValueText" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                <Button x:Name="PricesButton" Grid.Column="1" Padding="8,3" Margin="0,0,-8,0" FontSize="12" VerticalAlignment="Center"
+                        Background="Transparent" BorderThickness="0" Click="OnPricesClicked"
+                        ToolTipService.ToolTip="Enter what you pay a month to see what your use is worth against it"/>
+            </Grid>
+        </StackPanel>
+    </Border>
+</UserControl>

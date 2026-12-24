@@ -25,7 +25,11 @@ public static class CostSeriesBuilder
     }
 
     public static IReadOnlyList<ModelCost> TopModels(CostData data, DateOnly endDate, int count = 5) =>
-        (data.Daily ?? []).OfType<DailyCost>().Where(d => d.Date >= endDate.AddDays(-29) && d.Date <= endDate)
+        TopModels((data.Daily ?? []).OfType<DailyCost>().Where(d => d.Date >= endDate.AddDays(-29) && d.Date <= endDate), count);
+
+    /// <summary>Models by cost over <paramref name="days"/> (unpriced models last, then by name), up to <paramref name="count"/>.</summary>
+    public static IReadOnlyList<ModelCost> TopModels(IEnumerable<DailyCost> days, int count) =>
+        (days ?? []).OfType<DailyCost>()
             .SelectMany(d => d.ModelBreakdowns ?? []).OfType<ModelCost>().Where(m => !string.IsNullOrWhiteSpace(m.ModelName))
             .GroupBy(m => m.ModelName).Select(g => new ModelCost
             {

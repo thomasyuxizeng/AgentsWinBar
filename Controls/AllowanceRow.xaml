@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="AgentsWinBar.Controls.AllowanceRow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    HorizontalContentAlignment="Stretch">
+
+    <!-- A button: a row leads to its card, by mouse and by keyboard. The margin keeps its text on the card's own edge -->
+    <Button x:Name="RowButton" Click="OnClick" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+            Background="Transparent" BorderThickness="0" Padding="8,4" Margin="-8,0" CornerRadius="4">
+        <Grid x:Name="Root" ColumnSpacing="12" RowSpacing="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="16"/>
+                <ColumnDefinition x:Name="NameColumn" Width="148"/>
+                <ColumnDefinition x:Name="GaugeColumn" Width="1.1*" MinWidth="48"/>
+                <ColumnDefinition Width="40"/>
+                <ColumnDefinition Width="56"/>
+                <ColumnDefinition Width="68"/>
+                <ColumnDefinition x:Name="NoteColumn" Width="2*"/>
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <Viewbox Width="16" Height="16" VerticalAlignment="Center">
+                <PathIcon x:Name="Icon" Foreground="{ThemeResource TextFillColorPrimaryBrush}"/>
+            </Viewbox>
+            <TextBlock x:Name="NameText" Grid.Column="1" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+
+            <!-- Filled: what is left of the budget. Line: how much of its time is left; filled past it is room to spare -->
+            <Grid Grid.Column="2" Height="6" VerticalAlignment="Center">
+                <Border CornerRadius="3" Background="{ThemeResource ControlStrongFillColorDisabledBrush}"/>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition x:Name="FillOn" Width="0*"/>
+                        <ColumnDefinition x:Name="FillOff" Width="100*"/>
+                    </Grid.ColumnDefinitions>
+                    <Border x:Name="Fill" CornerRadius="3" />
+                </Grid>
+                <Grid x:Name="TimeGrid" Margin="0,-3">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition x:Name="TimeOn" Width="0*"/>
+                        <ColumnDefinition x:Name="TimeOff" Width="100*"/>
+                    </Grid.ColumnDefinitions>
+                    <Rectangle Grid.Column="1" Width="2" Margin="-1,0,0,0" HorizontalAlignment="Left" RadiusX="1" RadiusY="1"
+                               Fill="{ThemeResource TextFillColorPrimaryBrush}"/>
+                </Grid>
+            </Grid>
+
+            <TextBlock x:Name="LeftText" Grid.Column="3" FontSize="13" FontWeight="SemiBold" TextAlignment="Right" VerticalAlignment="Center"/>
+            <TextBlock x:Name="ResetsText" Grid.Column="4" FontSize="12" TextAlignment="Right" VerticalAlignment="Center"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+            <TextBlock x:Name="BudgetText" Grid.Column="5" FontSize="12" TextAlignment="Right" VerticalAlignment="Center"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+
+            <Grid x:Name="NoteHost" Grid.Column="6" Margin="4,0,0,0" VerticalAlignment="Center">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <!-- Why to hold off, in the same shapes and colours as the attention list -->
+                <Ellipse x:Name="HeldDot" Width="8" Height="8" VerticalAlignment="Center" Visibility="Collapsed" Fill="{ThemeResource SystemFillColorCriticalBrush}"/>
+                <Ellipse x:Name="FastDot" Width="8" Height="8" VerticalAlignment="Center" Visibility="Collapsed" Fill="{ThemeResource SystemFillColorCautionBrush}"/>
+                <Border x:Name="NextPill" Padding="7,1,7,2" CornerRadius="9" VerticalAlignment="Center" Visibility="Collapsed"
+                        Background="{ThemeResource AccentFillColorDefaultBrush}">
+                    <TextBlock Text="Use next" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"/>
+                </Border>
+                <TextBlock x:Name="NoteText" Grid.Column="1" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+            </Grid>
+        </Grid>
+    </Button>
+</UserControl>

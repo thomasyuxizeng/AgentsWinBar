@@ -158,6 +158,7 @@ public class DashboardContentTests
                 : type == typeof(decimal) ? 1m
                 : type == typeof(DateTime) ? new DateTime(2026, 10, 5, 0, 0, 0, DateTimeKind.Utc)
                 : type == typeof(DateOnly) ? new DateOnly(2026, 10, 5)
+                : type == typeof(WeekOutlook) ? new WeekOutlook(1, false, null)
                 : type.IsEnum ? Enum.GetValues(type).GetValue(1)!
                 : type.IsGenericType && type.GetGenericTypeDefinition() == typeof(IReadOnlyList<>)
                     ? OneItem(type.GetGenericArguments()[0])
@@ -215,9 +216,20 @@ public class DashboardContentTests
         DashboardContent.GraphProviderEquals(a, a with { Windows = [a.Windows[0] with { UsedPercent = 25 }] }).Should().BeFalse();
         DashboardContent.GraphProviderEquals(a, a with { Windows = [a.Windows[0] with { Accent = WindowAccent.Claude }] }).Should().BeFalse();
         DashboardContent.GraphProviderEquals(a, a with { Windows = [a.Windows[0] with { History = a.Windows[0].History with { Message = "changed" } }] }).Should().BeFalse();
+        DashboardContent.GraphProviderEquals(a, a with { Windows = [a.Windows[0] with { DailyPeaks = [new(new DateOnly(2026, 10, 5), 40)] }] }).Should().BeFalse();
         DashboardContent.GraphProviderEquals(a, a with { Cost = a.Cost! with { Currency = "EUR" } }).Should().BeFalse();
         DashboardContent.GraphProviderEquals(a, a with { Cost = a.Cost! with { Daily = [Day() with { TotalCost = 5m }] } }).Should().BeFalse();
         DashboardContent.GraphProviderEquals(a, a with { Cost = null }).Should().BeFalse();
+    }
+
+    [TestMethod]
+    public void WindowEquals_SeparatelyBuiltButEqualDailyPeaks_ReturnsTrue()
+    {
+        DailyPeak[] Peaks() => [new(new DateOnly(2026, 10, 4), null), new(new DateOnly(2026, 10, 5), 40)];
+        var window = Provider().Windows[0];
+
+        DashboardContent.WindowEquals(window with { DailyPeaks = Peaks() }, window with { DailyPeaks = Peaks() }).Should().BeTrue();
+        DashboardContent.GraphWindowEquals(window with { DailyPeaks = Peaks() }, window with { DailyPeaks = Peaks() }).Should().BeTrue();
     }
 
     [TestMethod]

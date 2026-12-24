@@ -22,6 +22,9 @@ public class CostFormatterTests
     public void Money_WhenUsd_UsesDollarsAndTwoDecimals() => CostFormatter.Money(20.755m).Should().Be("$20.76");
 
     [TestMethod]
+    public void Money_FromAThousandUp_GroupsTheDigits() => CostFormatter.Money(1815.38m).Should().Be("$1,815.38");
+
+    [TestMethod]
     public void Money_WhenOtherCurrency_KeepsItsCode() => CostFormatter.Money(4m, "EUR").Should().Be("EUR 4.00");
 
     [TestMethod]

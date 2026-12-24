@@ -19,6 +19,8 @@ public sealed partial class DashboardGraphCard : UserControl
         public required TextBlock UsedText { get; init; }
         public required BurndownChart Chart { get; init; }
         public required TextBlock MissingText { get; init; }
+        /// <summary>Made when the graphs first show days.</summary>
+        public DailyPeakChart? Peaks { get; set; }
         public DashboardWindow? LastWindow { get; set; }
     }
 
@@ -48,7 +50,11 @@ public sealed partial class DashboardGraphCard : UserControl
     {
         if (_disposed) return;
         _disposed = true;
-        foreach (var slot in _slots.Values) slot.Chart.Cleanup();
+        foreach (var slot in _slots.Values)
+        {
+            slot.Chart.Cleanup();
+            slot.Peaks?.Cleanup();
+        }
         _slots.Clear();
         WindowsChartsHost.Children.Clear();
         CostChart.Cleanup();
@@ -89,6 +95,7 @@ public sealed partial class DashboardGraphCard : UserControl
             {
                 WindowsChartsHost.Children.Remove(staleSlot.Root);
                 staleSlot.Chart.Cleanup();
+                staleSlot.Peaks?.Cleanup();
             }
         }
 
@@ -109,14 +116,22 @@ public sealed partial class DashboardGraphCard : UserControl
                     slot.UsedText.Text = used;
                 if (slot.Chart.Accent != window.Accent)
                     slot.Chart.Accent = window.Accent;
-                slot.Chart.Series = window.History;
-                var readyVis = DashboardFormat.VisSeriesReady(window.History);
+                var byDay = window.DailyPeaks.Count > 0;
+                if (byDay)
+                {
+                    if (slot.Peaks == null) slot.Root.Children.Add(slot.Peaks = new DailyPeakChart((Style)Resources["ChartUsedStyle"]));
+                    slot.Peaks.SetPeaks(window.DailyPeaks);
+                }
+                if (slot.Peaks != null) DashboardFormat.SetVisible(slot.Peaks, byDay);
+                // The hidden chart keeps its last series: it is replaced when it shows again
+                if (!byDay) slot.Chart.Series = window.History;
+                var readyVis = byDay ? Visibility.Collapsed : DashboardFormat.VisSeriesReady(window.History);
                 if (slot.Chart.Visibility != readyVis)
                     slot.Chart.Visibility = readyVis;
                 var missingText = DashboardFormat.NoSeriesText(window.History);
                 if (!string.Equals(slot.MissingText.Text, missingText, StringComparison.Ordinal))
                     slot.MissingText.Text = missingText;
-                var missingVis = DashboardFormat.VisSeriesMissing(window.History);
+                var missingVis = byDay ? Visibility.Collapsed : DashboardFormat.VisSeriesMissing(window.History);
                 if (slot.MissingText.Visibility != missingVis)
                     slot.MissingText.Visibility = missingVis;
             }
@@ -136,7 +151,12 @@ public sealed partial class DashboardGraphCard : UserControl
         if (CostChartSection.Visibility != costVis)
             CostChartSection.Visibility = costVis;
         if (hasCost)
+        {
             CostChart.SetSeries(data.Cost!.Daily, data.Cost.Currency);
+            // Labelled by the days charted: "Today" charts the last week so it has days to compare with
+            var range = $"Last {data.Cost.Daily.Count} days";
+            if (!string.Equals(CostRangeText.Text, range, StringComparison.Ordinal)) CostRangeText.Text = range;
+        }
         else
             CostChart.SetSeries([], "USD");
 
