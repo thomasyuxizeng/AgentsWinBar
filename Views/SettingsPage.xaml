@@ -16,8 +16,8 @@
         </Grid.RowDefinitions>
 
         <!-- Main Content -->
-        <ScrollViewer x:Name="SettingsScrollViewer" Grid.Row="0" Padding="20,8,20,20">
-            <StackPanel Spacing="4" MaxWidth="600">
+        <ScrollViewer x:Name="SettingsScrollViewer" Grid.Row="0">
+            <StackPanel Spacing="4" MaxWidth="600" Margin="20,8,20,20">
 
                 <InfoBar x:Name="SaveErrorBar" IsOpen="False" Severity="Error"
                          Title="Couldn't save settings"

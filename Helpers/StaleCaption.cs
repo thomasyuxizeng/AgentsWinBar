@@ -20,6 +20,16 @@ public static class StaleCaption
         : lastSuccessUtc is { } at ? $"Stale · last updated {Age(at, nowUtc)}"
         : "Stale · last update unknown";
 
+    /// <summary>The same for cost totals, where usage can have a stale line of its own: "Costs last updated 7h ago".</summary>
+    public static string CostText(bool isStale, DateTime? lastSuccessUtc, DateTime nowUtc) =>
+        !isStale ? string.Empty
+        : lastSuccessUtc is { } at ? $"Costs last updated {Age(at, nowUtc)}"
+        : "Costs may be out of date";
+
+    /// <summary>The flyout's footer: "Updated 12m ago", or that there has been no refresh yet (<paramref name="lastRefresh"/> unset).</summary>
+    public static string Footer(DateTime lastRefresh, DateTime nowUtc) =>
+        lastRefresh == default ? "Not updated yet" : $"Updated {Age(lastRefresh, nowUtc)}";
+
     /// <summary>
     /// The header's freshness line for a signed-out provider: its numbers are the last ones read before the sign-out.
     /// The banner says why, so this only says how old they are ("Last numbers from 3h ago").

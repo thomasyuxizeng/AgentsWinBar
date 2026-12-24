@@ -1,7 +1,7 @@
 using AgentsWinBar.Models;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 
 namespace AgentsWinBar.Controls;
@@ -89,12 +89,10 @@ public sealed partial class ProviderCard : UserControl
         }
     }
 
-    private void OnCardClicked(object sender, PointerRoutedEventArgs e)
+    private void OnCardClicked(object sender, RoutedEventArgs e)
     {
-        if (Data != null)
-        {
-            DetailRequested?.Invoke(this, Data);
-        }
+        try { if (Data != null) DetailRequested?.Invoke(this, Data); }
+        catch (Exception ex) { App.LogHandled("Opening the provider details failed", ex); }
     }
 
     private void UpdateUI()
@@ -114,14 +112,22 @@ public sealed partial class ProviderCard : UserControl
 
         // Provider name
         // An additional account carries its label: "Gemini · Work"
-        ProviderName.Text = Helpers.ProviderIcons.WithAccount(FormatProviderName(Helpers.ProviderIcons.BaseProvider(Data.Provider)), Data.AccountLabel);
+        var name = Helpers.ProviderIcons.WithAccount(FormatProviderName(Helpers.ProviderIcons.BaseProvider(Data.Provider)), Data.AccountLabel);
+        if (!string.Equals(ProviderName.Text, name, StringComparison.Ordinal))
+        {
+            ProviderName.Text = name;
+            // Only a label can be too long for the header
+            ToolTipService.SetToolTip(ProviderName, string.IsNullOrWhiteSpace(Data.AccountLabel) ? null : name);
+        }
+        var narration = Helpers.CardNarration.Card(name, Data, DateTime.UtcNow);
+        if (!string.Equals(AutomationProperties.GetName(CardButton), narration, StringComparison.Ordinal)) AutomationProperties.SetName(CardButton, narration);
 
         CostSummary.Visibility = Data.Cost?.HasData == true ? Visibility.Visible : Visibility.Collapsed;
         CostSummary.Text = Data.Cost != null ? Helpers.CostFormatter.CardSummary(Data.Cost) : string.Empty;
         ToolTipService.SetToolTip(CostSummary, Data.Cost != null
             ? Helpers.CostFormatter.Summary(Data.Cost) + "\nList-price estimates, not billing." : null);
         var costStale = Data.Cost?.HasData == true
-            ? Helpers.StaleCaption.Text(Data.Cost.IsStale, Data.Cost.LastSuccessfulFetch ?? Data.Cost.FetchedAt, DateTime.UtcNow)
+            ? Helpers.StaleCaption.CostText(Data.Cost.IsStale, Data.Cost.LastSuccessfulFetch ?? Data.Cost.FetchedAt, DateTime.UtcNow)
             : string.Empty;
         CostStaleText.Text = costStale;
         CostStaleRow.Visibility = costStale.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -133,9 +139,10 @@ public sealed partial class ProviderCard : UserControl
         UsageStaleRow.Visibility = usageStale.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         ToolTipService.SetToolTip(UsageStaleRow, usageStale.Length > 0 ? Helpers.UsageStaleness.Tooltip(Data, DateTime.UtcNow) : null);
 
-        // Check state
+        // Collapsed as a whole when it has nothing to say, or its margin would leave a gap under the bars
+        NotesPanel.Visibility = usageStale.Length > 0 || Data.Cost?.HasData == true ? Visibility.Visible : Visibility.Collapsed;
+
         var isLoading = Data.IsLoading;
-        var hasError = Data.HasError && Data.Session == null;
 
         // Update status indicator
         StatusNormal.Visibility = Visibility.Collapsed;
@@ -194,7 +201,8 @@ public sealed partial class ProviderCard : UserControl
         if (hasAnyData)
         {
             // Show data sections
-            ErrorPanel.Visibility = Visibility.Collapsed;
+            NoNumbersPanel.Visibility = Visibility.Collapsed;
+            WeeklySection.Margin = new Thickness(0, hasSessionData ? 6 : 0, 0, 0);
 
             // Update labels based on provider
             SessionLabelText.Text = Data.SessionLabel;
@@ -234,30 +242,23 @@ public sealed partial class ProviderCard : UserControl
                 WeeklySection.Visibility = Visibility.Collapsed;
             }
         }
-        else if (hasError)
-        {
-            // No data and error: show error panel
-            SessionSection.Visibility = Visibility.Collapsed;
-            WeeklySection.Visibility = Visibility.Collapsed;
-            ErrorText.Text = Data switch
-            {
-                { AuthRequired: true } when AccountKey.IsAdditional(Data.Provider) => "Sign-in needed",
-                { SignInExpired: true } when AccountKey.IsAdditional(Data.Provider) => "Sign-in expired",
-                _ => "Failed to load"
-            };
-            ErrorPanel.Visibility = Visibility.Visible;
-        }
         else
         {
-            // No data yet (initial loading)
+            // Nothing to draw: say why (signed out, failed, still loading, nothing reported)
             SessionSection.Visibility = Visibility.Collapsed;
             WeeklySection.Visibility = Visibility.Collapsed;
-            ErrorPanel.Visibility = Visibility.Collapsed;
+            NoNumbersPanel.Visibility = Visibility.Visible;
+            NoNumbersText.Text = Helpers.CardNarration.NoNumbers(Data);
+            var problem = Helpers.CardNarration.IsProblem(Data);
+            NoNumbersMark.Visibility = problem ? Visibility.Visible : Visibility.Collapsed;
+            NoNumbersPanel.ColumnSpacing = problem ? 6 : 0;
+            var detail = problem ? Helpers.CardNarration.ProblemDetail(Data) : string.Empty;
+            ToolTipService.SetToolTip(NoNumbersPanel, detail.Length > 0 ? detail : null);
         }
     }
 
     private const double MinLabelWidth = 48;
-    private const double MaxLabelWidth = 150;
+    private const double MaxLabelWidth = 96;
 
     /// <summary>The width of the widest label (caption style), within the card's label limits.</summary>
     private double LabelColumnWidth(string sessionLabel, string weeklyLabel, IReadOnlyList<ExtraUsageWindow> extras)

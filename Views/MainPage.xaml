@@ -20,9 +20,10 @@
         <!-- Provider list -->
         <!-- The flyout window grows to fit every card when the screen has room (MainWindow.FitFlyoutHeight); it only
              scrolls when they cannot all fit -->
-        <ScrollViewer x:Name="ProvidersScroll" Grid.Row="0" Padding="14,14,14,4">
-            <!-- Top, not stretched to the viewport: its height is the cards' own, which the window fits to -->
-            <ItemsControl x:Name="ProvidersItemsControl" ItemsSource="{x:Bind Slots}" VerticalAlignment="Top"
+        <ScrollViewer x:Name="ProvidersScroll" Grid.Row="0">
+            <!-- Top, not stretched to the viewport: its height is the cards' own, which the window fits to. A margin here rather
+                 than padding on the scroller, which would cut the cards off short of its edges -->
+            <ItemsControl x:Name="ProvidersItemsControl" ItemsSource="{x:Bind Slots}" VerticalAlignment="Top" Margin="14" IsTabStop="False"
                           SizeChanged="OnCardsSizeChanged">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
@@ -37,6 +38,14 @@
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
         </ScrollViewer>
+
+        <!-- No provider is turned on -->
+        <StackPanel Grid.Row="0" x:Name="EmptyPanel" Visibility="Collapsed" Spacing="4" Margin="24" VerticalAlignment="Center">
+            <TextBlock Text="No providers to show" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+            <TextBlock Text="Turn on Claude, Codex or Gemini in Settings." TextWrapping="Wrap" TextAlignment="Center"
+                       Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+            <HyperlinkButton Content="Open Settings" HorizontalAlignment="Center" Click="OnSettingsClicked"/>
+        </StackPanel>
 
         <!-- Error message -->
         <Grid
@@ -86,7 +95,7 @@
                 <TextBlock
                     Grid.Column="0"
                     x:Name="LastUpdatedText"
-                    Text="Never updated"
+                    Text="Not updated yet"
                     TextWrapping="NoWrap"
                     TextTrimming="CharacterEllipsis"
                     Style="{StaticResource CaptionTextBlockStyle}"

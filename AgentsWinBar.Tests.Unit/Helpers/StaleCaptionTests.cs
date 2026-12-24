@@ -85,4 +85,26 @@ public class StaleCaptionTests
     [TestMethod]
     public void SignedOutText_WithoutNumbers_SaysNoNumbers() =>
         StaleCaption.SignedOutText(false, Now.AddHours(-1), Now).Should().Be("No usage numbers");
+
+    [TestMethod]
+    public void CostText_WhenStale_NamesTheCosts()
+    {
+        StaleCaption.CostText(false, Now, Now).Should().BeEmpty();
+        StaleCaption.CostText(true, Now.AddHours(-7), Now).Should().Be("Costs last updated 7h ago");
+        StaleCaption.CostText(true, null, Now).Should().Be("Costs may be out of date");
+    }
+
+    [TestMethod]
+    [DataRow(3, "Updated just now")]
+    [DataRow(60, "Updated 1m ago")]
+    [DataRow(3600, "Updated 1h ago")]
+    [DataRow(30 * 3600, "Updated 1d ago")]
+    public void Footer_AfterARefresh_SaysHowLongAgo(int secondsAgo, string expected)
+    {
+        StaleCaption.Footer(Now.AddSeconds(-secondsAgo), Now).Should().Be(expected);
+        StaleCaption.Footer(Now.AddSeconds(-secondsAgo).ToLocalTime(), Now).Should().Be(expected);
+    }
+
+    [TestMethod]
+    public void Footer_BeforeAnyRefresh_SaysSo() => StaleCaption.Footer(default, Now).Should().Be("Not updated yet");
 }

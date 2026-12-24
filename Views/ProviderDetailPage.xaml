@@ -10,7 +10,7 @@
     mc:Ignorable="d"
     Background="Transparent">
 
-    <Grid Padding="12">
+    <Grid Padding="12,12,12,0">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>  <!-- Header -->
             <RowDefinition Height="*"/>     <!-- Content -->
@@ -29,6 +29,7 @@
                 Grid.Column="0"
                 x:Name="BackButton"
                 ToolTipService.ToolTip="Back"
+                AutomationProperties.Name="Back"
                 Click="OnBackClicked"
                 Padding="8"
                 Margin="0,0,8,0"
@@ -51,13 +52,14 @@
             <TextBlock
                 Grid.Column="2"
                 x:Name="ProviderName"
+                TextTrimming="CharacterEllipsis"
                 Style="{StaticResource BodyStrongTextBlockStyle}"
                 VerticalAlignment="Center"/>
         </Grid>
 
         <!-- Content -->
         <ScrollViewer Grid.Row="1">
-            <StackPanel Spacing="12">
+            <StackPanel Spacing="12" Margin="0,0,0,12">
 
                 <!-- Signed out: the provider's CLI needs a new login; the bars below are last-known and dimmed -->
                 <InfoBar x:Name="SignedOutBanner" IsOpen="False" IsClosable="False" Visibility="Collapsed"

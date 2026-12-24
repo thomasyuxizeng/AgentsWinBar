@@ -208,7 +208,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private DateTime _lastUpdated;
 
     [ObservableProperty]
-    private string _lastUpdatedText = "Never updated";
+    private string _lastUpdatedText = "Not updated yet";
 
     public MainViewModel(
         ICodexBarService codexBarService,
@@ -1279,18 +1279,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    private void UpdateLastUpdatedText()
-    {
-        var elapsed = DateTime.Now - LastUpdated;
-
-        LastUpdatedText = elapsed.TotalSeconds switch
-        {
-            < 5 => "Updated just now",
-            < 60 => $"Updated {elapsed.Seconds} sec ago",
-            < 3600 => $"Updated {elapsed.Minutes} min ago",
-            _ => $"Updated {elapsed.Hours} hours ago"
-        };
-    }
+    /// <summary>The age in it is as of now: also called each time the flyout opens, since nothing ticks while it is hidden.</summary>
+    public void UpdateLastUpdatedText() => LastUpdatedText = StaleCaption.Footer(LastUpdated, DateTime.UtcNow);
 
     private void OnSettingsChanged(object? sender, EventArgs e)
     {

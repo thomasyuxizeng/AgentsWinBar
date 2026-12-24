@@ -78,6 +78,8 @@ public sealed partial class MainPage : Page
     {
         _isFlyoutVisible = visible;
         if (!visible) return;
+        ViewModel.UpdateLastUpdatedText();
+        LastUpdatedText.Text = ViewModel.LastUpdatedText;
         if (Interlocked.Exchange(ref _slotsDirty, 0) != 0) SyncSlots();
         if (Interlocked.Exchange(ref _uiDirty, 0) != 0) UpdateUI();
     }
@@ -122,6 +124,7 @@ public sealed partial class MainPage : Page
             var labelWidth = providers.Count == 0 ? 0 : providers.Max(p => ProviderCard.LabelColumnWidthFor(p, scale));
             InPlaceRow.Apply(Slots, providers.Select(p => new ProviderSlot { Provider = p.Provider, LabelWidth = labelWidth, Data = p }).ToList(),
                 slot => slot.Provider);
+            UpdateEmpty();
         }
         catch (Exception ex)
         {
@@ -159,9 +162,15 @@ public sealed partial class MainPage : Page
             ErrorPanel.Visibility = Visibility.Collapsed;
         }
 
+        UpdateEmpty();
+
         // Update last updated text
         LastUpdatedText.Text = ViewModel.LastUpdatedText;
     }
+
+    private void UpdateEmpty() =>
+        EmptyPanel.Visibility = Slots.Count == 0 && !ViewModel.IsLoading && ErrorPanel.Visibility == Visibility.Collapsed
+            ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>Raised after layout when the cards' total height changed (a card added, removed, or grown by new data).</summary>
     internal event EventHandler? CardsHeightChanged;
@@ -171,10 +180,10 @@ public sealed partial class MainPage : Page
 
     /// <summary>
     /// The page height in DIPs that shows every card without scrolling: the cards at their natural height (the scroll
-    /// viewer measures them unconstrained), its padding, and the footer.
+    /// viewer measures them unconstrained), the margin around them, and the footer.
     /// </summary>
     internal double FullHeight() =>
-        ProvidersScroll.Padding.Top + ProvidersItemsControl.ActualHeight + ProvidersScroll.Padding.Bottom + Footer.ActualHeight;
+        ProvidersItemsControl.Margin.Top + ProvidersItemsControl.ActualHeight + ProvidersItemsControl.Margin.Bottom + Footer.ActualHeight;
 
     private void OnCardsSizeChanged(object sender, SizeChangedEventArgs e)
     {
