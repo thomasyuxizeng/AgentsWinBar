@@ -75,39 +75,6 @@ public class MiniDisplaySelectionTests
     }
 
     [TestMethod]
-    [DataRow("Uni,Uno", "Ui,Uo")]
-    [DataRow("Work,Home", "W,H")]
-    [DataRow("Work,work 2", "W1,W2")]
-    [DataRow("Uni 1,Uni 2,Uni 3", "U1,U2,U3")]
-    [DataRow("Same,Same", "S1,S2")]
-    public void AccountMarks_WhenAccountsShareAnInitial_SetsThemApart(string labels, string expected)
-    {
-        var marks = MiniDisplaySelection.AccountMarks(labels.Split(',').Select((label, i) => ($"{i}", label)));
-
-        string.Join(',', marks.OrderBy(m => m.Key).Select(m => m.Value)).Should().Be(expected);
-        marks.Values.Should().OnlyHaveUniqueItems();
-    }
-
-    [TestMethod]
-    [DataRow(null, "")]
-    [DataRow("  ", "")]
-    [DataRow("Extra", "E")]
-    [DataRow(" work", "W")]
-    [DataRow("🎓 Uni", "🎓")]
-    public void AccountMarks_ForOneAccount_IsTheLabelsInitial(string? label, string expected)
-    {
-        MiniDisplaySelection.AccountMarks([("a", label!)])["a"].Should().Be(expected);
-    }
-
-    [TestMethod]
-    [DataRow("", false)]
-    [DataRow("W", false)]
-    [DataRow("🎓", false)]
-    [DataRow("Ui", true)]
-    public void IsLongMark_CountsVisibleCharacters(string mark, bool expected) =>
-        MiniDisplaySelection.IsLongMark(mark).Should().Be(expected);
-
-    [TestMethod]
     public void HasContent_WhenOnlyDisabledProvidersAreShown_IsFalse()
     {
         var settings = new AppSettings { Providers = Configs() };

@@ -25,65 +25,61 @@ public class WidgetSignatureTests
     };
 
     [TestMethod]
-    public void ComputeTaskbarSignature_WhenBothBarsPresent_IgnoresIsLoadingTransitions()
+    public void Compute_WhenBothBarsPresent_IgnoresIsLoadingTransitions()
     {
-        var idle = WidgetSignature.ComputeTaskbarSignature([ProviderWithTwoBars(false)], isLight: false, Now);
-        var loading = WidgetSignature.ComputeTaskbarSignature([ProviderWithTwoBars(true)], isLight: false, Now);
+        var idle = WidgetSignature.Compute([ProviderWithTwoBars(false)], isLight: false, Now);
+        var loading = WidgetSignature.Compute([ProviderWithTwoBars(true)], isLight: false, Now);
 
         loading.Should().Be(idle);
     }
 
     [TestMethod]
-    public void ComputeTaskbarSignature_WhenBarMissing_ReflectsIsLoading()
+    public void Compute_WhenBarMissing_ReflectsIsLoading()
     {
-        var idle = WidgetSignature.ComputeTaskbarSignature([ProviderWithMissingBar(false)], isLight: false, Now);
-        var loading = WidgetSignature.ComputeTaskbarSignature([ProviderWithMissingBar(true)], isLight: false, Now);
+        var idle = WidgetSignature.Compute([ProviderWithMissingBar(false)], isLight: false, Now);
+        var loading = WidgetSignature.Compute([ProviderWithMissingBar(true)], isLight: false, Now);
 
         loading.Should().NotBe(idle);
     }
 
     [TestMethod]
-    public void ComputeOverlaySignature_WhenBothBarsPresent_IgnoresIsLoadingTransitions()
+    public void Compute_WhenUsageBecomesOld_Changes()
     {
-        var idle = WidgetSignature.ComputeOverlaySignature([ProviderWithTwoBars(false)], Now);
-        var loading = WidgetSignature.ComputeOverlaySignature([ProviderWithTwoBars(true)], Now);
-
-        loading.Should().Be(idle);
-    }
-
-    [TestMethod]
-    public void ComputeOverlaySignature_WhenBarMissing_ReflectsIsLoading()
-    {
-        var idle = WidgetSignature.ComputeOverlaySignature([ProviderWithMissingBar(false)], Now);
-        var loading = WidgetSignature.ComputeOverlaySignature([ProviderWithMissingBar(true)], Now);
-
-        loading.Should().NotBe(idle);
-    }
-
-    [TestMethod]
-    public void ComputeTaskbarSignature_WhenUsageBecomesOld_Changes()
-    {
-        var fresh = WidgetSignature.ComputeTaskbarSignature([ProviderWithTwoBars(false)], isLight: false, Now);
-        var old = WidgetSignature.ComputeTaskbarSignature([ProviderWithTwoBars(false) with { UsageIsStale = true }], isLight: false, Now);
+        var fresh = WidgetSignature.Compute([ProviderWithTwoBars(false)], isLight: false, Now);
+        var old = WidgetSignature.Compute([ProviderWithTwoBars(false) with { UsageIsStale = true }], isLight: false, Now);
         old.Should().NotBe(fresh);
     }
 
     [TestMethod]
-    public void ComputeTaskbarSignature_WhenOldReadingGetsOlder_Changes()
+    public void Compute_WhenOldReadingGetsOlder_Changes()
     {
         var data = ProviderWithTwoBars(false) with { UsageIsStale = true, LastSuccessfulFetch = Now.AddHours(-2) };
-        var before = WidgetSignature.ComputeTaskbarSignature([data], isLight: false, Now);
-        var after = WidgetSignature.ComputeTaskbarSignature([data], isLight: false, Now.AddHours(1));
+        var before = WidgetSignature.Compute([data], isLight: false, Now);
+        var after = WidgetSignature.Compute([data], isLight: false, Now.AddHours(1));
         after.Should().NotBe(before);
     }
 
     [TestMethod]
     public void Signatures_WhenAnAccountIsRenamed_Change()
     {
-        var before = ProviderWithTwoBars(false) with { AccountLabel = "Uni", AccountMark = "U" };
-        var after = before with { AccountLabel = "Work", AccountMark = "W" };
+        var before = ProviderWithTwoBars(false) with { AccountLabel = "Uni" };
+        var after = before with { AccountLabel = "Work" };
 
-        WidgetSignature.ComputeTaskbarSignature([after], false, Now).Should().NotBe(WidgetSignature.ComputeTaskbarSignature([before], false, Now));
-        WidgetSignature.ComputeOverlaySignature([after], Now).Should().NotBe(WidgetSignature.ComputeOverlaySignature([before], Now));
+        WidgetSignature.Compute([after], false, Now).Should().NotBe(WidgetSignature.Compute([before], false, Now));
+    }
+
+    [TestMethod]
+    public void Compute_WhenOnlyMinutesPass_StaysTheSame()
+    {
+        // Slow use: the forecast's whole percent does not move in a minute
+        var data = ProviderWithTwoBars(false);
+        WidgetSignature.Compute([data], false, Now.AddSeconds(30)).Should().Be(WidgetSignature.Compute([data], false, Now));
+    }
+
+    [TestMethod]
+    public void Compute_WhenTheForecastMoves_Changes()
+    {
+        var data = ProviderWithTwoBars(false);
+        WidgetSignature.Compute([data], false, Now.AddMinutes(30)).Should().NotBe(WidgetSignature.Compute([data], false, Now));
     }
 }

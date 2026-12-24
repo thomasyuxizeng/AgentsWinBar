@@ -22,89 +22,7 @@ namespace AgentsWinBar;
 /// <summary>
 /// One provider in the taskbar strip.
 /// </summary>
-public sealed class TaskbarItem : InPlaceRow
-{
-    public string Name { get; set; } = string.Empty;
-    /// <summary>An additional account's mark beside the logo (see MiniDisplaySelection.AccountMarks); empty for the main account.</summary>
-    public string AccountMark { get; set; } = string.Empty;
-    /// <summary>A mark of two characters is smaller, so it stays clear of the bar.</summary>
-    public double AccountMarkSize { get; set; } = 9;
-    public Visibility AccountMarkVisibility => AccountMark.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-    public Microsoft.UI.Xaml.Media.Brush StatusBrush { get; set; } = null!;
-    public Visibility IncidentVisibility { get; set; }
-    public string StatusDescription { get; set; } = string.Empty;
-    [KeepOnUpdate] public Geometry Icon { get; set; } = null!;
-    public double SessionPercent { get; set; }
-    public double WeeklyPercent { get; set; }
-    /// <summary>The selected windows, including their session-only ResetDetectedAtUtc signals.</summary>
-    public UsageWindow? SessionWindow { get; set; }
-    public UsageWindow? WeeklyWindow { get; set; }
-    /// <summary>The reset stamps the bars may show (null while a reset is held back until the strip is on screen again).</summary>
-    [UpdateLast] public DateTime? SessionResetStamp { get; set; }
-    [UpdateLast] public DateTime? WeeklyResetStamp { get; set; }
-    /// <summary>The strip's memory of the resets it played, shared by every bar it creates (see UsageMeter.ResetHost).</summary>
-    public ResetHostState? ResetHost { get; set; }
-    /// <summary>Identifies each bar across rebuilds, so a reset the strip already played is not played again.</summary>
-    public string SessionResetKey => Name + "|first";
-    public string WeeklyResetKey => Name + "|second";
-    public double SessionTimePercent { get; set; } = -1;
-    public double WeeklyTimePercent { get; set; } = -1;
-    public string SessionPace { get; set; } = string.Empty;
-    public string WeeklyPace { get; set; } = string.Empty;
-    public WindowAccent SessionAccent { get; set; }
-    public WindowAccent WeeklyAccent { get; set; }
-    public string SessionText { get; set; } = string.Empty;
-    public string WeeklyText { get; set; } = string.Empty;
-    public Brush SessionBrush { get; set; } = null!;
-    public Brush WeeklyBrush { get; set; } = null!;
-    public string ToolTip { get; set; } = string.Empty;
-    /// <summary>Opacity of the bars and numbers: lower while the provider's usage reading is old (see UsageStaleness).</summary>
-    public double NumbersOpacity { get; set; } = 1;
-    /// <summary>Width of the number column: always enough for "100%", so the strip never resizes with the digits.</summary>
-    public GridLength NumberColumn { get; set; }
-
-    protected override int UpdateFromCore(InPlaceRow next)
-    {
-        var other = (TaskbarItem)next;
-        var changed = 0;
-        if (!string.Equals(Name, other.Name, StringComparison.Ordinal)) { Name = other.Name; changed++; RaisePropertyChanged(nameof(Name)); }
-        // Another account with the same initial gives this one a longer mark while its name stays
-        if (!string.Equals(AccountMark, other.AccountMark, StringComparison.Ordinal))
-        {
-            AccountMark = other.AccountMark;
-            AccountMarkSize = other.AccountMarkSize;
-            changed++;
-            RaisePropertyChanged(nameof(AccountMark));
-            RaisePropertyChanged(nameof(AccountMarkSize));
-            RaisePropertyChanged(nameof(AccountMarkVisibility));
-        }
-        if (!ReferenceEquals(StatusBrush, other.StatusBrush)) { StatusBrush = other.StatusBrush; changed++; RaisePropertyChanged(nameof(StatusBrush)); }
-        if (IncidentVisibility != other.IncidentVisibility) { IncidentVisibility = other.IncidentVisibility; changed++; RaisePropertyChanged(nameof(IncidentVisibility)); }
-        if (!string.Equals(StatusDescription, other.StatusDescription, StringComparison.Ordinal)) { StatusDescription = other.StatusDescription; changed++; RaisePropertyChanged(nameof(StatusDescription)); }
-        if (!EqualityComparer<double>.Default.Equals(SessionPercent, other.SessionPercent)) { SessionPercent = other.SessionPercent; changed++; RaisePropertyChanged(nameof(SessionPercent)); }
-        if (!EqualityComparer<double>.Default.Equals(WeeklyPercent, other.WeeklyPercent)) { WeeklyPercent = other.WeeklyPercent; changed++; RaisePropertyChanged(nameof(WeeklyPercent)); }
-        if (!EqualityComparer<UsageWindow?>.Default.Equals(SessionWindow, other.SessionWindow)) { SessionWindow = other.SessionWindow; changed++; RaisePropertyChanged(nameof(SessionWindow)); }
-        if (!EqualityComparer<UsageWindow?>.Default.Equals(WeeklyWindow, other.WeeklyWindow)) { WeeklyWindow = other.WeeklyWindow; changed++; RaisePropertyChanged(nameof(WeeklyWindow)); }
-        if (!ReferenceEquals(ResetHost, other.ResetHost)) { ResetHost = other.ResetHost; changed++; RaisePropertyChanged(nameof(ResetHost)); }
-        if (!EqualityComparer<double>.Default.Equals(SessionTimePercent, other.SessionTimePercent)) { SessionTimePercent = other.SessionTimePercent; changed++; RaisePropertyChanged(nameof(SessionTimePercent)); }
-        if (!EqualityComparer<double>.Default.Equals(WeeklyTimePercent, other.WeeklyTimePercent)) { WeeklyTimePercent = other.WeeklyTimePercent; changed++; RaisePropertyChanged(nameof(WeeklyTimePercent)); }
-        if (!string.Equals(SessionPace, other.SessionPace, StringComparison.Ordinal)) { SessionPace = other.SessionPace; changed++; RaisePropertyChanged(nameof(SessionPace)); }
-        if (!string.Equals(WeeklyPace, other.WeeklyPace, StringComparison.Ordinal)) { WeeklyPace = other.WeeklyPace; changed++; RaisePropertyChanged(nameof(WeeklyPace)); }
-        if (SessionAccent != other.SessionAccent) { SessionAccent = other.SessionAccent; changed++; RaisePropertyChanged(nameof(SessionAccent)); }
-        if (WeeklyAccent != other.WeeklyAccent) { WeeklyAccent = other.WeeklyAccent; changed++; RaisePropertyChanged(nameof(WeeklyAccent)); }
-        if (!string.Equals(SessionText, other.SessionText, StringComparison.Ordinal)) { SessionText = other.SessionText; changed++; RaisePropertyChanged(nameof(SessionText)); }
-        if (!string.Equals(WeeklyText, other.WeeklyText, StringComparison.Ordinal)) { WeeklyText = other.WeeklyText; changed++; RaisePropertyChanged(nameof(WeeklyText)); }
-        if (!ReferenceEquals(SessionBrush, other.SessionBrush)) { SessionBrush = other.SessionBrush; changed++; RaisePropertyChanged(nameof(SessionBrush)); }
-        if (!ReferenceEquals(WeeklyBrush, other.WeeklyBrush)) { WeeklyBrush = other.WeeklyBrush; changed++; RaisePropertyChanged(nameof(WeeklyBrush)); }
-        if (!string.Equals(ToolTip, other.ToolTip, StringComparison.Ordinal)) { ToolTip = other.ToolTip; changed++; RaisePropertyChanged(nameof(ToolTip)); }
-        if (!EqualityComparer<double>.Default.Equals(NumbersOpacity, other.NumbersOpacity)) { NumbersOpacity = other.NumbersOpacity; changed++; RaisePropertyChanged(nameof(NumbersOpacity)); }
-        if (!NumberColumn.Equals(other.NumberColumn)) { NumberColumn = other.NumberColumn; changed++; RaisePropertyChanged(nameof(NumberColumn)); }
-        // [UpdateLast] properties copied after windows
-        if (SessionResetStamp != other.SessionResetStamp) { SessionResetStamp = other.SessionResetStamp; changed++; RaisePropertyChanged(nameof(SessionResetStamp)); }
-        if (WeeklyResetStamp != other.WeeklyResetStamp) { WeeklyResetStamp = other.WeeklyResetStamp; changed++; RaisePropertyChanged(nameof(WeeklyResetStamp)); }
-        return changed;
-    }
-}
+public sealed class TaskbarItem : MiniRow;
 
 /// <summary>
 /// Root grid of <see cref="TaskbarWindow"/> exposing UI Automation <see cref="IInvokeProvider"/>
@@ -146,14 +64,14 @@ public sealed class TaskbarStripGrid : Microsoft.UI.Xaml.Controls.Grid
 /// </summary>
 public sealed partial class TaskbarWindow : Window
 {
-    // Item = 16 icon + 10 gap + 56 bar + 6 gap + about 28 number (the number column is always as wide as
+    // Item = 16 logo + 8 gap + a measured name + 6 gap + 32 bar + 6 gap + about 28 number (the number column is always as wide as
     // "100%", so the strip never changes width with the digits); strip = 18 padding per side, no border.
     // These give a lower bound only: Reposition() grows the strip to the measured content if needed.
     // The strip sits flush: full taskbar height, starting at the taskbar's left edge or ending just before the tray.
     /// <summary>The logo set the strip's icons were built with; a change rebuilds them.</summary>
     private bool _iconsClassic;
     private const double ClipSlackDip = 2;
-    private const double ItemWidthDip = 116;
+    private const double ItemFixedDip = 8 + 6 + 32 + 6;   // beside the measured columns: the gaps and the bar
     private const double ItemSpacingDip = 24;
     private const double SidePaddingDip = 18;
     private const double HorizontalPaddingDip = 2 * SidePaddingDip;
@@ -696,12 +614,6 @@ public sealed partial class TaskbarWindow : Window
         if (e.PropertyName == nameof(MainViewModel.StripReadings)) _rebuild.Request();
     }
 
-    internal static int RoundTimePercent(double? elapsed) => WidgetSignature.RoundTimePercent(elapsed);
-
-    internal static string ComputeSignature(IEnumerable<UsageData> providers, bool isLight, DateTime nowUtc,
-        Func<string, DateTime?, DateTime?>? resetStamp = null) =>
-        WidgetSignature.ComputeTaskbarSignature(providers, isLight, nowUtc, resetStamp);
-
     /// <summary>
     /// A rebuild updates or recreates the bars, which would cut a running reset animation short: while one of this window's bars
     /// plays, the rebuild waits until it is over (the bars it then creates do not replay it, see UsageMeter.ResetKey).
@@ -735,18 +647,18 @@ public sealed partial class TaskbarWindow : Window
         var nowUtc = DateTime.UtcNow;
         // At most one account per provider: the one Settings picks for this display (main by default), none when set to None
         var providers = _viewModel.StripReadings.Select(a => a.Reading).ToList();
-        var signature = ComputeSignature(providers, isLight, nowUtc, (bar, stamp) => _resetGate.Resolve(bar, stamp, nowUtc));
+        Func<string, DateTime?, DateTime?> resetStamp = (bar, stamp) => _resetGate.Resolve(bar, stamp, nowUtc);
+        var signature = WidgetSignature.Compute(providers, isLight, nowUtc, resetStamp);
         if (_lastSignature != null && _lastSignature == signature)
         {
             return;
         }
         _lastSignature = signature;
 
-        var primary = isLight ? LightPrimaryBrush : DarkPrimaryBrush;
-
         // Always wide enough for "100%" (numbers are right-aligned), so a value reaching 100% or dropping back
         // after a reset does not change the strip's width
-        var numberColumn = new GridLength(Math.Ceiling(OverlayWindow.MeasureNumber("100%", WindowZOrder.GetScale(_hwnd))) + 1);
+        var scale = WindowZOrder.GetScale(_hwnd);
+        var numberColumn = new GridLength(Math.Ceiling(OverlayWindow.MeasureNumber("100%", scale)) + 1);
 
         var next = new List<TaskbarItem>(providers.Count);
         // Same providers in the same order: the bars on the strip are updated in place and keep their icons
@@ -758,86 +670,17 @@ public sealed partial class TaskbarWindow : Window
         var inPlace = names.Count > 0 && Items.Select(item => item.Name).SequenceEqual(names);
         foreach (var data in providers)
         {
-            var name = ProviderIcons.GetDisplayName(data);
-
-            // The two most relevant bars: normally session + weekly, but a more relevant window
-            // (at/near its limit, ahead of schedule, or recently changed) can take a slot
-            var bars = WidgetBarSelector.Pick(data, nowUtc);
-            var first = bars.ElementAtOrDefault(0);
-            var second = bars.ElementAtOrDefault(1);
-            var firstText = Cell(first?.Window, data.IsLoading);
-            var secondText = Cell(second?.Window, data.IsLoading);
-            // Old numbers (a refresh failed, the sign-in expired) stay visible but look secondary, and the tooltip says how old
-            var staleCaption = UsageStaleness.Caption(data, nowUtc);
-
-            next.Add(new TaskbarItem
-            {
-                Name = name,
-                AccountMark = data.AccountMark,
-                AccountMarkSize = MiniDisplaySelection.IsLongMark(data.AccountMark) ? 8 : 9,
-                Icon = inPlace ? Items[next.Count].Icon : ProviderIcons.GetGeometry(data.Provider),
-                StatusBrush = Controls.ProviderStatusVisuals.Brush(data.ServiceStatus),
-                IncidentVisibility = ProviderStatusPresentation.IsIncident(data.ServiceStatus) ? Visibility.Visible : Visibility.Collapsed,
-                StatusDescription = StatusDetailCaption.Tooltip(data.ServiceStatus, nowUtc),
-                SessionPercent = first?.Window.Percent ?? 0,
-                WeeklyPercent = second?.Window.Percent ?? 0,
-                SessionWindow = first?.Window,
-                WeeklyWindow = second?.Window,
-                ResetHost = _resetHost,
-                SessionResetStamp = _resetGate.Resolve(data.Provider + "|first", first?.Window.ResetDetectedAtUtc, nowUtc),
-                WeeklyResetStamp = _resetGate.Resolve(data.Provider + "|second", second?.Window.ResetDetectedAtUtc, nowUtc),
-                SessionTimePercent = first?.Window.ElapsedPercent ?? -1,
-                WeeklyTimePercent = second?.Window.ElapsedPercent ?? -1,
-                SessionPace = first?.TooltipText(data, nowUtc) ?? string.Empty,
-                WeeklyPace = second?.TooltipText(data, nowUtc) ?? string.Empty,
-                SessionAccent = first?.Accent ?? WindowAccent.None,
-                WeeklyAccent = second?.Accent ?? WindowAccent.None,
-                SessionText = firstText,
-                WeeklyText = secondText,
-                SessionBrush = WarningBrush(first?.Window) ?? primary,
-                WeeklyBrush = WarningBrush(second?.Window) ?? primary,
-                ToolTip = $"{name}\n{BarLabel(data, first)}: {firstText}\n{BarLabel(data, second)}: {secondText}"
-                    + (staleCaption.Length > 0 ? $"\n{staleCaption}" : string.Empty),
-                NumbersOpacity = staleCaption.Length > 0 ? StaleNumbersOpacity : 1,
-                NumberColumn = numberColumn
-            });
+            var item = MiniRow.From<TaskbarItem>(data, isLight, nowUtc, _resetHost, resetStamp, inPlace ? Items[next.Count].Icon : null);
+            item.LogoColumn = new GridLength(OverlayWindow.LogoWidth(item, scale));
+            item.SessionLabelColumn = new GridLength(Math.Ceiling(Math.Max(OverlayWindow.MeasureNumber(item.SessionLabel, scale), OverlayWindow.MeasureNumber(item.WeeklyLabel, scale))) + 1);
+            item.NumberColumn = numberColumn;
+            next.Add(item);
         }
 
         InPlaceRow.Apply(Items, next, item => item.Name);
 
         Reposition();
     }
-
-    /// <summary>
-    /// Name of a bar for the tooltip: its own title for extra windows, otherwise the session/weekly label.
-    /// </summary>
-    private static string BarLabel(UsageData data, WidgetBar? bar) =>
-        bar == null ? string.Empty
-        : bar.Title ?? (ReferenceEquals(bar.Window, data.Session) ? data.SessionLabel : data.WeeklyLabel);
-
-    /// <summary>The same dimming as the dashboard's signed-out numbers (DashboardFormat.StaleNumbersOpacity).</summary>
-    private const double StaleNumbersOpacity = 0.55;
-
-    private static string Cell(UsageWindow? window, bool isLoading) =>
-        window?.PercentText ?? (isLoading ? "…" : "–");
-
-    /// <summary>
-    /// Same thresholds and colours as the usage meters: amber from 75%, red from 90% (UsageThresholds).
-    /// </summary>
-    private static SolidColorBrush? WarningBrush(UsageWindow? window) => window?.Percent switch
-    {
-        >= UsageThresholds.Critical => _criticalBrush ??= new SolidColorBrush(ColorHelper.FromArgb(255, 232, 17, 35)),
-        >= UsageThresholds.Warning => _warningBrush ??= new SolidColorBrush(ColorHelper.FromArgb(255, 255, 185, 0)),
-        _ => null
-    };
-
-    // Created on first use (on the UI thread) and shared by every rebuild, so an update in place keeps the same brush
-    private static SolidColorBrush? _criticalBrush;
-    private static SolidColorBrush? _warningBrush;
-    private static SolidColorBrush? _lightPrimaryBrush;
-    private static SolidColorBrush? _darkPrimaryBrush;
-    private static SolidColorBrush LightPrimaryBrush => _lightPrimaryBrush ??= new SolidColorBrush(ColorHelper.FromArgb(255, 32, 32, 32));
-    private static SolidColorBrush DarkPrimaryBrush => _darkPrimaryBrush ??= new SolidColorBrush(ColorHelper.FromArgb(255, 240, 240, 240));
 
     /// <summary>
     /// Places the strip over the taskbar, at its left end or just left of the system tray (see
@@ -917,15 +760,13 @@ public sealed partial class TaskbarWindow : Window
             _lastTrayRect = tray;
         }
 
-        var count = Math.Max(1, Items.Count);
-
         // Never narrower than the content, so the right edge can't be clipped (e.g. after a display scale change).
         // The width with the same padding on both sides (no overhang) is the strip at the right end; the left end
         // adds its overhang to it. The measured size includes the current padding, which is swapped for that one.
         RootGrid.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
         var currentPadding = RootGrid.Padding;
         var baseDip = Math.Max(
-            count * ItemWidthDip + (count - 1) * ItemSpacingDip + HorizontalPaddingDip,
+            Items.Sum(item => item.LogoColumn.Value + item.SessionLabelColumn.Value + item.NumberColumn.Value + ItemFixedDip) + Math.Max(0, Items.Count - 1) * ItemSpacingDip + HorizontalPaddingDip,
             RootGrid.DesiredSize.Width - currentPadding.Left - currentPadding.Right + HorizontalPaddingDip);
         var rightEndWidth = (int)Math.Ceiling((baseDip + ClipSlackDip) * scale);
 
