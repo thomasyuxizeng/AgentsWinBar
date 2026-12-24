@@ -124,6 +124,9 @@ public sealed record DashboardProvider
 
     public DashboardCost? Cost { get; init; }
 
+    /// <summary>What the usage samples say about this week: full sessions left and how last week ended; null without enough of them.</summary>
+    public WeekOutlook? Week { get; init; }
+
     public int HistorySampleCount { get; init; }
     public DateTime? HistoryOldestUtc { get; init; }
 
@@ -174,6 +177,9 @@ public sealed record DashboardWindow
 
     /// <summary>Burndown for the current window (usage line, even-use guide, projection).</summary>
     public BurndownSeries History { get; init; } = new();
+
+    /// <summary>The highest use each day, only while the graphs show days instead of the current window; else empty.</summary>
+    public IReadOnlyList<DailyPeak> DailyPeaks { get; init; } = [];
 
     /// <summary>Timestamp of an active early reset (within 24h) for this window, if any.</summary>
     public DateTime? EarlyResetAtUtc { get; init; }

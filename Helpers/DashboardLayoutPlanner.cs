@@ -127,6 +127,17 @@ public static class DashboardLayoutPlanner
         return true;
     }
 
+    /// <summary>
+    /// Moves a card right above or below another one, wherever that one is: what a drop between two drawn cards means,
+    /// also when hidden cards sit between them or a narrow window draws several columns as one.
+    /// </summary>
+    public static bool MoveBeside(DashboardViewSettings view, IReadOnlyList<string> cardIds, string id, string anchorId, bool below)
+    {
+        if (string.Equals(id, anchorId, StringComparison.OrdinalIgnoreCase)) return false;
+        var (column, index) = Find(Build(view, cardIds), anchorId);
+        return column >= 0 && Move(view, cardIds, id, column, below ? index + 1 : index);
+    }
+
     /// <summary>Hides or shows a card. Hidden cards keep their place, so showing one puts it back where it was.</summary>
     public static bool SetHidden(DashboardViewSettings view, IReadOnlyList<string> cardIds, string id, bool hidden)
     {
@@ -154,14 +165,18 @@ public static class DashboardLayoutPlanner
         return true;
     }
 
-    /// <summary>Back to one column per provider with nothing hidden. The cost period is kept.</summary>
+    /// <summary>Back to one column per provider with nothing hidden. The cost period, spend split and plan prices are kept.</summary>
     public static bool Reset(DashboardViewSettings view)
     {
         if (view.IsDefaultLayout) return false;
+        view.ShowAllowances = view.ShowSpend = view.ShowGraphs = true;
         view.Columns = DashboardViewSettings.AutoColumns;
         view.Cards = [];
         return true;
     }
+
+    /// <summary>Where a card is in the layout's own columns, hidden cards counted; (-1, -1) when it does not exist.</summary>
+    public static (int Column, int Index) Position(DashboardViewSettings? view, IReadOnlyList<string> cardIds, string id) => Find(Build(view, cardIds), id);
 
     private static (int Column, int Index) Find(List<List<DashboardCardSlot>> columns, string id)
     {

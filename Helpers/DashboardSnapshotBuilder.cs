@@ -125,6 +125,8 @@ public static class DashboardSnapshotBuilder
                     // Duplicate source keys cannot identify which window produced a sample.
                     History = BurndownBuilder.Build(ambiguousKeys.Contains(historyKey)
                         ? [] : history.Where(s => s.WindowKey == historyKey), window, now),
+                    DailyPeaks = settings.Dashboard is { GraphsByDay: true, ShowGraphs: true } && !ambiguousKeys.Contains(historyKey)
+                        ? DailyPeakBuilder.Build(history.Where(s => s.WindowKey == historyKey), today, DailyPeakBuilder.Days(rangeDays), TimeZoneInfo.Local) : [],
                     EarlyResetAtUtc = windowReset != null ? Utc(windowReset.DetectedAtUtc) : null,
                     ResetDetectedAtUtc = Utc(window.ResetDetectedAtUtc),
                     ResetFromUsedPercent = window.ResetFromUsedPercent,
@@ -183,6 +185,7 @@ public static class DashboardSnapshotBuilder
                 Windows = windows,
                 Cost = settings.ShowCostTotals && cost?.HasData == true ? BuildCost(cost, today, now, rangeDays,
                     ProviderConstants.IsValidProvider(id) ? inputs.CostLedger : null, id) : null,
+                Week = WeekOutlookCalculator.Build(history, data.Session, data.Weekly, now),
                 HistorySampleCount = history.Count, HistoryOldestUtc = providerOldestUtc,
                 EarlyResetAtUtc = mostRecentProviderReset != null ? Utc(mostRecentProviderReset.DetectedAtUtc) : null,
                 ResetDetectedAtUtc = windows.Select(w => w.ResetDetectedAtUtc).Max(),

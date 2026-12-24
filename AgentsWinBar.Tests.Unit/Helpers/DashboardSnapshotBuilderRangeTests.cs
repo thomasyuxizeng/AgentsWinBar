@@ -57,6 +57,38 @@ public class DashboardSnapshotBuilderRangeTests
     }
 
     [TestMethod]
+    [DataRow(false, true, 0)]
+    [DataRow(true, false, 0)]
+    [DataRow(true, true, 14)]
+    public void Build_DailyPeaks_AreOnlyWorkedOutWhileTheGraphsShowThem(bool byDay, bool showGraphs, int expected)
+    {
+        var snapshot = BuildWithHistory(new DashboardViewSettings { GraphsByDay = byDay, ShowGraphs = showGraphs });
+
+        var peaks = snapshot.Providers.Single().Windows.Single().DailyPeaks;
+        peaks.Should().HaveCount(expected);
+        if (expected > 0) peaks[^1].Percent.Should().Be(44);
+    }
+
+    [TestMethod]
+    public void Build_Week_SaysHowTheLastWeekEnded() =>
+        BuildWithHistory(new DashboardViewSettings()).Providers.Single().Week.Should().Be(new WeekOutlook(null, false, 81));
+
+    /// <summary>One account whose last week ended at 81% two days ago and whose current one stands at 44%.</summary>
+    private static DashboardSnapshot BuildWithHistory(DashboardViewSettings view)
+    {
+        UsageHistorySample At(double hoursAgo, double used, double resetInHours) => new()
+        {
+            Provider = "claude", WindowKey = "weekly", Timestamp = Now.AddHours(-hoursAgo), UsedPercent = used, ResetsAt = Now.AddHours(resetInHours)
+        };
+        return DashboardSnapshotBuilder.Build(new DashboardInputs
+        {
+            NowUtc = Now, Settings = new AppSettings { Dashboard = view },
+            Providers = [new UsageData { Provider = "claude", FetchedAt = Now, Weekly = new UsageWindow { ReportedPercent = 44, WindowMinutes = 10080, ResetAt = Now.AddHours(120) } }],
+            HistorySamples = [At(50, 81, -48), At(0.1, 44, 120)]
+        });
+    }
+
+    [TestMethod]
     public void Build_SevenDays_TotalsTheWeekAndComparesWithTheWeekBefore()
     {
         var snapshot = Build(7);

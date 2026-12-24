@@ -49,6 +49,66 @@ public class DashboardViewSettingsTests
     }
 
     [TestMethod]
+    public void Load_WhenTheDashboardWasSavedBeforeTheseChoicesExisted_KeepsItsCardsAndShowsEverySection()
+    {
+        var settings = JsonSerializer.Deserialize(
+            """{ "dashboard": { "columns": 2, "costRangeDays": 7, "cards": [ { "id": "codex", "column": 1 } ] } }""", AppJsonSerializerContext.Default.AppSettings)!;
+        settings.Normalize();
+
+        settings.Dashboard.Cards.Should().ContainSingle().Which.Id.Should().Be("codex");
+        (settings.Dashboard.ShowAllowances, settings.Dashboard.ShowSpend, settings.Dashboard.ShowGraphs).Should().Be((true, true, true));
+        settings.Dashboard.SpendBy.Should().Be(SpendGrouping.Provider);
+        settings.Dashboard.GraphsByDay.Should().BeFalse();
+        settings.Dashboard.PlanPrices.Should().BeEmpty();
+    }
+
+    [TestMethod]
+    public void SaveAndLoad_KeepsSectionsSplitGraphModeAndPlanPrices()
+    {
+        var settings = AppSettings.GetDefaults();
+        settings.Dashboard = new DashboardViewSettings
+        {
+            ShowSpend = false, ShowGraphs = false, GraphsByDay = true, SpendBy = SpendGrouping.Day,
+            PlanPrices = new() { ["claude"] = 200m, ["claude:extra"] = 19.99m }
+        };
+
+        var json = JsonSerializer.Serialize(settings, AppJsonSerializerContext.Default.AppSettings);
+        var loaded = JsonSerializer.Deserialize(json, AppJsonSerializerContext.Default.AppSettings)!;
+        loaded.Normalize();
+
+        (loaded.Dashboard.ShowAllowances, loaded.Dashboard.ShowSpend, loaded.Dashboard.ShowGraphs).Should().Be((true, false, false));
+        loaded.Dashboard.GraphsByDay.Should().BeTrue();
+        loaded.Dashboard.SpendBy.Should().Be(SpendGrouping.Day);
+        loaded.Dashboard.PlanPrices.Should().BeEquivalentTo(new Dictionary<string, decimal> { ["claude"] = 200m, ["claude:extra"] = 19.99m });
+        loaded.Dashboard.IsDefaultLayout.Should().BeFalse("two sections are hidden");
+    }
+
+    [TestMethod]
+    public void Normalize_KeepsOnlyUsablePlanPrices()
+    {
+        var view = new DashboardViewSettings
+        {
+            SpendBy = (SpendGrouping)9,
+            PlanPrices = new() { ["Claude"] = 200, ["codex"] = 0, ["gemini"] = -5, ["openai"] = 20, ["gemini:work"] = 5_000_000 }
+        };
+
+        view.Normalize();
+
+        view.SpendBy.Should().Be(SpendGrouping.Provider);
+        view.PlanPrices.Should().ContainSingle().Which.Should().Be(new KeyValuePair<string, decimal>("claude", 200));
+    }
+
+    [TestMethod]
+    public void Normalize_WhenPlanPricesAreNull_RepairsThem()
+    {
+        var settings = JsonSerializer.Deserialize("""{ "dashboard": { "planPrices": null, "cards": null } }""", AppJsonSerializerContext.Default.AppSettings)!;
+        settings.Normalize();
+
+        settings.Dashboard.PlanPrices.Should().BeEmpty();
+        settings.Dashboard.Cards.Should().BeEmpty();
+    }
+
+    [TestMethod]
     public void Normalize_DropsUnknownAndRepeatedCardsAndLowersCase()
     {
         var view = new DashboardViewSettings

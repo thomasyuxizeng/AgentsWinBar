@@ -193,6 +193,42 @@ public class DashboardLayoutPlannerTests
     }
 
     [TestMethod]
+    public void MoveBeside_PutsTheCardNextToTheOther_WhereverThatIs()
+    {
+        var view = new DashboardViewSettings();
+
+        DashboardLayoutPlanner.MoveBeside(view, Cards, "claude:extra", "codex", below: true).Should().BeTrue();
+        DashboardLayoutPlanner.MoveBeside(view, Cards, "gemini:extra", "claude", below: false).Should().BeTrue();
+
+        Ids(DashboardLayoutPlanner.Columns(view, Cards)).Should().BeEquivalentTo(new[]
+        {
+            new[] { "gemini:extra", "claude" }, new[] { "codex", "claude:extra" }, new[] { "gemini" }
+        }, o => o.WithStrictOrdering());
+    }
+
+    [TestMethod]
+    public void MoveBeside_WithAHiddenCardInBetween_LandsRightNextToTheVisibleOne()
+    {
+        var view = new DashboardViewSettings();
+        DashboardLayoutPlanner.SetHidden(view, Cards, "claude:extra", true);
+
+        DashboardLayoutPlanner.MoveBeside(view, Cards, "codex", "claude", below: true).Should().BeTrue();
+
+        Ids(DashboardLayoutPlanner.Columns(view, Cards))[0].Should().Equal("claude", "codex", "claude:extra");
+    }
+
+    [TestMethod]
+    public void MoveBeside_ItselfItsNeighbourOrAnUnknownCard_ChangesNothing()
+    {
+        var view = new DashboardViewSettings();
+
+        DashboardLayoutPlanner.MoveBeside(view, Cards, "claude", "claude", below: true).Should().BeFalse();
+        DashboardLayoutPlanner.MoveBeside(view, Cards, "claude:extra", "claude", below: true).Should().BeFalse();
+        DashboardLayoutPlanner.MoveBeside(view, Cards, "claude", "claude:gone", below: true).Should().BeFalse();
+        view.IsDefaultLayout.Should().BeTrue();
+    }
+
+    [TestMethod]
     public void SetHidden_KeepsThePlaceSoShowingPutsItBack()
     {
         var view = new DashboardViewSettings();
@@ -229,15 +265,21 @@ public class DashboardLayoutPlannerTests
     }
 
     [TestMethod]
-    public void Reset_ClearsArrangementButKeepsTheCostPeriod()
+    public void Reset_ClearsArrangementButKeepsPeriodSplitAndPrices()
     {
-        var view = new DashboardViewSettings { CostRangeDays = 7 };
+        var view = new DashboardViewSettings
+        {
+            CostRangeDays = 7, SpendBy = SpendGrouping.Model, PlanPrices = { ["claude"] = 200 }, ShowSpend = false, ShowGraphs = false, ShowAllowances = false
+        };
         DashboardLayoutPlanner.SetHidden(view, Cards, "codex", true);
 
         DashboardLayoutPlanner.Reset(view).Should().BeTrue();
 
         view.IsDefaultLayout.Should().BeTrue();
+        (view.ShowAllowances, view.ShowSpend, view.ShowGraphs).Should().Be((true, true, true));
         view.CostRangeDays.Should().Be(7);
+        view.SpendBy.Should().Be(SpendGrouping.Model);
+        view.PlanPrices.Should().ContainKey("claude");
         DashboardLayoutPlanner.Reset(view).Should().BeFalse();
     }
 
