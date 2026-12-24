@@ -1,3 +1,4 @@
+using System.Globalization;
 using AgentsWinBar.Models;
 
 namespace AgentsWinBar.Helpers;
@@ -24,6 +25,44 @@ public static class MiniDisplaySelection
             .OfType<T>()
             .ToList();
     }
+
+    /// <summary>
+    /// The mark on a provider's logo while a mini display shows an additional account, for each of one provider's accounts by id, so it
+    /// cannot be taken for the main one or for another: the label's initial ("Work" is "W"). Accounts that share an initial get the
+    /// first later character that sets each apart as well ("Uni" and "Uno" are "Ui" and "Uo"), or their number when none does.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> AccountMarks(IEnumerable<(string Id, string Label)> accounts)
+    {
+        var marks = new Dictionary<string, string>();
+        var labels = accounts.Select(a => (a.Id, Letters: Letters(a.Label))).ToList();
+        foreach (var group in labels.GroupBy(a => a.Letters.FirstOrDefault() ?? string.Empty))
+        {
+            var members = group.ToList();
+            for (var i = 0; i < members.Count; i++)
+            {
+                var (id, letters) = members[i];
+                var others = members.Where((_, n) => n != i).Select(m => m.Letters).ToList();
+                marks[id] = group.Key.Length == 0 || others.Count == 0 ? group.Key : group.Key + Apart(letters, others, i);
+            }
+        }
+        return marks;
+
+        static string[] Letters(string? label)
+        {
+            var text = (label ?? string.Empty).Trim().ToUpperInvariant();
+            return StringInfo.ParseCombiningCharacters(text).Select(at => StringInfo.GetNextTextElement(text, at)).ToArray();
+        }
+
+        static string Apart(string[] letters, List<string[]> others, int index)
+        {
+            for (var at = 1; at < letters.Length; at++)
+                if (!string.IsNullOrWhiteSpace(letters[at]) && others.All(o => o.Length <= at || o[at] != letters[at])) return letters[at].ToLowerInvariant();
+            return (index + 1).ToString(CultureInfo.InvariantCulture);
+        }
+    }
+
+    /// <summary>More than one visible character ("Ui"), counting an emoji as one.</summary>
+    public static bool IsLongMark(string mark) => new StringInfo(mark).LengthInTextElements > 1;
 
     /// <summary>Whether <paramref name="display"/> has a provider to show: an enabled provider not set to None.</summary>
     public static bool HasContent(AppSettings settings, MiniDisplay display) =>

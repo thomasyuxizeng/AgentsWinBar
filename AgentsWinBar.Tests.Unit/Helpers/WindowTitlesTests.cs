@@ -43,15 +43,14 @@ public class WindowTitlesTests
         WindowAccents.FromTitle(WindowTitles.Short(title)).Should().Be(expected);
 
     [TestMethod]
-    [DataRow("5-hour", "5-hour", "5-hour", "5h")]
-    [DataRow("Weekly", "Weekly", "weekly", "Week")]
-    [DataRow("Fable", "Fable", "Fable", "Fable")]
-    [DataRow("External 5-hour", "5-hour", "External 5-hour", "Ext. 5h")]
-    [DataRow("External weekly", "Weekly", "External weekly", "Ext. week")]
-    public void Titles_FitWhereTheyStand(string title, string underItsHeading, string afterAProvider, string onTheStrip)
+    [DataRow("5-hour", "5-hour", "5-hour")]
+    [DataRow("Weekly", "Weekly", "weekly")]
+    [DataRow("Fable", "Fable", "Fable")]
+    [DataRow("External 5-hour", "5-hour", "External 5-hour")]
+    [DataRow("External weekly", "Weekly", "External weekly")]
+    public void Titles_FitWhereTheyStand(string title, string underItsHeading, string afterAProvider)
     {
         WindowTitles.InGroup(title).Should().Be(underItsHeading);
         WindowTitles.AfterProvider(title).Should().Be(afterAProvider);
-        WindowTitles.Mini(title).Should().Be(onTheStrip);
     }
 }

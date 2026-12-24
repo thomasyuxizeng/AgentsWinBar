@@ -18,7 +18,82 @@ namespace AgentsWinBar;
 /// <summary>
 /// One line of the always-on overlay.
 /// </summary>
-public sealed class OverlayRow : MiniRow;
+public sealed class OverlayRow : InPlaceRow
+{
+    public string Name { get; set; } = string.Empty;
+    /// <summary>An additional account's mark beside the logo (see MiniDisplaySelection.AccountMarks); empty for the main account.</summary>
+    public string AccountMark { get; set; } = string.Empty;
+    /// <summary>A mark of two characters is smaller, so it stays clear of the bar.</summary>
+    public double AccountMarkSize { get; set; } = 9;
+    public Visibility AccountMarkVisibility => AccountMark.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public Microsoft.UI.Xaml.Media.Brush StatusBrush { get; set; } = null!;
+    public Visibility IncidentVisibility { get; set; }
+    public string StatusDescription { get; set; } = string.Empty;
+    [KeepOnUpdate] public Microsoft.UI.Xaml.Media.Geometry Icon { get; set; } = null!;
+    public double SessionPercent { get; set; }
+    /// <summary>The selected windows, including their session-only ResetDetectedAtUtc signals.</summary>
+    public UsageWindow? SessionWindow { get; set; }
+    public UsageWindow? WeeklyWindow { get; set; }
+    /// <summary>The reset stamps the bars may show (null while a reset is held back until the overlay is on screen again).</summary>
+    [UpdateLast] public DateTime? SessionResetStamp { get; set; }
+    [UpdateLast] public DateTime? WeeklyResetStamp { get; set; }
+    /// <summary>The overlay's memory of the resets it played, shared by every bar it creates (see UsageMeter.ResetHost).</summary>
+    public ResetHostState? ResetHost { get; set; }
+    /// <summary>Identifies each bar across rebuilds, so a reset the overlay already played is not played again.</summary>
+    public string SessionResetKey => Name + "|first";
+    public string WeeklyResetKey => Name + "|second";
+    public double SessionTimePercent { get; set; } = -1;
+    public string SessionText { get; set; } = string.Empty;
+    public double WeeklyPercent { get; set; }
+    public double WeeklyTimePercent { get; set; } = -1;
+    public string SessionPace { get; set; } = string.Empty;
+    public string WeeklyPace { get; set; } = string.Empty;
+    public WindowAccent SessionAccent { get; set; }
+    public WindowAccent WeeklyAccent { get; set; }
+    public string WeeklyText { get; set; } = string.Empty;
+    public Microsoft.UI.Xaml.GridLength SessionNumberColumn { get; set; }
+    public Microsoft.UI.Xaml.GridLength WeeklyNumberColumn { get; set; }
+    public double RowHeight => OverlayWindow.RowHeightDip;
+
+    protected override int UpdateFromCore(InPlaceRow next)
+    {
+        var other = (OverlayRow)next;
+        var changed = 0;
+        if (!string.Equals(Name, other.Name, StringComparison.Ordinal)) { Name = other.Name; changed++; RaisePropertyChanged(nameof(Name)); }
+        // Another account with the same initial gives this one a longer mark while its name stays
+        if (!string.Equals(AccountMark, other.AccountMark, StringComparison.Ordinal))
+        {
+            AccountMark = other.AccountMark;
+            AccountMarkSize = other.AccountMarkSize;
+            changed++;
+            RaisePropertyChanged(nameof(AccountMark));
+            RaisePropertyChanged(nameof(AccountMarkSize));
+            RaisePropertyChanged(nameof(AccountMarkVisibility));
+        }
+        if (!ReferenceEquals(StatusBrush, other.StatusBrush)) { StatusBrush = other.StatusBrush; changed++; RaisePropertyChanged(nameof(StatusBrush)); }
+        if (IncidentVisibility != other.IncidentVisibility) { IncidentVisibility = other.IncidentVisibility; changed++; RaisePropertyChanged(nameof(IncidentVisibility)); }
+        if (!string.Equals(StatusDescription, other.StatusDescription, StringComparison.Ordinal)) { StatusDescription = other.StatusDescription; changed++; RaisePropertyChanged(nameof(StatusDescription)); }
+        if (!EqualityComparer<double>.Default.Equals(SessionPercent, other.SessionPercent)) { SessionPercent = other.SessionPercent; changed++; RaisePropertyChanged(nameof(SessionPercent)); }
+        if (!EqualityComparer<UsageWindow?>.Default.Equals(SessionWindow, other.SessionWindow)) { SessionWindow = other.SessionWindow; changed++; RaisePropertyChanged(nameof(SessionWindow)); }
+        if (!EqualityComparer<UsageWindow?>.Default.Equals(WeeklyWindow, other.WeeklyWindow)) { WeeklyWindow = other.WeeklyWindow; changed++; RaisePropertyChanged(nameof(WeeklyWindow)); }
+        if (!ReferenceEquals(ResetHost, other.ResetHost)) { ResetHost = other.ResetHost; changed++; RaisePropertyChanged(nameof(ResetHost)); }
+        if (!EqualityComparer<double>.Default.Equals(SessionTimePercent, other.SessionTimePercent)) { SessionTimePercent = other.SessionTimePercent; changed++; RaisePropertyChanged(nameof(SessionTimePercent)); }
+        if (!string.Equals(SessionText, other.SessionText, StringComparison.Ordinal)) { SessionText = other.SessionText; changed++; RaisePropertyChanged(nameof(SessionText)); }
+        if (!EqualityComparer<double>.Default.Equals(WeeklyPercent, other.WeeklyPercent)) { WeeklyPercent = other.WeeklyPercent; changed++; RaisePropertyChanged(nameof(WeeklyPercent)); }
+        if (!EqualityComparer<double>.Default.Equals(WeeklyTimePercent, other.WeeklyTimePercent)) { WeeklyTimePercent = other.WeeklyTimePercent; changed++; RaisePropertyChanged(nameof(WeeklyTimePercent)); }
+        if (!string.Equals(SessionPace, other.SessionPace, StringComparison.Ordinal)) { SessionPace = other.SessionPace; changed++; RaisePropertyChanged(nameof(SessionPace)); }
+        if (!string.Equals(WeeklyPace, other.WeeklyPace, StringComparison.Ordinal)) { WeeklyPace = other.WeeklyPace; changed++; RaisePropertyChanged(nameof(WeeklyPace)); }
+        if (SessionAccent != other.SessionAccent) { SessionAccent = other.SessionAccent; changed++; RaisePropertyChanged(nameof(SessionAccent)); }
+        if (WeeklyAccent != other.WeeklyAccent) { WeeklyAccent = other.WeeklyAccent; changed++; RaisePropertyChanged(nameof(WeeklyAccent)); }
+        if (!string.Equals(WeeklyText, other.WeeklyText, StringComparison.Ordinal)) { WeeklyText = other.WeeklyText; changed++; RaisePropertyChanged(nameof(WeeklyText)); }
+        if (!SessionNumberColumn.Equals(other.SessionNumberColumn)) { SessionNumberColumn = other.SessionNumberColumn; changed++; RaisePropertyChanged(nameof(SessionNumberColumn)); }
+        if (!WeeklyNumberColumn.Equals(other.WeeklyNumberColumn)) { WeeklyNumberColumn = other.WeeklyNumberColumn; changed++; RaisePropertyChanged(nameof(WeeklyNumberColumn)); }
+        // [UpdateLast] properties copied after windows
+        if (SessionResetStamp != other.SessionResetStamp) { SessionResetStamp = other.SessionResetStamp; changed++; RaisePropertyChanged(nameof(SessionResetStamp)); }
+        if (WeeklyResetStamp != other.WeeklyResetStamp) { WeeklyResetStamp = other.WeeklyResetStamp; changed++; RaisePropertyChanged(nameof(WeeklyResetStamp)); }
+        return changed;
+    }
+}
 
 /// <summary>
 /// Minimal always-on-top usage readout. Never takes focus, can be dragged,
@@ -26,12 +101,9 @@ public sealed class OverlayRow : MiniRow;
 /// </summary>
 public sealed partial class OverlayWindow : Window
 {
-    private const double RowHeightDip = 22;
-    /// <summary>A row with an account's name under the logo.</summary>
-    private const double AccountRowHeightDip = 34;
-    private const double MaxLogoColumnDip = 56;
-    // Spacing (DIP): 12 horizontal and 8 vertical padding + 1 border on every side, 10 to 12 before a bar's name,
-    // and NumberGapDip between a name, its bar and its number. The width is worked out in
+    internal const double RowHeightDip = 22;
+    // Spacing (DIP): 12 horizontal and 8 vertical padding + 1 border on every side, 8 between an element and
+    // the bar that follows it, and NumberGapDip between a bar and its number. The width is worked out in
     // Rebuild() from the width of "100%"; ApplySize() also grows the window to the measured content if that
     // is ever larger.
     internal const double NumberGapDip = 6;
@@ -470,12 +542,7 @@ public sealed partial class OverlayWindow : Window
         _acrylicController.AddSystemBackdropTarget(
             WinRT.CastExtensions.As<Microsoft.UI.Composition.ICompositionSupportsSystemBackdrop>(this));
 
-        RootGrid.ActualThemeChanged += (_, _) =>
-        {
-            UpdateBackdropTheme();
-            // The numbers' plain colour is the theme's
-            _rebuild.Request();
-        };
+        RootGrid.ActualThemeChanged += (_, _) => UpdateBackdropTheme();
     }
 
     private void UpdateBackdropTheme()
@@ -500,6 +567,12 @@ public sealed partial class OverlayWindow : Window
     {
         if (e.PropertyName == nameof(MainViewModel.OverlayReadings)) _rebuild.Request();
     }
+
+    internal static int RoundTimePercent(double? elapsed) => WidgetSignature.RoundTimePercent(elapsed);
+
+    internal static string ComputeSignature(IEnumerable<UsageData> providers, DateTime nowUtc,
+        Func<string, DateTime?, DateTime?>? resetStamp = null) =>
+        WidgetSignature.ComputeOverlaySignature(providers, nowUtc, resetStamp);
 
     /// <summary>
     /// A rebuild updates or recreates the rows, which would cut a running reset animation short: while one of this window's bars
@@ -531,18 +604,17 @@ public sealed partial class OverlayWindow : Window
         SyncResetGate();
         if (DeferRebuildWhileResetPlays()) return;
         var nowUtc = DateTime.UtcNow;
-        var isLight = RootGrid.ActualTheme == ElementTheme.Light;
         Func<string, DateTime?, DateTime?> resetStamp = (bar, stamp) => _resetGate.Resolve(bar, stamp, nowUtc);
         // At most one account per provider: the one Settings picks for this display (main by default), none when set to None
         var providers = _viewModel.OverlayReadings.Select(a => a.Reading).ToList();
-        var signature = WidgetSignature.Compute(providers, isLight, nowUtc, resetStamp);
+        var signature = ComputeSignature(providers, nowUtc, resetStamp);
         if (_lastSignature != null && _lastSignature == signature)
         {
             return;
         }
         _lastSignature = signature;
 
-        var rows = providers.Select(p => MiniRow.From<OverlayRow>(p, isLight, nowUtc, _resetHost, resetStamp)).ToList();
+        var rows = providers.Select(p => ToRow(p, nowUtc, resetStamp)).ToList();
 
         // Number columns are always wide enough for "100%", so the window keeps its size whatever the digits
         // are (a value reaching 100% or dropping back after a reset must not make the panel jump). Numbers are
@@ -550,20 +622,17 @@ public sealed partial class OverlayWindow : Window
         // value and one digit wider next to a 2-digit one. Only a text wider than "100%" (never produced by
         // the percent formatting) could still widen a column.
         var scale = WindowZOrder.GetScale(_hwnd);
-        double Widest(Func<OverlayRow, double> width) => rows.Select(width).DefaultIfEmpty(0).Max();
-        var numbers = Math.Max(MeasureNumber("100%", scale), Widest(r => Math.Max(MeasureNumber(r.SessionLine.Percent, scale), MeasureNumber(r.WeeklyLine.Percent, scale))));
-        var numberWidth = Math.Ceiling(numbers) + 1 + NumberGapDip;
-        var logoWidth = Math.Ceiling(Widest(r => LogoWidth(r, scale)));
-        var sessionLabelWidth = Math.Ceiling(Widest(r => MeasureNumber(r.SessionLabel, scale))) + 1 + 10;
-        var weeklyLabelWidth = Math.Ceiling(Widest(r => MeasureNumber(r.WeeklyLabel, scale))) + 1 + 12;
+        var widest = MeasureNumber("100%", scale);
+        var sessionText = rows.Select(r => MeasureNumber(r.SessionText, scale)).DefaultIfEmpty(0).Max();
+        var weeklyText = rows.Select(r => MeasureNumber(r.WeeklyText, scale)).DefaultIfEmpty(0).Max();
+        var sessionWidth = Math.Ceiling(Math.Max(widest, sessionText)) + 1 + NumberGapDip;
+        var weeklyWidth = Math.Ceiling(Math.Max(widest, weeklyText)) + 1 + NumberGapDip;
 
         foreach (var row in rows)
         {
-            row.LogoColumn = new GridLength(logoWidth);
-            row.SessionLabelColumn = new GridLength(sessionLabelWidth);
-            row.WeeklyLabelColumn = new GridLength(weeklyLabelWidth);
-            row.NumberColumn = new GridLength(numberWidth);
-            row.RowHeight = row.AccountLabel.Length > 0 ? AccountRowHeightDip : RowHeightDip;
+            row.ResetHost = _resetHost;
+            row.SessionNumberColumn = new GridLength(sessionWidth);
+            row.WeeklyNumberColumn = new GridLength(weeklyWidth);
         }
         // Same providers in the same order: update the rows already shown instead of recreating them
         // Icons are bound once (x:Bind OneTime): a logo switch in Settings recreates the rows instead
@@ -571,8 +640,9 @@ public sealed partial class OverlayWindow : Window
         _iconsClassic = ProviderLogoPaths.Classic;
         InPlaceRow.Apply(Rows, rows, row => row.Name);
 
-        // 12 padding + 1 border per side; columns = logo, then twice a name, a bar (6 lead-in + 36) and its number
-        _contentWidthDip = 2 * (12 + 1) + logoWidth + sessionLabelWidth + weeklyLabelWidth + 2 * (42 + numberWidth);
+        // 12 padding + 1 border per side; columns = icon + (8 lead-in + 44 bar + number column) twice, where
+        // each number column already includes its NumberGapDip lead-in
+        _contentWidthDip = 2 * (12 + 1) + (16 + (8 + 44) + sessionWidth + (8 + 44) + weeklyWidth);
 
         ApplySize();
         ClampToScreen();
@@ -605,9 +675,44 @@ public sealed partial class OverlayWindow : Window
         return width;
     }
 
-    /// <summary>The logo's column: as wide as the account's name under it, up to a limit where the name ends in an ellipsis.</summary>
-    internal static double LogoWidth(MiniRow row, double scale) =>
-        row.AccountLabel.Length == 0 ? 16 : Math.Clamp(Math.Ceiling(MeasureNumber(row.AccountLabel, scale)) + 1, 16, MaxLogoColumnDip);
+    private static OverlayRow ToRow(UsageData data, DateTime nowUtc, Func<string, DateTime?, DateTime?> resetStamp)
+    {
+        // The two most relevant bars: normally session + weekly, but a more relevant window
+        // (at/near its limit, ahead of schedule, or recently changed) can take a slot
+        var bars = WidgetBarSelector.Pick(data, nowUtc);
+        var first = bars.ElementAtOrDefault(0);
+        var second = bars.ElementAtOrDefault(1);
+
+        (double Percent, string Text) Cell(WidgetBar? bar) =>
+            bar != null ? (bar.Window.Percent, bar.Window.PercentText) : (0, data.IsLoading ? "…" : "–");
+
+        var firstCell = Cell(first);
+        var secondCell = Cell(second);
+        return new OverlayRow
+        {
+            Name = ProviderIcons.GetDisplayName(data),
+            AccountMark = data.AccountMark,
+            AccountMarkSize = MiniDisplaySelection.IsLongMark(data.AccountMark) ? 8 : 9,
+            Icon = ProviderIcons.GetGeometry(data.Provider),
+            StatusBrush = Controls.ProviderStatusVisuals.Brush(data.ServiceStatus),
+            IncidentVisibility = ProviderStatusPresentation.IsIncident(data.ServiceStatus) ? Visibility.Visible : Visibility.Collapsed,
+            StatusDescription = StatusDetailCaption.Tooltip(data.ServiceStatus, nowUtc),
+            SessionPercent = firstCell.Percent,
+            SessionWindow = first?.Window,
+            WeeklyWindow = second?.Window,
+            SessionResetStamp = resetStamp(data.Provider + "|first", first?.Window.ResetDetectedAtUtc),
+            WeeklyResetStamp = resetStamp(data.Provider + "|second", second?.Window.ResetDetectedAtUtc),
+            SessionTimePercent = first?.Window.ElapsedPercent ?? -1,
+            SessionText = firstCell.Text,
+            WeeklyPercent = secondCell.Percent,
+            WeeklyTimePercent = second?.Window.ElapsedPercent ?? -1,
+            SessionPace = first?.TooltipText(data, nowUtc) ?? string.Empty,
+            WeeklyPace = second?.TooltipText(data, nowUtc) ?? string.Empty,
+            SessionAccent = first?.Accent ?? WindowAccent.None,
+            WeeklyAccent = second?.Accent ?? WindowAccent.None,
+            WeeklyText = secondCell.Text
+        };
+    }
 
     /// <summary>
     /// Sizes the window to its content. Uses the computed width as a minimum and the measured content size
@@ -638,11 +743,13 @@ public sealed partial class OverlayWindow : Window
         }
         _lastApplySizeSignature = _lastSignature;
 
+        var rows = Math.Max(1, Rows.Count);
+
         RootGrid.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
         var measured = RootGrid.DesiredSize;
 
         var widthDip = Math.Max(_contentWidthDip, measured.Width) + ClipSlackDip;
-        var heightDip = Math.Max(Math.Max(RowHeightDip, Rows.Sum(r => r.RowHeight)) + VerticalPaddingDip, measured.Height);
+        var heightDip = Math.Max(rows * RowHeightDip + VerticalPaddingDip, measured.Height);
 
         var target = new SizeInt32((int)Math.Ceiling(widthDip * scale), (int)Math.Ceiling(heightDip * scale));
         lock (_stateLock)

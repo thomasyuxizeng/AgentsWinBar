@@ -36,76 +36,75 @@
         <ItemsControl x:Name="RowsControl" ItemsSource="{x:Bind Rows}" IsTabStop="False">
             <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="local:OverlayRow" x:DefaultBindMode="OneWay">
-                    <!-- No column spacing: a bar and its number carry a short lead-in (OverlayWindow.NumberGapDip) and each name a longer one, so
-                         a name, its bar and its number read as one -->
+                    <!-- No column spacing: each bar column carries its own 8 DIP lead-in (via the bar's margin) and each
+                         number column carries its own short lead-in (OverlayWindow.NumberGapDip), so the gap between a
+                         bar and its number can be tighter than the gap to the next element. -->
                     <Grid Height="{x:Bind RowHeight}">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="{x:Bind LogoColumn}"/>
-                            <ColumnDefinition Width="{x:Bind SessionLabelColumn}"/>
-                            <ColumnDefinition Width="42"/>
-                            <ColumnDefinition Width="{x:Bind NumberColumn}"/>
-                            <ColumnDefinition Width="{x:Bind WeeklyLabelColumn}"/>
-                            <ColumnDefinition Width="42"/>
-                            <ColumnDefinition Width="{x:Bind NumberColumn}"/>
+                            <ColumnDefinition Width="16"/>
+                            <ColumnDefinition Width="52"/>
+                            <ColumnDefinition Width="{x:Bind SessionNumberColumn}"/>
+                            <ColumnDefinition Width="52"/>
+                            <ColumnDefinition Width="{x:Bind WeeklyNumberColumn}"/>
                         </Grid.ColumnDefinitions>
 
-                        <!-- The logo, with an additional account's own name under it -->
-                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                            <Grid Width="16" Height="16" HorizontalAlignment="Center" ToolTipService.ToolTip="{x:Bind Name}">
-                                <Path Data="{x:Bind Icon}"
-                                      Width="16" Height="16" Stretch="Uniform"
-                                      VerticalAlignment="Center"
-                                      Fill="{ThemeResource TextFillColorPrimaryBrush}"/>
-                                <Ellipse Width="6" Height="6" HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                                         Fill="{x:Bind StatusBrush}" Stroke="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                                         StrokeThickness="1" Visibility="{x:Bind IncidentVisibility}"
-                                         ToolTipService.ToolTip="{x:Bind StatusDescription}"/>
-                            </Grid>
-                            <TextBlock Text="{x:Bind AccountLabel}" FontSize="10" LineHeight="12" LineStackingStrategy="BlockLineHeight"
-                                       HorizontalAlignment="Center" TextTrimming="CharacterEllipsis"
-                                       Visibility="{x:Bind AccountVisibility}"
+                        <Grid Grid.Column="0" Width="16" Height="16" VerticalAlignment="Center"
+                              ToolTipService.ToolTip="{x:Bind Name}">
+                            <Path Data="{x:Bind Icon}"
+                                  Width="16" Height="16" Stretch="Uniform"
+                                  VerticalAlignment="Center"
+                                  Fill="{ThemeResource TextFillColorPrimaryBrush}"/>
+                            <Ellipse Width="6" Height="6" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                     Fill="{x:Bind StatusBrush}" Stroke="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                     StrokeThickness="1" Visibility="{x:Bind IncidentVisibility}"
+                                     ToolTipService.ToolTip="{x:Bind StatusDescription}"/>
+                            <!-- An additional account's mark, in the gap beside the logo so it covers nothing; the main account has none -->
+                            <TextBlock Text="{x:Bind AccountMark}" FontSize="{x:Bind AccountMarkSize}" FontWeight="SemiBold" Margin="14,-6,-12,0"
+                                       HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="{x:Bind AccountMarkVisibility}"
                                        Foreground="{ThemeResource TextFillColorPrimaryBrush}"/>
-                        </StackPanel>
+                        </Grid>
 
-                        <TextBlock Grid.Column="1" Margin="10,0,0,0" Opacity="{x:Bind NumbersOpacity}" Text="{x:Bind SessionLabel}" FontSize="11" VerticalAlignment="Center"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                         <controls:UsageMeter
-                            Grid.Column="2"
-                            Margin="6,0,0,0"
-                            Opacity="{x:Bind NumbersOpacity}"
+                            Grid.Column="1"
                             Height="5"
+                            Margin="8,0,0,0"
                             VerticalAlignment="Center"
-                            Percent="{x:Bind SessionLine.UsedPercent}"
-                            ForecastPercent="{x:Bind SessionLine.ForecastPercent}"
-                            RunsOut="{x:Bind SessionLine.RunsOut}"
-                            Accent="{x:Bind SessionLine.Accent}"
-                            Tip="{x:Bind SessionLine.Tip}"
+                            Percent="{x:Bind SessionPercent}"
+                            TimePercent="{x:Bind SessionTimePercent}"
+                            Tip="{x:Bind SessionPace}"
+                            Accent="{x:Bind SessionAccent}" StateFirst="True"
                             ResetHost="{x:Bind ResetHost}"
                             ResetKey="{x:Bind SessionResetKey}"
                             ResetFromPercent="{x:Bind SessionWindow.ResetFromUsedPercent}"
                             ResetDetectedAtUtc="{x:Bind SessionResetStamp}"/>
-                        <TextBlock Grid.Column="3" Opacity="{x:Bind NumbersOpacity}" Text="{x:Bind SessionLine.Percent}" FontSize="11" TextAlignment="Right" VerticalAlignment="Center"
-                                   Foreground="{x:Bind SessionBrush}"/>
-
-                        <TextBlock Grid.Column="4" Margin="12,0,0,0" Opacity="{x:Bind NumbersOpacity}" Text="{x:Bind WeeklyLabel}" FontSize="11" VerticalAlignment="Center"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                        <controls:UsageMeter
-                            Grid.Column="5"
-                            Margin="6,0,0,0"
-                            Opacity="{x:Bind NumbersOpacity}"
-                            Height="5"
+                        <TextBlock
+                            Grid.Column="2"
+                            Text="{x:Bind SessionText}"
+                            FontSize="11"
+                            TextAlignment="Right"
                             VerticalAlignment="Center"
-                            Percent="{x:Bind WeeklyLine.UsedPercent}"
-                            ForecastPercent="{x:Bind WeeklyLine.ForecastPercent}"
-                            RunsOut="{x:Bind WeeklyLine.RunsOut}"
-                            Accent="{x:Bind WeeklyLine.Accent}"
-                            Tip="{x:Bind WeeklyLine.Tip}"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+
+                        <controls:UsageMeter
+                            Grid.Column="3"
+                            Height="5"
+                            Margin="8,0,0,0"
+                            VerticalAlignment="Center"
+                            Percent="{x:Bind WeeklyPercent}"
+                            TimePercent="{x:Bind WeeklyTimePercent}"
+                            Tip="{x:Bind WeeklyPace}"
+                            Accent="{x:Bind WeeklyAccent}" StateFirst="True"
                             ResetHost="{x:Bind ResetHost}"
                             ResetKey="{x:Bind WeeklyResetKey}"
                             ResetFromPercent="{x:Bind WeeklyWindow.ResetFromUsedPercent}"
                             ResetDetectedAtUtc="{x:Bind WeeklyResetStamp}"/>
-                        <TextBlock Grid.Column="6" Opacity="{x:Bind NumbersOpacity}" Text="{x:Bind WeeklyLine.Percent}" FontSize="11" TextAlignment="Right" VerticalAlignment="Center"
-                                   Foreground="{x:Bind WeeklyBrush}"/>
+                        <TextBlock
+                            Grid.Column="4"
+                            Text="{x:Bind WeeklyText}"
+                            FontSize="11"
+                            TextAlignment="Right"
+                            VerticalAlignment="Center"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                     </Grid>
                 </DataTemplate>
             </ItemsControl.ItemTemplate>

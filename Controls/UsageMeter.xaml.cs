@@ -9,8 +9,9 @@ using Microsoft.UI.Xaml.Media;
 namespace AgentsWinBar.Controls;
 
 /// <summary>
-/// A usage bar in two layers of one hue: solid is what is used now, pale is what this pace adds by the reset
-/// (<see cref="ForecastPercent"/>). The colour comes from <see cref="BarColours"/>.
+/// A meter control for displaying usage percentage, with an optional underlying bar showing how much of
+/// the usage window's time has passed (visible when usage is behind schedule: plenty to spare), a marker
+/// line at the same position that appears only when usage is ahead of schedule (using it too fast). The colours come from <see cref="BarColours"/>.
 /// </summary>
 public sealed partial class UsageMeter : UserControl
 {
@@ -20,6 +21,22 @@ public sealed partial class UsageMeter : UserControl
             typeof(double),
             typeof(UsageMeter),
             new PropertyMetadata(0.0, OnPercentChanged));
+
+    /// <summary>
+    /// How much of the usage window's time has elapsed (0-100). A negative value means unknown (layer hidden).
+    /// </summary>
+    public static readonly DependencyProperty TimePercentProperty =
+        DependencyProperty.Register(
+            nameof(TimePercent),
+            typeof(double),
+            typeof(UsageMeter),
+            new PropertyMetadata(-1.0, OnPercentChanged));
+
+    public double TimePercent
+    {
+        get => (double)GetValue(TimePercentProperty);
+        set => SetValue(TimePercentProperty, value);
+    }
 
     /// <summary>
     /// The bar's tooltip: its facts in full, one a line (<see cref="WindowLine.Tip"/>).
@@ -47,24 +64,14 @@ public sealed partial class UsageMeter : UserControl
         set => SetValue(AccentProperty, value);
     }
 
-    /// <summary>Where the usage will be at the reset at this pace, 100 when it runs out before that. Negative means no forecast.</summary>
-    public static readonly DependencyProperty ForecastPercentProperty = DependencyProperty.Register(nameof(ForecastPercent),
-        typeof(double), typeof(UsageMeter), new PropertyMetadata(-1.0, OnPercentChanged));
-
-    public double ForecastPercent
-    {
-        get => (double)GetValue(ForecastPercentProperty);
-        set => SetValue(ForecastPercentProperty, value);
-    }
-
-    /// <summary>The limit comes before the reset at this pace: the bar warns in amber whatever is used so far.</summary>
-    public static readonly DependencyProperty RunsOutProperty = DependencyProperty.Register(nameof(RunsOut),
+    /// <summary>Amber and red replace the window's own colour too, as the taskbar strip and the overlay have no chip to say the state.</summary>
+    public static readonly DependencyProperty StateFirstProperty = DependencyProperty.Register(nameof(StateFirst),
         typeof(bool), typeof(UsageMeter), new PropertyMetadata(false, OnPercentChanged));
 
-    public bool RunsOut
+    public bool StateFirst
     {
-        get => (bool)GetValue(RunsOutProperty);
-        set => SetValue(RunsOutProperty, value);
+        get => (bool)GetValue(StateFirstProperty);
+        set => SetValue(StateFirstProperty, value);
     }
 
     /// <summary>Everything the bar draws of one window's line.</summary>
@@ -73,9 +80,8 @@ public sealed partial class UsageMeter : UserControl
         // The tooltip and the colour first: each property redraws only what changed
         Tip = line.Tip;
         Accent = line.Accent;
-        RunsOut = line.RunsOut;
         Percent = line.UsedPercent;
-        ForecastPercent = line.ForecastPercent;
+        TimePercent = line.TimePercent;
     }
 
     public double Percent
@@ -191,8 +197,9 @@ public sealed partial class UsageMeter : UserControl
         _resetAnimation = null;
         _previousFillBrush = null;
         UsageBar.Fill = null;
-        ForecastBar.Fill = null;
+        TimeBar.Fill = null;
         BackgroundRect.Fill = null;
+        TimeMarker.Fill = null;
         ToolTipService.SetToolTip(this, null);
         DataContext = null;
     }
@@ -240,7 +247,7 @@ public sealed partial class UsageMeter : UserControl
             // The usage may already have dropped to empty before this timestamp arrived, so fall back to the previous fill
             if (BarResetGhost.ColourPercent(ResetFromPercent) is { } fromPercent && BarResetGhost.Width(ActualWidth, ResetFromPercent) is { } fromWidth)
             {
-                _resetAnimation.Play(BarColours.Used(Accent, UsageThresholds.Level(fromPercent)), fromWidth, ResetHost);
+                _resetAnimation.Play(BarColours.Used(Accent, UsageThresholds.Level(fromPercent), StateFirst), fromWidth, ResetHost);
                 return;
             }
 
@@ -272,8 +279,11 @@ public sealed partial class UsageMeter : UserControl
         catch (Exception ex) { App.Services.GetRequiredService<ILogger<UsageMeter>>().LogError(ex, "Usage meter size update failed"); }
     }
 
-    private (double Percent, double Forecast, bool RunsOut, WindowAccent Accent, string Tip, double Width)? _lastUpdate;
+    private (double Percent, double Time, WindowAccent Accent, bool StateFirst, string Tip, double Width)? _lastUpdate;
     private string? _tooltip;
+    private double _appliedTimeWidth = double.NaN;
+    private double _appliedMarkerX = double.NaN;
+    private double _appliedActualWidth = double.NaN;
 
     private void SetTooltip(string? text)
     {
@@ -285,11 +295,13 @@ public sealed partial class UsageMeter : UserControl
     private void UpdateBar()
     {
         if (_disposed) return;
-        var signature = (Percent, ForecastPercent, RunsOut, Accent, Tip, ActualWidth);
+        var signature = (Percent, TimePercent, Accent, StateFirst, Tip, ActualWidth);
         if (_lastUpdate == signature) return;
         _lastUpdate = signature;
         var visualPercent = DashboardValues.Percent(Percent);
         var honestPercent = double.IsFinite(Percent) ? Math.Max(0, Percent) : 0;
+        var widthChanged = !ActualWidth.Equals(_appliedActualWidth);
+        _appliedActualWidth = ActualWidth;
 
         var newFill = ActualWidth * (visualPercent / 100.0);
         if (Math.Abs(newFill - _fillWidth) > 0.5)
@@ -299,20 +311,49 @@ public sealed partial class UsageMeter : UserControl
         }
         _fillWidth = newFill;
         if (!UsageBar.Width.Equals(newFill)) UsageBar.Width = newFill;
-        var level = UsageThresholds.Level(honestPercent, RunsOut);
-        var barBrush = BarColours.Used(Accent, level);
+        var barBrush = BarColours.Used(Accent, UsageThresholds.Level(honestPercent), StateFirst);
         if (!ReferenceEquals(UsageBar.Fill, barBrush)) UsageBar.Fill = barBrush;
         SetTooltip(string.IsNullOrEmpty(Tip) ? null : Tip);
 
-        // Under a point of forecast is under a pixel of colour on every bar
-        var forecast = double.IsFinite(ForecastPercent) ? Math.Min(ForecastPercent, 100) : -1;
-        var shown = forecast - honestPercent >= 1;
-        var visibility = shown ? Visibility.Visible : Visibility.Collapsed;
-        if (ForecastBar.Visibility != visibility) ForecastBar.Visibility = visibility;
-        if (!shown) return;
-        var width = ActualWidth * forecast / 100;
-        if (double.IsNaN(ForecastBar.Width) || Math.Abs(ForecastBar.Width - width) >= 0.25) ForecastBar.Width = width;
-        var forecastBrush = BarColours.Forecast(Accent, level);
-        if (!ReferenceEquals(ForecastBar.Fill, forecastBrush)) ForecastBar.Fill = forecastBrush;
+        if (!double.IsFinite(TimePercent) || TimePercent < 0)
+        {
+            if (TimeBar.Visibility != Visibility.Collapsed) TimeBar.Visibility = Visibility.Collapsed;
+            if (TimeMarker.Visibility != Visibility.Collapsed) TimeMarker.Visibility = Visibility.Collapsed;
+            _appliedTimeWidth = double.NaN;
+            _appliedMarkerX = double.NaN;
+            return;
+        }
+
+        var time = Math.Clamp(TimePercent, 0, 100);
+        if (TimeBar.Visibility != Visibility.Visible) TimeBar.Visibility = Visibility.Visible;
+        var timeWidth = ActualWidth * (time / 100.0);
+        if (widthChanged || double.IsNaN(_appliedTimeWidth) || time <= 0 || time >= 100 ||
+            Math.Abs(timeWidth - _appliedTimeWidth) >= 0.25)
+        {
+            _appliedTimeWidth = timeWidth;
+            if (!TimeBar.Width.Equals(timeWidth)) TimeBar.Width = timeWidth;
+        }
+        var timeBrush = BarColours.Time(Accent);
+        if (!ReferenceEquals(TimeBar.Fill, timeBrush)) TimeBar.Fill = timeBrush;
+
+        // The marker only appears when usage is outpacing the schedule (the blue has run past the time
+        // position, so the violet layer is hidden). Otherwise the violet layer already shows the headroom.
+        // Keep it fully inside the bar, even at 0% and 100%.
+        var markerVis = honestPercent > time && ActualWidth > TimeMarker.Width ? Visibility.Visible : Visibility.Collapsed;
+        if (TimeMarker.Visibility != markerVis) TimeMarker.Visibility = markerVis;
+        if (markerVis == Visibility.Visible)
+        {
+            var markerX = Math.Clamp(ActualWidth * (time / 100.0) - TimeMarker.Width / 2, 0, Math.Max(0, ActualWidth - TimeMarker.Width));
+            if (widthChanged || double.IsNaN(_appliedMarkerX) || Math.Abs(markerX - _appliedMarkerX) >= 0.25)
+            {
+                _appliedMarkerX = markerX;
+                var markerMargin = new Thickness(markerX, 0, 0, 0);
+                if (TimeMarker.Margin != markerMargin) TimeMarker.Margin = markerMargin;
+            }
+        }
+        else
+        {
+            _appliedMarkerX = double.NaN;
+        }
     }
 }

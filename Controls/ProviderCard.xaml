@@ -112,8 +112,7 @@
                         <local:UsageMeter
                             Height="8"
                             Percent="{x:Bind Line.UsedPercent}"
-                            ForecastPercent="{x:Bind Line.ForecastPercent}"
-                            RunsOut="{x:Bind Line.RunsOut}"
+                            TimePercent="{x:Bind Line.TimePercent}"
                             Accent="{x:Bind Line.Accent}"
                             Tip="{x:Bind Line.Tip}"
                             ResetFromPercent="{x:Bind ResetFromUsedPercent}"

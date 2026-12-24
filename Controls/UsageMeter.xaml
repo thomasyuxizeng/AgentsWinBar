@@ -8,35 +8,47 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
 
-    <Grid x:Name="RootGrid" CornerRadius="3">
-        <!-- Background -->
-        <Rectangle
-            x:Name="BackgroundRect"
-            Fill="{ThemeResource ControlStrongFillColorDisabledBrush}"
-            RadiusX="3"
-            RadiusY="3"/>
+    <Grid>
+        <Grid x:Name="RootGrid" CornerRadius="3">
+            <!-- Background -->
+            <Rectangle
+                x:Name="BackgroundRect"
+                Fill="{ThemeResource ControlStrongFillColorDisabledBrush}"
+                RadiusX="3"
+                RadiusY="3"/>
 
-        <!-- The use still to come at this pace, in the bar's own colour but pale: up to the forecast at the reset, or the
-             whole bar when the limit comes first. Under the used part, so it starts where that ends -->
-        <Rectangle
-            x:Name="ForecastBar"
-            HorizontalAlignment="Left"
-            RadiusX="3"
-            RadiusY="3"
-            Visibility="Collapsed"/>
+            <!-- Time elapsed in the usage window (underlying layer, hidden when unknown) -->
+            <Rectangle
+                x:Name="TimeBar"
+                HorizontalAlignment="Left"
+                RadiusX="3"
+                RadiusY="3"
+                Visibility="Collapsed"/>
 
-        <!-- Usage bar -->
-        <Rectangle
-            x:Name="UsageBar"
-            HorizontalAlignment="Left"
-            RadiusX="3"
-            RadiusY="3"/>
+            <!-- Usage bar -->
+            <Rectangle
+                x:Name="UsageBar"
+                HorizontalAlignment="Left"
+                RadiusX="3"
+                RadiusY="3"/>
 
-        <!-- Reset animation overlays (see BarResetAnimation); collapsed and empty whenever idle. The layer is clipped to the track only while playing -->
-        <Grid x:Name="ResetLayer" IsHitTestVisible="False">
-            <Rectangle x:Name="ResetGhost" HorizontalAlignment="Left" RadiusX="3" RadiusY="3" Visibility="Collapsed"/>
-            <Rectangle x:Name="ResetGhostGreen" HorizontalAlignment="Left" RadiusX="3" RadiusY="3" Visibility="Collapsed"/>
-            <Rectangle x:Name="ResetGlow" HorizontalAlignment="Left" RadiusX="3" RadiusY="3" Visibility="Collapsed"/>
+            <!-- Reset animation overlays (see BarResetAnimation); collapsed and empty whenever idle. The layer is clipped to the track only while playing -->
+            <Grid x:Name="ResetLayer" IsHitTestVisible="False">
+                <Rectangle x:Name="ResetGhost" HorizontalAlignment="Left" RadiusX="3" RadiusY="3" Visibility="Collapsed"/>
+                <Rectangle x:Name="ResetGhostGreen" HorizontalAlignment="Left" RadiusX="3" RadiusY="3" Visibility="Collapsed"/>
+                <Rectangle x:Name="ResetGlow" HorizontalAlignment="Left" RadiusX="3" RadiusY="3" Visibility="Collapsed"/>
+            </Grid>
+
+            <!-- Marker line at the time-elapsed position; only shown when usage is outpacing the schedule -->
+            <Rectangle
+                x:Name="TimeMarker"
+                Width="2"
+                HorizontalAlignment="Left"
+                RadiusX="1"
+                RadiusY="1"
+                Fill="{ThemeResource TextFillColorPrimaryBrush}"
+                Opacity="0.9"
+                Visibility="Collapsed"/>
         </Grid>
     </Grid>
 </UserControl>

@@ -61,6 +61,9 @@ public record UsageData
     /// model on readings whose <see cref="Provider"/> is an account key such as <c>gemini:&lt;id&gt;</c>.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public string? AccountLabel { get; init; }
+    /// <summary>Session-only: the short mark on an additional account's logo in the strip and the overlay ("W" for "Work"); empty for the main account.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string AccountMark { get; init; } = string.Empty;
     /// <summary>Indicates the final provider command failed with shell exit code 127.</summary>
     public bool CommandNotFound { get; init; }
     public bool IsLoading { get; init; }

@@ -11,13 +11,13 @@ public enum WindowAccent
     /// <summary>Anthropic / Claude models (e.g. "Fable"): Anthropic orange, whatever is used.</summary>
     Claude,
 
-    /// <summary>OpenAI / GPT models: coloured by its state.</summary>
+    /// <summary>OpenAI / GPT models: teal, until its state takes over.</summary>
     OpenAi,
 
     /// <summary>A pool shared by Claude and GPT models (Antigravity's External quota): an orange to teal gradient, whatever is used.</summary>
     ClaudeAndOpenAi,
 
-    /// <summary>Anything else: coloured by its state.</summary>
+    /// <summary>Any other extra window: teal, until its state takes over.</summary>
     Other
 }
 
@@ -31,11 +31,11 @@ public static class WindowAccents
 
     /// <summary>
     /// Works out the accent from a window's title ("Fable only", "Claude and GPT weekly", ...).
-    /// A null or empty title means a main window.
+    /// No title, or a plain length ("5-hour", "Weekly"), means a main window.
     /// </summary>
     public static WindowAccent FromTitle(string? title)
     {
-        if (string.IsNullOrWhiteSpace(title))
+        if (string.IsNullOrWhiteSpace(title) || title == WindowTitles.Weekly || title.EndsWith("-hour", StringComparison.Ordinal) && !title.Contains(' '))
         {
             return WindowAccent.None;
         }

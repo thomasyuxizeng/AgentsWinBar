@@ -381,7 +381,7 @@ public class ReleaseRetentionRegressionTests
         var series = BurndownBuilder.Build(_history.Samples.Select(s => s with { ResetsAt = window.ResetAt }), window, now);
         series.Usage.Select(p => p.UsedPercent).Should().Equal(99, 105);
         DashboardValues.Percent(restored.Session.Percent).Should().Be(100);
-        WidgetBarSelector.Pick(restored).Single().Window.Percent.Should().Be(105);
+        WidgetBarSelector.Pick(restored, now).Single().Window.Percent.Should().Be(105);
     }
 
     [TestMethod]

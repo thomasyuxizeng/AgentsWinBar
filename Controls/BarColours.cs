@@ -8,16 +8,20 @@ namespace AgentsWinBar.Controls;
 
 /// <summary>
 /// The colour of every usage bar and chart, on every screen. A window with a colour of its own (Fable orange, External orange to green)
-/// keeps it whatever is used: its chip and its number say the state. Every other bar is blue, amber or red (<see cref="UsageThresholds.Level"/>).
+/// keeps it whatever is used: its chip and its number say the state. Every other bar turns amber and red (<see cref="UsageThresholds.Level"/>).
 /// </summary>
 internal static class BarColours
 {
-    private const byte ForecastAlpha = 0x66;
+    // Soft, translucent lavender for the time-passed layer of the main bars: distinct from the blue/amber/red
+    // usage colours but blends into the empty track, so it reads as a quiet background hint
+    private static readonly Color MainTimeColor = Color.FromArgb(0x58, 0xA9, 0x9D, 0xEE);
+    private const byte AccentTimeAlpha = 0x88;
     private static readonly Color ClaudeOrange = Color.FromArgb(255, 0xD9, 0x77, 0x57);
     private static readonly Color OpenAiTeal = Color.FromArgb(255, 0x10, 0xA3, 0x7F);
 
     // Shared by every bar on the UI thread, so an update in place keeps the same brush
-    private static readonly Dictionary<(WindowAccent Accent, int Level, bool Forecast), Brush> Brushes = [];
+    private static readonly Dictionary<(WindowAccent Accent, int Level), Brush> UsedBrushes = [];
+    private static readonly Dictionary<WindowAccent, Brush> TimeBrushes = [];
 
     public static Color Level(int level) => level switch
     {
@@ -26,15 +30,39 @@ internal static class BarColours
         _ => Color.FromArgb(255, 0, 120, 212)
     };
 
-    /// <summary>What is used now.</summary>
-    public static Brush Used(WindowAccent accent, int level) => Get(accent, level, forecast: false);
+    /// <summary>What is used now. <paramref name="stateFirst"/>: amber and red replace a window's own colour too.</summary>
+    public static Brush Used(WindowAccent accent, int level, bool stateFirst = false)
+    {
+        var key = level > 0 && (stateFirst || !WindowAccents.KeepsColour(accent)) ? (WindowAccent.None, level) : (accent, 0);
+        if (UsedBrushes.TryGetValue(key, out var brush)) return brush;
+        return UsedBrushes[key] = key.Item1 switch
+        {
+            WindowAccent.Claude => new SolidColorBrush(ClaudeOrange),
+            WindowAccent.OpenAi or WindowAccent.Other => new SolidColorBrush(OpenAiTeal),
+            WindowAccent.ClaudeAndOpenAi => ClaudeToOpenAi(255),
+            _ => new SolidColorBrush(Level(level))
+        };
+    }
 
-    /// <summary>What this pace adds by the reset: the same colour, pale.</summary>
-    public static Brush Forecast(WindowAccent accent, int level) => Get(accent, level, forecast: true);
+    /// <summary>
+    /// The translucent time-passed layer: lavender on the main bars, and a faded version of the provider's
+    /// colour on the extra bars, so e.g. a Fable bar looks orange even before any usage fills it.
+    /// </summary>
+    public static Brush Time(WindowAccent accent)
+    {
+        if (TimeBrushes.TryGetValue(accent, out var brush)) return brush;
+        return TimeBrushes[accent] = accent switch
+        {
+            WindowAccent.Claude => new SolidColorBrush(ClaudeOrange with { A = AccentTimeAlpha }),
+            WindowAccent.OpenAi or WindowAccent.Other => new SolidColorBrush(OpenAiTeal with { A = AccentTimeAlpha }),
+            WindowAccent.ClaudeAndOpenAi => ClaudeToOpenAi(AccentTimeAlpha),
+            _ => new SolidColorBrush(MainTimeColor)
+        };
+    }
 
     /// <summary>One plain colour where a gradient cannot show (a dot, a dashed line): the one its bar ends in.</summary>
     public static Brush End(WindowAccent accent, int level) =>
-        accent == WindowAccent.ClaudeAndOpenAi ? _sharedPoolEnd ??= new SolidColorBrush(OpenAiTeal) : Get(accent, level, forecast: false);
+        accent == WindowAccent.ClaudeAndOpenAi ? _sharedPoolEnd ??= new SolidColorBrush(OpenAiTeal) : Used(accent, level);
     private static SolidColorBrush? _sharedPoolEnd;
 
     /// <summary>A Used number beside a bar that keeps its own colour carries the state instead: amber or red, readable in both themes.</summary>
@@ -43,19 +71,6 @@ internal static class BarColours
         var level = WindowAccents.KeepsColour(line.Accent) ? UsageThresholds.Level(line.UsedPercent, line.RunsOut) : 0;
         var style = level == 0 ? null : (Style)Application.Current.Resources[level == 2 ? "UsedCriticalStyle" : "UsedCautionStyle"];
         if (!ReferenceEquals(number.Style, style)) number.Style = style;
-    }
-
-    private static Brush Get(WindowAccent accent, int level, bool forecast)
-    {
-        var key = WindowAccents.KeepsColour(accent) ? (accent, 0, forecast) : (WindowAccent.None, level, forecast);
-        if (Brushes.TryGetValue(key, out var brush)) return brush;
-        var alpha = forecast ? ForecastAlpha : (byte)255;
-        return Brushes[key] = accent switch
-        {
-            WindowAccent.Claude => new SolidColorBrush(ClaudeOrange with { A = alpha }),
-            WindowAccent.ClaudeAndOpenAi => ClaudeToOpenAi(alpha),
-            _ => new SolidColorBrush(Level(level) with { A = alpha })
-        };
     }
 
     /// <summary>

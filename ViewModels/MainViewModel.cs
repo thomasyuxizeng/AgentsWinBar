@@ -131,6 +131,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         {
             var config = _settingsService.Settings.Providers.FirstOrDefault(p => p.Id == main.Provider);
             yield return new(main.Provider, null, config?.DisplayName ?? main.Provider, main);
+            var marks = MiniDisplaySelection.AccountMarks(FileAccounts(main.Provider).Select(f => (f.Account.Id, f.Account.Label)));
             foreach (var file in FileAccounts(main.Provider))
             {
                 var account = file.Account;
@@ -138,7 +139,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 var data = _additional.GetValueOrDefault(key) ?? new UsageData { Provider = key, IsLoading = IsLoading };
                 // Keyed by account so every surface (cards, dashboard panels, history, detail page) keeps the accounts
                 // apart; icons and names map the key back to its provider (ProviderIcons.BaseProvider)
-                yield return new(key, account.Id, account.Label, data with { Provider = key, AccountLabel = account.Label, Cost = null });
+                yield return new(key, account.Id, account.Label, data with { Provider = key, AccountLabel = account.Label, AccountMark = marks[account.Id], Cost = null });
             }
         }
     }

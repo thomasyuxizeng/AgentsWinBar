@@ -65,6 +65,15 @@ public class WindowLineTests
     }
 
     [TestMethod]
+    public void For_TimePercent_IsTheShareOfTheWindowGone()
+    {
+        WindowLine.For("5-hour", Session(40, 100), Now).TimePercent.Should().Be(66.7);
+        WindowLine.For("5-hour", Session(40, 150), Now, oldReadingUtc: Now.AddMinutes(-47)).TimePercent.Should().Be(50);
+        WindowLine.For("Weekly", new UsageWindow { ReportedPercent = 10 }, Now).TimePercent.Should().Be(-1);
+        WindowLine.For("5-hour", Session(96, -10), Now, oldReadingUtc: Now.AddMinutes(-60)).TimePercent.Should().Be(-1);
+    }
+
+    [TestMethod]
     public void For_WithoutCountdown_LeavesOutTheTimeToGo()
     {
         // The strip compares tips to decide on a redraw: a minute passing must not change one
@@ -138,7 +147,7 @@ public class WindowLineTests
         };
 
         var line = WindowLine.For(credits, Now);
-        line.Should().BeEquivalentTo(new { Percent = "40%", Reset = "11d 12h", Mark = PaceMark.Forecast, AtReset = "64%" });
+        line.Should().BeEquivalentTo(new { Percent = "40%", Reset = "11d 12h", Mark = PaceMark.Forecast, AtReset = "64%", Accent = WindowAccent.None });
         WindowLine.For(credits with { IsStale = true }, Now).AtReset.Should().Be("—");
     }
 

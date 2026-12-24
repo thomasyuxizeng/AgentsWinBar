@@ -37,7 +37,7 @@ public class UsageResetTrackerTests
         var dashboard = DashboardSnapshotBuilder.Build(new() { Providers = [current], NowUtc = Now }).Providers.Single();
         foreach (var window in dashboard.Windows)
             window.ResetDetectedAtUtc.Should().Be(window.Key == "session" && sessionReset || window.Key == "weekly" && weeklyReset ? Now : null);
-        WidgetBarSelector.Pick(current, 4).Select(b => b.Window.ResetDetectedAtUtc).Should()
+        WidgetBarSelector.Pick(current, Now, count: 4).Select(b => b.ResetDetectedAtUtc).Should()
             .Equal(sessionReset ? Now : null, weeklyReset ? Now : null, null, null);
     }
 
@@ -68,7 +68,7 @@ public class UsageResetTrackerTests
         current.ExtraWindows.Single().Window.ResetDetectedAtUtc.Should().Be(tertiaryReset ? null : Now);
         var dashboard = DashboardSnapshotBuilder.Build(new() { Providers = [current], NowUtc = Now }).Providers.Single();
         dashboard.Windows.Select(w => w.ResetDetectedAtUtc).Should().Equal(null, null, tertiaryReset ? Now : null, tertiaryReset ? null : Now);
-        WidgetBarSelector.Pick(current, 4).Select(b => b.Window.ResetDetectedAtUtc).Should()
+        WidgetBarSelector.Pick(current, Now, count: 4).Select(b => b.ResetDetectedAtUtc).Should()
             .Equal(null, null, tertiaryReset ? Now : null, tertiaryReset ? null : Now);
     }
 
@@ -208,7 +208,7 @@ public class UsageResetTrackerTests
         var current = tracker.Annotate(With(Data(2, Now, Now.AddHours(5)), 51), Now);
         current.Session!.ResetFromUsedPercent.Should().Be(90);
         current.Weekly!.ResetFromUsedPercent.Should().BeNull();
-        WidgetBarSelector.Pick(current).Select(b => b.Window.ResetFromUsedPercent).Should().Equal(90, null);
+        WidgetBarSelector.Pick(current, Now).Select(b => b.ResetFromUsedPercent).Should().Equal(90, null);
     }
 
     [TestMethod]
@@ -222,7 +222,7 @@ public class UsageResetTrackerTests
         DashboardSnapshotBuilder.Build(new() { Providers = [current], NowUtc = Now }).Providers.Single().Windows
             .Should().HaveCount(4).And.AllSatisfy(w => w.ResetFromUsedPercent.Should().Be(90));
         current.ExtraWindows.Single().Window.ResetFromUsedPercent.Should().Be(90);
-        WidgetBarSelector.Pick(current).Should().AllSatisfy(w => w.Window.ResetFromUsedPercent.Should().Be(90));
+        WidgetBarSelector.Pick(current, Now).Should().AllSatisfy(w => w.ResetFromUsedPercent.Should().Be(90));
     }
 
     [TestMethod]
@@ -372,7 +372,7 @@ public class UsageResetTrackerTests
         var snapshot = DashboardSnapshotBuilder.Build(new() { Providers = [current], NowUtc = Now });
         snapshot.Providers.Single().Windows.Should().HaveCount(4).And.AllSatisfy(w => w.ResetDetectedAtUtc.Should().Be(Now));
         snapshot.Providers.Single().ResetDetectedAtUtc.Should().Be(Now);
-        WidgetBarSelector.Pick(current).Should().AllSatisfy(w => w.Window.ResetDetectedAtUtc.Should().Be(Now));
+        WidgetBarSelector.Pick(current, Now).Should().AllSatisfy(w => w.ResetDetectedAtUtc.Should().Be(Now));
         snapshot.Providers.Single().Windows.Should().AllSatisfy(w => w.EarlyResetAtUtc.Should().BeNull());
     }
 

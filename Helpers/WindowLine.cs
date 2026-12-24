@@ -21,8 +21,9 @@ public sealed record ChipState(PaceMark Mark, string Text);
 /// <param name="Elapsed">"64%": how much of the window's time has passed.</param>
 /// <param name="Accent">The bar's own colour, for a window that keeps one.</param>
 /// <param name="ResetEarly">The window was reset ahead of schedule in the last day.</param>
+/// <param name="TimePercent">How much of the window's time has passed, for the bar's time layer; -1 when unknown.</param>
 public sealed record WindowLine(string Title, string Percent, string Reset, PaceMark Mark, string AtReset, double UsedPercent, double ForecastPercent,
-    string Elapsed, bool ResetEarly, string Tip, WindowAccent Accent = WindowAccent.None)
+    string Elapsed, bool ResetEarly, string Tip, WindowAccent Accent = WindowAccent.None, double TimePercent = -1)
 {
     public const string NoValue = "—";
 
@@ -49,7 +50,7 @@ public sealed record WindowLine(string Title, string Percent, string Reset, Pace
         ReportedPercent = credits.PercentUsed,
         WindowMinutes = Math.Max(0, credits.CycleEnd.DayNumber - credits.CycleStart.DayNumber) * 1440,
         ResetAt = DateTime.SpecifyKind(credits.CycleEnd.ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc)
-    }, nowUtc, oldReadingUtc: credits.IsStale ? credits.FetchedAtUtc ?? nowUtc : null);
+    }, nowUtc, oldReadingUtc: credits.IsStale ? credits.FetchedAtUtc ?? nowUtc : null) with { Accent = WindowAccent.None };
 
     private static WindowLine Build(string title, double usedPercent, int minutes, DateTime? resetsAt, string? resetWords, PaceProjection pace,
         DateTime nowUtc, string earlyDetail, DateTime? movedAt, bool countdown, DateTime? oldReadingUtc)
@@ -78,22 +79,23 @@ public sealed record WindowLine(string Title, string Percent, string Reset, Pace
         var reset = ResetIn(resetsAt, nowUtc) ?? words;
         var summary = PaceCalculator.Brief(forecast);
         var elapsed = ResetTimeFormatter.ElapsedPercent(resetsAt, minutes, nowUtc);
-        var lines = new List<string?>
+        var paceLine = summary.Length > 0 && mark != PaceMark.AtLimit ? $"At this pace: {summary}" : null;
+        var tip = string.Join('\n', new[]
         {
             $"{title}: {percent} used" + (mark == PaceMark.AtLimit ? ", at limit" : string.Empty),
             resetsAt is { } at ? $"Resets: {(countdown ? $"{(reset == "now" ? reset : "in " + reset)} · " : string.Empty)}{When(at, TimeZoneInfo.Local)}"
                 : reset.Length > 0 ? $"Resets: {reset}" : null,
-            summary.Length > 0 && mark != PaceMark.AtLimit ? $"At this pace: {summary}" : null,
+            paceLine,
             minutes <= 0 ? null : elapsed is { } gone ? $"Time: {gone:F0}% of {Length(minutes)} gone" : $"Window: {Length(minutes)}",
             movedAt is { } moved ? $"Last change: {StaleCaption.Age(moved, nowUtc)}" : null,
             read,
             earlyDetail
-        };
+        }.Where(l => !string.IsNullOrEmpty(l)));
         var shortReset = resetsAt is { } then ? ResetIn(then, nowUtc, PaceCalculator.FormatShort)! : words;
         return new WindowLine(title, percent, shortReset.Length > 0 ? shortReset : NoValue, mark, atReset, used,
             mark switch { PaceMark.RunsOut => 100, PaceMark.Forecast => Math.Round(forecast.ProjectedUsedAtReset), _ => -1 },
             elapsed is { } share ? $"{share:F0}%" : NoValue, earlyDetail.Length > 0,
-            string.Join('\n', lines.Where(l => !string.IsNullOrEmpty(l))));
+            tip, TimePercent: elapsed is { } passed ? Math.Round(passed, 1) : -1);
     }
 
     /// <summary>

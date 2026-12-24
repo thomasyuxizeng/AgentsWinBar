@@ -41,9 +41,4 @@ public static class WindowTitles
 
     /// <summary>The name after its provider's: "Claude weekly", "Gemini External weekly", "Claude Fable".</summary>
     public static string AfterProvider(string title) => title == Weekly ? "weekly" : title;
-
-    /// <summary>The label beside a bar on the taskbar strip and the overlay: "5h", "Week", "Fable", "Ext. week".</summary>
-    public static string Mini(string title) => IsExternal(title) ? $"Ext. {Unit(InGroup(title)).ToLowerInvariant()}" : Unit(title);
-
-    private static string Unit(string title) => title switch { FiveHour => "5h", Weekly => "Week", _ => title };
 }
