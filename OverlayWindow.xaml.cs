@@ -21,8 +21,10 @@ namespace AgentsWinBar;
 public sealed class OverlayRow : InPlaceRow
 {
     public string Name { get; set; } = string.Empty;
-    /// <summary>An additional account's initial, shown on the logo; empty for the main account.</summary>
-    [KeepOnUpdate] public string AccountMark { get; set; } = string.Empty;
+    /// <summary>An additional account's mark beside the logo (see MiniDisplaySelection.AccountMarks); empty for the main account.</summary>
+    public string AccountMark { get; set; } = string.Empty;
+    /// <summary>A mark of two characters is smaller, so it stays clear of the bar.</summary>
+    public double AccountMarkSize { get; set; } = 9;
     public Visibility AccountMarkVisibility => AccountMark.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public Microsoft.UI.Xaml.Media.Brush StatusBrush { get; set; } = null!;
     public Visibility IncidentVisibility { get; set; }
@@ -58,6 +60,16 @@ public sealed class OverlayRow : InPlaceRow
         var other = (OverlayRow)next;
         var changed = 0;
         if (!string.Equals(Name, other.Name, StringComparison.Ordinal)) { Name = other.Name; changed++; RaisePropertyChanged(nameof(Name)); }
+        // Another account with the same initial gives this one a longer mark while its name stays
+        if (!string.Equals(AccountMark, other.AccountMark, StringComparison.Ordinal))
+        {
+            AccountMark = other.AccountMark;
+            AccountMarkSize = other.AccountMarkSize;
+            changed++;
+            RaisePropertyChanged(nameof(AccountMark));
+            RaisePropertyChanged(nameof(AccountMarkSize));
+            RaisePropertyChanged(nameof(AccountMarkVisibility));
+        }
         if (!ReferenceEquals(StatusBrush, other.StatusBrush)) { StatusBrush = other.StatusBrush; changed++; RaisePropertyChanged(nameof(StatusBrush)); }
         if (IncidentVisibility != other.IncidentVisibility) { IncidentVisibility = other.IncidentVisibility; changed++; RaisePropertyChanged(nameof(IncidentVisibility)); }
         if (!string.Equals(StatusDescription, other.StatusDescription, StringComparison.Ordinal)) { StatusDescription = other.StatusDescription; changed++; RaisePropertyChanged(nameof(StatusDescription)); }
@@ -677,7 +689,8 @@ public sealed partial class OverlayWindow : Window
         return new OverlayRow
         {
             Name = ProviderIcons.GetDisplayName(data),
-            AccountMark = MiniDisplaySelection.AccountMark(data),
+            AccountMark = data.AccountMark,
+            AccountMarkSize = MiniDisplaySelection.IsLongMark(data.AccountMark) ? 8 : 9,
             Icon = ProviderIcons.GetGeometry(data.Provider),
             StatusBrush = Controls.ProviderStatusVisuals.Brush(data.ServiceStatus),
             IncidentVisibility = ProviderStatusPresentation.IsIncident(data.ServiceStatus) ? Visibility.Visible : Visibility.Collapsed,

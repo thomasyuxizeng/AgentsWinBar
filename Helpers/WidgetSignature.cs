@@ -50,6 +50,7 @@ public static class WidgetSignature
             var showLoading = data.IsLoading && (first?.Window == null || second?.Window == null);
 
             sb.Append('|').Append(data.Provider)
+              .Append(';').Append(data.AccountLabel).Append(';').Append(data.AccountMark)
               .Append(';').Append(showLoading)
               .Append(';').Append(data.ServiceStatus?.Indicator)
               .Append(';').Append(StatusDetailCaption.Tooltip(data.ServiceStatus, nowUtc))
@@ -92,6 +93,7 @@ public static class WidgetSignature
             var showLoading = data.IsLoading && (first?.Window == null || second?.Window == null);
 
             sb.Append('|').Append(data.Provider)
+              .Append(';').Append(data.AccountLabel).Append(';').Append(data.AccountMark)
               .Append(';').Append(showLoading)
               .Append(';').Append(data.ServiceStatus?.Indicator)
               .Append(';').Append(StatusDetailCaption.Tooltip(data.ServiceStatus, nowUtc))

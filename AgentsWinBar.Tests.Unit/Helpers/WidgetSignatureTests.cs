@@ -76,4 +76,14 @@ public class WidgetSignatureTests
         var after = WidgetSignature.ComputeTaskbarSignature([data], isLight: false, Now.AddHours(1));
         after.Should().NotBe(before);
     }
+
+    [TestMethod]
+    public void Signatures_WhenAnAccountIsRenamed_Change()
+    {
+        var before = ProviderWithTwoBars(false) with { AccountLabel = "Uni", AccountMark = "U" };
+        var after = before with { AccountLabel = "Work", AccountMark = "W" };
+
+        WidgetSignature.ComputeTaskbarSignature([after], false, Now).Should().NotBe(WidgetSignature.ComputeTaskbarSignature([before], false, Now));
+        WidgetSignature.ComputeOverlaySignature([after], Now).Should().NotBe(WidgetSignature.ComputeOverlaySignature([before], Now));
+    }
 }
