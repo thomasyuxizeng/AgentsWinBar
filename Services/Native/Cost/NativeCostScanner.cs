@@ -74,7 +74,7 @@ public sealed class AntigravityScanStatistics
 public readonly record struct CostLogRoot(CostProvider Provider, string Directory);
 
 /// <summary>Incrementally indexes complete JSONL records into a caller-owned directory.</summary>
-public sealed partial class NativeCostScanner
+public sealed class NativeCostScanner
 {
     private const int MaxLineBytes = 512 * 1024;
     private const int BufferBytes = MaxLineBytes * 2;
@@ -152,7 +152,7 @@ public sealed partial class NativeCostScanner
         }
         ArgumentOutOfRangeException.ThrowIfLessThan(workers, 1);
         cancellationToken.ThrowIfCancellationRequested();
-        using var background = new BackgroundPriority();
+        using var efficiency = new EfficiencyThread();
         var pathKey = CostKey.Hash(MemoryMarshal.AsBytes(_indexPath.ToUpperInvariant().AsSpan()));
         using var writer = new Mutex(false, $"AgentsWinBar.CostIndex.{pathKey.First:X16}{pathKey.Second:X16}");
         try
@@ -382,6 +382,7 @@ public sealed partial class NativeCostScanner
                         }
                         using var stream = new FileStream(input.Entry.Path, FileMode.Open, FileAccess.Read,
                             FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.SequentialScan);
+                        EfficiencyThread.DeferReads(stream.SafeFileHandle);
                         var length = stream.Length;
                         var fileId = FileIdentity(stream.SafeFileHandle);
                         var old = input.State;
@@ -537,7 +538,7 @@ public sealed partial class NativeCostScanner
         try
         {
             Parallel.ForEach(batch, new ParallelOptions { MaxDegreeOfParallelism = workers, CancellationToken = cancellationToken },
-                () => (Buffer: ArrayPool<byte>.Shared.Rent(BufferBytes), Priority: new BackgroundPriority()),
+                () => (Buffer: ArrayPool<byte>.Shared.Rent(BufferBytes), Efficiency: new EfficiencyThread()),
                 (input, _, local) =>
                 {
                     read(input, local.Buffer);
@@ -546,7 +547,7 @@ public sealed partial class NativeCostScanner
                 local =>
                 {
                     try { ArrayPool<byte>.Shared.Return(local.Buffer, clearArray: true); }
-                    finally { local.Priority.Dispose(); }
+                    finally { local.Efficiency.Dispose(); }
                 });
         }
         catch (AggregateException ex)
@@ -956,25 +957,4 @@ public sealed partial class NativeCostScanner
     {
         internal bool Skipped { get; set; }
     }
-
-    private readonly struct BackgroundPriority : IDisposable
-    {
-        private const int Begin = 0x00010000;
-        private const int End = 0x00020000;
-        private readonly bool _entered;
-
-        public BackgroundPriority() => _entered = SetThreadPriority(GetCurrentThread(), Begin);
-
-        public void Dispose()
-        {
-            if (_entered) SetThreadPriority(GetCurrentThread(), End);
-        }
-    }
-
-    [LibraryImport("kernel32.dll")]
-    private static partial IntPtr GetCurrentThread();
-
-    [LibraryImport("kernel32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool SetThreadPriority(IntPtr thread, int priority);
 }

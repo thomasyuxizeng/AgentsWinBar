@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using System.Text;
 using AwesomeAssertions;
@@ -27,8 +28,8 @@ public sealed partial class NativeCostScannerTests
     [TestCleanup]
     public void Cleanup() => Directory.Delete(_directory, recursive: true);
 
-    private NativeCostScanner Scanner(TimeZoneInfo? zone = null, ILogger<NativeCostScanner>? logger = null) =>
-        new(IndexDirectory, logger ?? Mock.Of<ILogger<NativeCostScanner>>(), zone ?? TimeZoneInfo.Utc);
+    private NativeCostScanner Scanner(TimeZoneInfo? zone = null, ILogger<NativeCostScanner>? logger = null, Action<string>? readHook = null) =>
+        new(IndexDirectory, logger ?? Mock.Of<ILogger<NativeCostScanner>>(), zone ?? TimeZoneInfo.Utc) { ReadHook = readHook };
 
     [TestMethod]
     public void Update_WhenLineIsPartial_OnlyCommitsAfterNewline()
@@ -546,29 +547,70 @@ public sealed partial class NativeCostScannerTests
             .BeEquivalentTo(uninterrupted.ReadReport(CostProvider.Claude, asOf: Today));
     }
 
+    /// <summary>
+    /// A reader in background mode (or at a lowered priority) can go without the processor for as long as the PC is busy,
+    /// and every garbage collection, so the UI thread too, then waits for it.
+    /// </summary>
     [TestMethod]
-    public void Update_WhenCancelledAfterCommit_RestoresThreadPriority()
+    [DataRow(1)]
+    [DataRow(2)]
+    public void Update_WhileReadingLogs_KeepsNormalPriorityAndRunsAsEfficiencyWork(int workers)
     {
         const int begin = 0x00010000;
         const int end = 0x00020000;
-        const int alreadyBackground = 400;
+        var seen = new ConcurrentBag<(bool Background, int Priority, bool Efficient)>();
+        var scanner = Scanner(readHook: _ =>
+        {
+            // Entering background mode only fails when the thread is in it already
+            var entered = SetThreadPriority(GetCurrentThread(), begin);
+            if (entered) SetThreadPriority(GetCurrentThread(), end);
+            seen.Add((!entered, GetThreadPriority(GetCurrentThread()), EfficiencyThread.IsActive));
+        });
+        for (var i = 0; i < 6; i++) File.WriteAllText(Path.Combine(Claude, $"fixture-{i}.jsonl"), ClaudeLine($"{i}", 10) + "\n");
+
+        scanner.Update(Claude, Codex, workers).FilesRead.Should().Be(6);
+
+        seen.Should().HaveCount(6).And.OnlyContain(s => !s.Background && s.Priority == 0 && s.Efficient);
+    }
+
+    [TestMethod]
+    public void Update_WhenCancelledAfterCommit_EndsEfficiencyMode()
+    {
         using var cancellation = new CancellationTokenSource();
-        var thread = GetCurrentThread();
-        var inBackground = false;
+        var active = false;
         var scanner = Scanner(logger: OnBatchCommitted(() =>
         {
-            if (SetThreadPriority(thread, begin)) SetThreadPriority(thread, end);
-            else inBackground = Marshal.GetLastPInvokeError() == alreadyBackground;
+            active = EfficiencyThread.IsActive;
             cancellation.Cancel();
         }));
         File.WriteAllText(Path.Combine(Claude, "fixture.jsonl"), ClaudeLine("1", 10) + "\n");
         var update = () => scanner.Update(Claude, Codex, cancellationToken: cancellation.Token);
 
         update.Should().Throw<OperationCanceledException>();
-        inBackground.Should().BeTrue();
-        var restored = SetThreadPriority(thread, begin);
-        if (restored) SetThreadPriority(thread, end);
-        restored.Should().BeTrue();
+        active.Should().BeTrue();
+        EfficiencyThread.IsActive.Should().BeFalse();
+    }
+
+    [TestMethod]
+    public void EfficiencyThread_WhenNested_EndsWithTheOuterScope()
+    {
+        using (new EfficiencyThread())
+        {
+            using (new EfficiencyThread()) { }
+            EfficiencyThread.IsActive.Should().BeTrue();
+        }
+        EfficiencyThread.IsActive.Should().BeFalse();
+    }
+
+    [TestMethod]
+    public void DeferReads_OpenLog_SetsTheHandlesPriorityAndLeavesItReadable()
+    {
+        var path = Path.Combine(Claude, "fixture.jsonl");
+        File.WriteAllText(path, ClaudeLine("1", 10) + "\n");
+        using var stream = File.OpenRead(path);
+
+        EfficiencyThread.DeferReads(stream.SafeFileHandle).Should().BeTrue();
+        stream.ReadByte().Should().Be('{');
     }
 
     [TestMethod]
@@ -665,6 +707,9 @@ public sealed partial class NativeCostScannerTests
     [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool SetThreadPriority(IntPtr thread, int priority);
+
+    [LibraryImport("kernel32.dll")]
+    private static partial int GetThreadPriority(IntPtr thread);
 
     private static string ClaudeLine(string id, int input, string timestamp = "2026-11-25T09:00:00Z") =>
         $$$$"""
