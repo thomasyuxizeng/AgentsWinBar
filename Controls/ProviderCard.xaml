@@ -112,9 +112,10 @@
                         <local:UsageMeter
                             Height="8"
                             Percent="{x:Bind Line.UsedPercent}"
+                            ForecastPercent="{x:Bind Line.ForecastPercent}"
                             TimePercent="{x:Bind Line.TimePercent}"
                             Accent="{x:Bind Line.Accent}"
-                            Tip="{x:Bind Line.Tip}"
+                            Tip="{x:Bind Line.BarTip}"
                             ResetFromPercent="{x:Bind ResetFromUsedPercent}"
                             ResetDetectedAtUtc="{x:Bind ResetDetectedAtUtc}"/>
                     </StackPanel>

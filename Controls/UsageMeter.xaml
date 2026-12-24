@@ -50,5 +50,19 @@
                 Opacity="0.9"
                 Visibility="Collapsed"/>
         </Grid>
+
+        <!-- The forecast: where the use will be at the reset at this pace, at the end of the bar when it runs out before that.
+             Taller than the bar and edged in the card's colour, so it is never taken for the time line above; its colour is used for nothing else -->
+        <Border
+            x:Name="ForecastMark"
+            Width="6"
+            Margin="0,-2"
+            HorizontalAlignment="Left"
+            CornerRadius="3"
+            BorderThickness="1"
+            BorderBrush="{ThemeResource SolidBackgroundFillColorTertiaryBrush}"
+            Background="#FF2BD6"
+            IsHitTestVisible="False"
+            Visibility="Collapsed"/>
     </Grid>
 </UserControl>

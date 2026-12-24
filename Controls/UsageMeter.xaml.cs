@@ -11,7 +11,9 @@ namespace AgentsWinBar.Controls;
 /// <summary>
 /// A meter control for displaying usage percentage, with an optional underlying bar showing how much of
 /// the usage window's time has passed (visible when usage is behind schedule: plenty to spare), a marker
-/// line at the same position that appears only when usage is ahead of schedule (using it too fast). The colours come from <see cref="BarColours"/>.
+/// line at the same position that appears only when usage is ahead of schedule (using it too fast), and a
+/// marker of its own colour where the usage will be at the reset (<see cref="ForecastPercent"/>). The colours come
+/// from <see cref="BarColours"/>.
 /// </summary>
 public sealed partial class UsageMeter : UserControl
 {
@@ -39,7 +41,7 @@ public sealed partial class UsageMeter : UserControl
     }
 
     /// <summary>
-    /// The bar's tooltip: its facts in full, one a line (<see cref="WindowLine.Tip"/>).
+    /// The bar's tooltip: its facts in full, one a line (<see cref="WindowLine.BarTip"/>).
     /// </summary>
     public static readonly DependencyProperty TipProperty =
         DependencyProperty.Register(
@@ -74,14 +76,25 @@ public sealed partial class UsageMeter : UserControl
         set => SetValue(StateFirstProperty, value);
     }
 
+    /// <summary>Where the usage will be at the reset at this pace, 100 when it runs out before that. Negative (the default) hides the marker.</summary>
+    public static readonly DependencyProperty ForecastPercentProperty = DependencyProperty.Register(nameof(ForecastPercent),
+        typeof(double), typeof(UsageMeter), new PropertyMetadata(-1.0, OnPercentChanged));
+
+    public double ForecastPercent
+    {
+        get => (double)GetValue(ForecastPercentProperty);
+        set => SetValue(ForecastPercentProperty, value);
+    }
+
     /// <summary>Everything the bar draws of one window's line.</summary>
     public void Show(WindowLine line)
     {
         // The tooltip and the colour first: each property redraws only what changed
-        Tip = line.Tip;
+        Tip = line.BarTip;
         Accent = line.Accent;
         Percent = line.UsedPercent;
         TimePercent = line.TimePercent;
+        ForecastPercent = line.ForecastPercent;
     }
 
     public double Percent
@@ -279,7 +292,7 @@ public sealed partial class UsageMeter : UserControl
         catch (Exception ex) { App.Services.GetRequiredService<ILogger<UsageMeter>>().LogError(ex, "Usage meter size update failed"); }
     }
 
-    private (double Percent, double Time, WindowAccent Accent, bool StateFirst, string Tip, double Width)? _lastUpdate;
+    private (double Percent, double Time, double Forecast, WindowAccent Accent, bool StateFirst, string Tip, double Width)? _lastUpdate;
     private string? _tooltip;
     private double _appliedTimeWidth = double.NaN;
     private double _appliedMarkerX = double.NaN;
@@ -295,7 +308,7 @@ public sealed partial class UsageMeter : UserControl
     private void UpdateBar()
     {
         if (_disposed) return;
-        var signature = (Percent, TimePercent, Accent, StateFirst, Tip, ActualWidth);
+        var signature = (Percent, TimePercent, ForecastPercent, Accent, StateFirst, Tip, ActualWidth);
         if (_lastUpdate == signature) return;
         _lastUpdate = signature;
         var visualPercent = DashboardValues.Percent(Percent);
@@ -314,6 +327,8 @@ public sealed partial class UsageMeter : UserControl
         var barBrush = BarColours.Used(Accent, UsageThresholds.Level(honestPercent), StateFirst);
         if (!ReferenceEquals(UsageBar.Fill, barBrush)) UsageBar.Fill = barBrush;
         SetTooltip(string.IsNullOrEmpty(Tip) ? null : Tip);
+
+        PlaceForecast();
 
         if (!double.IsFinite(TimePercent) || TimePercent < 0)
         {
@@ -355,5 +370,17 @@ public sealed partial class UsageMeter : UserControl
         {
             _appliedMarkerX = double.NaN;
         }
+    }
+
+    /// <summary>Centres the forecast's marker on its percent, whole inside the bar's length.</summary>
+    private void PlaceForecast()
+    {
+        var shown = double.IsFinite(ForecastPercent) && ForecastPercent >= 0 && ActualWidth > 2 * ForecastMark.Width;
+        var visibility = shown ? Visibility.Visible : Visibility.Collapsed;
+        if (ForecastMark.Visibility != visibility) ForecastMark.Visibility = visibility;
+        if (!shown) return;
+        var x = Math.Clamp(ActualWidth * Math.Min(ForecastPercent, 100) / 100 - ForecastMark.Width / 2, 0, ActualWidth - ForecastMark.Width);
+        var margin = ForecastMark.Margin;
+        if (Math.Abs(margin.Left - x) >= 0.25) ForecastMark.Margin = margin with { Left = x };
     }
 }

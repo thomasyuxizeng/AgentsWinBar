@@ -65,6 +65,33 @@ public class WindowLineTests
     }
 
     [TestMethod]
+    [DataRow(40, "Forecast at reset: 80%")]
+    [DataRow(75, "Forecast at reset: 100%, out in 50m, 1h 40m before the reset")]
+    public void For_BarTip_NamesTheForecastMarker(double used, string expected)
+    {
+        var line = WindowLine.For("5-hour", Session(used, 150), Now);
+
+        line.BarTip.Split('\n').Should().Contain(expected).And.HaveCount(4);
+        line.BarTip.Should().NotContain("At this pace:");
+        line.Tip.Should().Contain("At this pace:").And.NotContain("Forecast at reset:");
+    }
+
+    [TestMethod]
+    public void For_BarTip_WithoutAForecast_IsTheTip()
+    {
+        foreach (var line in new[]
+        {
+            WindowLine.For("5-hour", Session(100, 150), Now), WindowLine.For("5-hour", Session(0, 150), Now),
+            WindowLine.For("5-hour", Session(75, 150), Now, oldReadingUtc: Now.AddMinutes(-47)),
+            WindowLine.For("5-hour", Session(96, -10), Now, oldReadingUtc: Now.AddMinutes(-60))
+        })
+        {
+            line.ForecastPercent.Should().Be(-1);
+            line.BarTip.Should().Be(line.Tip);
+        }
+    }
+
+    [TestMethod]
     public void For_TimePercent_IsTheShareOfTheWindowGone()
     {
         WindowLine.For("5-hour", Session(40, 100), Now).TimePercent.Should().Be(66.7);

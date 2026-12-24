@@ -25,6 +25,9 @@ public sealed record ChipState(PaceMark Mark, string Text);
 public sealed record WindowLine(string Title, string Percent, string Reset, PaceMark Mark, string AtReset, double UsedPercent, double ForecastPercent,
     string Elapsed, bool ResetEarly, string Tip, WindowAccent Accent = WindowAccent.None, double TimePercent = -1)
 {
+    /// <summary>The bar's own tooltip: the facts of <see cref="Tip"/>, with the forecast under the name of the bar's marker.</summary>
+    public string BarTip { get; init; } = Tip;
+
     public const string NoValue = "—";
 
     public static readonly WindowLine Empty = new(string.Empty, string.Empty, string.Empty, PaceMark.None, string.Empty, 0, -1, string.Empty, false, string.Empty);
@@ -80,12 +83,18 @@ public sealed record WindowLine(string Title, string Percent, string Reset, Pace
         var summary = PaceCalculator.Brief(forecast);
         var elapsed = ResetTimeFormatter.ElapsedPercent(resetsAt, minutes, nowUtc);
         var paceLine = summary.Length > 0 && mark != PaceMark.AtLimit ? $"At this pace: {summary}" : null;
-        var tip = string.Join('\n', new[]
+        var markerLine = mark switch
+        {
+            PaceMark.Forecast => $"Forecast at reset: {atReset}",
+            PaceMark.RunsOut => $"Forecast at reset: 100%, {summary}",
+            _ => paceLine
+        };
+        string Tip(string? paceOrMarker) => string.Join('\n', new[]
         {
             $"{title}: {percent} used" + (mark == PaceMark.AtLimit ? ", at limit" : string.Empty),
             resetsAt is { } at ? $"Resets: {(countdown ? $"{(reset == "now" ? reset : "in " + reset)} · " : string.Empty)}{When(at, TimeZoneInfo.Local)}"
                 : reset.Length > 0 ? $"Resets: {reset}" : null,
-            paceLine,
+            paceOrMarker,
             minutes <= 0 ? null : elapsed is { } gone ? $"Time: {gone:F0}% of {Length(minutes)} gone" : $"Window: {Length(minutes)}",
             movedAt is { } moved ? $"Last change: {StaleCaption.Age(moved, nowUtc)}" : null,
             read,
@@ -95,7 +104,7 @@ public sealed record WindowLine(string Title, string Percent, string Reset, Pace
         return new WindowLine(title, percent, shortReset.Length > 0 ? shortReset : NoValue, mark, atReset, used,
             mark switch { PaceMark.RunsOut => 100, PaceMark.Forecast => Math.Round(forecast.ProjectedUsedAtReset), _ => -1 },
             elapsed is { } share ? $"{share:F0}%" : NoValue, earlyDetail.Length > 0,
-            tip, TimePercent: elapsed is { } passed ? Math.Round(passed, 1) : -1);
+            Tip(paceLine), TimePercent: elapsed is { } passed ? Math.Round(passed, 1) : -1) { BarTip = Tip(markerLine) };
     }
 
     /// <summary>
