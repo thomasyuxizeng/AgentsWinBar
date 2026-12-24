@@ -131,4 +131,13 @@ public class PaceCalculatorTests
         PaceCalculator.Brief(new PaceProjection(PaceKind.NotStarted)).Should().Be("too early to tell");
         PaceCalculator.Brief(new PaceProjection(PaceKind.Unknown)).Should().BeEmpty();
     }
+
+    [TestMethod]
+    [DataRow(5, "5m")]
+    [DataRow(217, "3h 37m")]
+    [DataRow(599, "9h 59m")]
+    [DataRow(1000, "16h")]
+    [DataRow(1920, "1d 8h")]
+    public void FormatShort_DropsTheMinutesFromTenHours(double minutes, string expected) =>
+        PaceCalculator.FormatShort(minutes).Should().Be(expected);
 }

@@ -5,26 +5,26 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:AgentsWinBar.Controls"
     IsTabStop="False" HorizontalContentAlignment="Stretch">
-    <!-- Name, pace, time to the reset, percent used -->
-    <Grid x:Name="Root" ColumnSpacing="6" Background="Transparent">
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*"/>
-            <ColumnDefinition x:Name="PaceColumn" Width="Auto"/>
-            <ColumnDefinition x:Name="ResetColumn" Width="Auto"/>
-            <ColumnDefinition x:Name="UsedColumn" Width="Auto"/>
-        </Grid.ColumnDefinitions>
-        <TextBlock x:Name="TitleText" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-        <controls:StateChip x:Name="Chip" Grid.Column="1" HorizontalAlignment="Right" Visibility="Collapsed"/>
-        <TextBlock x:Name="PaceText" Grid.Column="1" FontSize="12" TextAlignment="Right" VerticalAlignment="Center" Visibility="Collapsed"
-                   Typography.NumeralAlignment="Tabular" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-        <!-- In a narrow row the run-out is a warning mark and its time -->
-        <StackPanel x:Name="Warning" Grid.Column="1" Orientation="Horizontal" Spacing="3" HorizontalAlignment="Right" VerticalAlignment="Center" Visibility="Collapsed">
-            <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE7BA;" FontSize="11" Foreground="{ThemeResource SystemFillColorCautionBrush}"/>
-            <TextBlock x:Name="WarningText" FontSize="12" Typography.NumeralAlignment="Tabular" Foreground="{ThemeResource SystemFillColorCautionBrush}"/>
-        </StackPanel>
-        <TextBlock x:Name="ResetText" Grid.Column="2" FontSize="12" TextAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                   Typography.NumeralAlignment="Tabular" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-        <TextBlock x:Name="UsedText" Grid.Column="3" FontSize="12" FontWeight="SemiBold" TextAlignment="Right" VerticalAlignment="Center"
+    <!-- The columns are set in code (Arrange), the same for the rows and their headings -->
+    <Grid x:Name="Root" Background="Transparent">
+        <Grid x:Name="TitleHost" ColumnSpacing="6" HorizontalAlignment="Left">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="TitleText" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+            <controls:StateChip x:Name="EarlyChip" Grid.Column="1" Visibility="Collapsed"/>
+        </Grid>
+        <TextBlock x:Name="UsedText" FontSize="12" FontWeight="SemiBold" TextAlignment="Right" VerticalAlignment="Center"
                    Typography.NumeralAlignment="Tabular"/>
+        <Grid x:Name="AtResetHost">
+            <controls:StateChip x:Name="Chip" HorizontalAlignment="Right" Visibility="Collapsed"/>
+            <TextBlock x:Name="AtResetText" FontSize="12" TextAlignment="Right" VerticalAlignment="Center" Visibility="Collapsed"
+                       Typography.NumeralAlignment="Tabular" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+        </Grid>
+        <TextBlock x:Name="ElapsedText" FontSize="12" TextAlignment="Right" VerticalAlignment="Center" Visibility="Collapsed"
+                   Typography.NumeralAlignment="Tabular" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+        <TextBlock x:Name="ResetText" FontSize="12" TextAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                   Typography.NumeralAlignment="Tabular" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
     </Grid>
 </UserControl>

@@ -38,7 +38,6 @@ public sealed partial class DashboardWindowRow : UserControl
     }
 
     private bool _disposed;
-    private bool _suppressFullRefresh;
     private DashboardWindow? _currentData;
 
     public DashboardWindow? CurrentData => _currentData ?? Data;
@@ -73,71 +72,49 @@ public sealed partial class DashboardWindowRow : UserControl
         DataContext = null;
     }
 
-    /// <summary>The window's length, elapsed time and last change (the panel's "Show details").</summary>
-    public bool ShowDetails { get; private set; }
+    private DateTime? _oldReadingUtc;
+    private bool _inGroup;
 
-    /// <summary>Sets the details state, redrawing once when it changed.</summary>
+    /// <summary>Adds the Elapsed column (the panel's "Show details").</summary>
     public void SetDetails(bool showDetails)
     {
-        if (_disposed || ShowDetails == showDetails) return;
-        ShowDetails = showDetails;
-        if (_currentData != null && !ReferenceEquals(_currentData, Data))
-        {
-            _suppressFullRefresh = true;
-            try
-            {
-                Data = _currentData;
-            }
-            finally
-            {
-                _suppressFullRefresh = false;
-            }
-        }
-        Bindings.Update();
+        if (!_disposed) Header.ShowDetails = showDetails;
     }
 
-    /// <summary>How much of the window before this one was used (a dot on the bar); null when that is unknown.</summary>
-    public void SetPrevious(double? usedPercent)
+    /// <summary>When an old reading was made (null: fresh), and whether the row stands under its group's own heading.</summary>
+    public void SetContext(DateTime? oldReadingUtc, bool inGroup)
     {
-        var value = usedPercent ?? -1;
-        if (!_disposed && !Meter.PreviousPercent.Equals(value)) Meter.PreviousPercent = value;
+        if (_disposed || _oldReadingUtc == oldReadingUtc && _inGroup == inGroup) return;
+        _oldReadingUtc = oldReadingUtc;
+        _inGroup = inGroup;
+        ShowLine(CurrentData);
     }
 
     public void ApplyClockTick(DashboardWindow updated)
     {
         if (_disposed) return;
         _currentData = updated;
-        RefreshTimesCore(updated);
+        ShowLine(updated);
     }
 
     public void RefreshTimes()
     {
-        if (_disposed || CurrentData is not { } data) return;
-        RefreshTimesCore(data);
-    }
-
-    private void RefreshTimesCore(DashboardWindow data)
-    {
-        var time = DashboardFormat.Time(data.ElapsedPercent);
-        if (!Meter.TimePercent.Equals(time)) Meter.TimePercent = time;
-        ShowLine(data);
-        if (ShowDetails) DashboardFormat.SetText(WindowDetailText, DashboardFormat.WindowDetail(data));
+        if (!_disposed && CurrentData is { } data) ShowLine(data);
     }
 
     private void ShowLine(DashboardWindow? data)
     {
-        var line = data == null ? WindowLine.Empty : WindowLine.For(data, DateTime.UtcNow);
+        var line = data == null ? WindowLine.Empty : WindowLine.For(data, DateTime.UtcNow, _oldReadingUtc);
+        if (_inGroup) line = line with { Title = WindowTitles.InGroup(line.Title) };
         if (line == Header.Line) return;
         Header.Line = line;
-        Meter.Tip = line.Tip;
-        // Half a point is about a pixel on the widest bar
-        if (Math.Abs(Meter.HeadingPercent - line.HeadingPercent) >= 0.5) Meter.HeadingPercent = line.HeadingPercent;
+        Meter.Show(line);
     }
 
     private static void OnDataChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         var control = (DashboardWindowRow)d;
-        if (control._disposed || control._suppressFullRefresh) return;
+        if (control._disposed) return;
         control._currentData = control.Data;
         if (control.Content is UIElement content) content.Visibility = control.Data == null ? Visibility.Collapsed : Visibility.Visible;
         control.ShowLine(control.Data);

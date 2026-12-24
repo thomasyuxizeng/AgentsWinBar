@@ -16,41 +16,42 @@ public class WindowLineTests
     [TestMethod]
     public void For_WhenOnTrack_ShowsWhereItIsHeading()
     {
-        var line = WindowLine.For("Session", Session(40, 150), Now);
+        var line = WindowLine.For("5-hour", Session(40, 150), Now);
 
-        line.Should().BeEquivalentTo(new { Title = "Session", Percent = "40%", Reset = "2h 30m", Mark = PaceMark.Heading, Pace = "→ 80%" });
-        line.HeadingPercent.Should().BeApproximately(80, 0.01);
+        line.Should().BeEquivalentTo(new { Title = "5-hour", Percent = "40%", Reset = "2h 30m", Mark = PaceMark.Forecast, AtReset = "80%", Elapsed = "50%" });
+        line.ForecastPercent.Should().Be(80);
     }
 
     [TestMethod]
     public void For_WhenItRunsOutFirst_MarksWhen()
     {
-        var line = WindowLine.For("Session", Session(75, 150), Now);
+        var line = WindowLine.For("5-hour", Session(75, 150), Now);
 
         line.Mark.Should().Be(PaceMark.RunsOut);
-        line.Pace.Should().Be("Out in 50m");
-        line.HeadingPercent.Should().Be(-1);
-        line.Tip.Should().Contain("Pace: out in 50m, 1h 40m before the reset");
+        line.AtReset.Should().Be("Out in 50m");
+        line.ForecastPercent.Should().Be(100);
+        line.RunsOut.Should().BeTrue();
+        line.Tip.Should().Contain("At this pace: out in 50m, 1h 40m before the reset");
     }
 
     [TestMethod]
     public void For_WhenAtTheLimit_SaysOnlyThat()
     {
-        var line = WindowLine.For("Session", Session(100, 150), Now, "Reset early 2h ago · 79% to 3%");
+        var line = WindowLine.For("5-hour", Session(100, 150), Now, "Reset early 2h ago · 79% to 3%");
 
         line.Mark.Should().Be(PaceMark.AtLimit);
-        line.Pace.Should().Be("At limit");
-        line.Tip.Should().NotContain("Pace:").And.Contain("Reset early 2h ago");
+        line.AtReset.Should().Be("At limit");
+        line.Tip.Should().NotContain("At this pace:").And.Contain("Reset early 2h ago");
     }
 
     [TestMethod]
-    public void For_WhenResetEarly_MarksItAndKeepsTheHeadingOnTheBar()
+    public void For_WhenResetEarly_SaysSoBesideTheForecast()
     {
-        var line = WindowLine.For("Session", Session(40, 150), Now, "Reset early 2h ago · 79% to 3%");
+        var line = WindowLine.For("5-hour", Session(40, 150), Now, "Reset early 2h ago · 79% to 3%");
 
-        line.Mark.Should().Be(PaceMark.ResetEarly);
-        line.Pace.Should().Be("Reset early");
-        line.HeadingPercent.Should().BeApproximately(80, 0.01);
+        line.ResetEarly.Should().BeTrue();
+        line.AtReset.Should().Be("80%");
+        line.ForecastPercent.Should().Be(80);
         line.Tip.Should().EndWith("Reset early 2h ago · 79% to 3%");
     }
 
@@ -59,15 +60,15 @@ public class WindowLineTests
     {
         var reset = WindowLine.When(Now.AddMinutes(150), TimeZoneInfo.Local);
 
-        WindowLine.For("Session", Session(40, 150), Now).Tip.Split('\n').Should().Equal(
-            "Session: 40% used", $"Resets: in 2h 30m · {reset}", "Pace: about 80% used at the reset", "Time: 50% of 5h gone");
+        WindowLine.For("5-hour", Session(40, 150), Now).Tip.Split('\n').Should().Equal(
+            "5-hour: 40% used", $"Resets: in 2h 30m · {reset}", "At this pace: about 80% used at the reset", "Time: 50% of 5h gone");
     }
 
     [TestMethod]
     public void For_WithoutCountdown_LeavesOutTheTimeToGo()
     {
         // The strip compares tips to decide on a redraw: a minute passing must not change one
-        var tip = WindowLine.For("Session", Session(40, 150), Now, countdown: false).Tip;
+        var tip = WindowLine.For("5-hour", Session(40, 150), Now, countdown: false).Tip;
 
         tip.Should().NotContain("in 2h 30m").And.Contain("Resets: ");
     }
@@ -76,7 +77,7 @@ public class WindowLineTests
     [DataRow("Resets in 2h", "2h")]
     [DataRow("resets Oct 2, 1pm", "Oct 2, 1pm")]
     [DataRow("tomorrow", "tomorrow")]
-    [DataRow(null, "")]
+    [DataRow(null, "—")]
     public void For_WithoutAResetTime_KeepsTheProvidersWordsWithoutTheVerb(string? words, string expected)
     {
         var line = WindowLine.For("Weekly", new UsageWindow { ReportedPercent = 10, ResetIn = words }, Now);
@@ -91,6 +92,54 @@ public class WindowLineTests
         var window = new DashboardWindow { Title = "Weekly", UsedPercent = 52, WindowMinutes = 10080, LastChangedAtUtc = Now.AddMinutes(-9) };
 
         WindowLine.For(window, Now).Tip.Should().Be("Weekly: 52% used\nWindow: 7d\nLast change: 9m ago");
+    }
+
+    [TestMethod]
+    public void For_AnOldReading_KeepsTheNumberWithoutAForecast()
+    {
+        var line = WindowLine.For("5-hour", Session(75, 150), Now, oldReadingUtc: Now.AddMinutes(-47));
+
+        line.Should().BeEquivalentTo(new { Percent = "75%", Mark = PaceMark.None, AtReset = "—", ForecastPercent = -1d });
+        line.Tip.Should().Contain("Read: 47m ago").And.NotContain("At this pace:");
+    }
+
+    [TestMethod]
+    [DataRow(-10, 60)]   // the reset has passed
+    [DataRow(290, 60)]   // the window only began after the reading
+    public void For_AnOldReadingFromBeforeTheReset_ShowsNoNumbers(double minutesLeft, double readMinutesAgo)
+    {
+        var line = WindowLine.For("5-hour", Session(96, minutesLeft), Now, oldReadingUtc: Now.AddMinutes(-readMinutesAgo));
+
+        line.Should().BeEquivalentTo(new { Percent = "—", Reset = "—", AtReset = "—", UsedPercent = 0d, ForecastPercent = -1d });
+        line.Tip.Should().Contain("Before that: 96% used");
+    }
+
+    [TestMethod]
+    public void IsFromBeforeReset_NeedsAnOldReadingAndAKnownReset()
+    {
+        WindowLine.IsFromBeforeReset(Now.AddMinutes(-10), 300, Now, null).Should().BeFalse();
+        WindowLine.IsFromBeforeReset(null, 300, Now, Now.AddHours(-9)).Should().BeFalse();
+        WindowLine.IsFromBeforeReset(Now.AddMinutes(150), 300, Now, Now.AddMinutes(-60)).Should().BeFalse();
+    }
+
+    [TestMethod]
+    [DataRow("Weekly", false)]
+    [DataRow("Fable", true)]
+    [DataRow("External weekly", true)]
+    public void For_KnowsWhichWindowsKeepTheirColour(string title, bool expected) =>
+        WindowAccents.KeepsColour(WindowLine.For(title, Session(10, 150), Now).Accent).Should().Be(expected);
+
+    [TestMethod]
+    public void For_ApiCredits_IsAWindowOverTheBillingCycle()
+    {
+        var credits = new ApiCreditsInfo
+        {
+            State = ApiCreditsState.Ok, PercentUsed = 40, CycleStart = new DateOnly(2026, 12, 5), CycleEnd = new DateOnly(2027, 1, 5), FetchedAtUtc = Now.AddHours(-6)
+        };
+
+        var line = WindowLine.For(credits, Now);
+        line.Should().BeEquivalentTo(new { Percent = "40%", Reset = "11d 12h", Mark = PaceMark.Forecast, AtReset = "64%" });
+        WindowLine.For(credits with { IsStale = true }, Now).AtReset.Should().Be("—");
     }
 
     [TestMethod]

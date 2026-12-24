@@ -7,13 +7,14 @@ using Microsoft.UI.Xaml.Controls;
 namespace AgentsWinBar.Controls;
 
 /// <summary>
-/// The line over a usage bar: name, pace, time to the reset and percent used, the same everywhere. As a table row
-/// (<see cref="IsTable"/>, the dashboard) its columns line up under <see cref="PaceWidth"/> and the like; in the narrow flyout the
-/// columns take what they need and "↻" stands for the missing "Resets" heading.
+/// The line over a usage bar, under the headings of a <see cref="WindowCaptions"/>. In the dashboard (<see cref="IsTable"/>) its columns are used now,
+/// at the reset, how much of the time has passed (details only) and the time to the reset. The narrow flyout has the time to the reset and
+/// the percent used, with a chip beside the name when the limit is reached or will be: there the pale part of the bar shows the forecast.
 /// </summary>
 public sealed partial class WindowHeader : UserControl
 {
-    public const double PaceWidth = 102, ResetWidth = 54, UsedWidth = 42, Gap = 8;
+    private const double UsedWidth = 42, AtResetWidth = 90, ElapsedWidth = 46, ResetWidth = 52, Gap = 8;
+    private const double NarrowResetWidth = 45, NarrowUsedWidth = 32, NarrowGap = 5, NarrowChipGap = 4;
 
     public static readonly DependencyProperty LineProperty = DependencyProperty.Register(nameof(Line), typeof(WindowLine), typeof(WindowHeader),
         new PropertyMetadata(null, static (d, e) =>
@@ -29,41 +30,83 @@ public sealed partial class WindowHeader : UserControl
     }
 
     private bool _table;
+    private bool _details;
 
-    /// <summary>Fixed columns under the card's own headings. Set once, in XAML.</summary>
+    /// <summary>The dashboard's columns. Set once, in XAML.</summary>
     public bool IsTable
     {
         get => _table;
         set
         {
             _table = value;
-            PaceColumn.Width = value ? new GridLength(PaceWidth) : GridLength.Auto;
-            ResetColumn.Width = value ? new GridLength(ResetWidth) : GridLength.Auto;
-            UsedColumn.Width = value ? new GridLength(UsedWidth) : GridLength.Auto;
-            Root.ColumnSpacing = value ? Gap : 6;
             TitleText.FontSize = UsedText.FontSize = value ? 14 : 12;
             TitleText.FontWeight = value ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
+            Chip.IsNarrow = !value;
+            ArrangeColumns();
             Apply();
         }
     }
 
-    public WindowHeader() => InitializeComponent();
+    /// <summary>Adds the Elapsed column (dashboard details).</summary>
+    public bool ShowDetails
+    {
+        get => _details;
+        set { if (_details != value) { _details = value; ArrangeColumns(); } }
+    }
+
+    public WindowHeader()
+    {
+        InitializeComponent();
+        Chip.IsNarrow = true;
+        ArrangeColumns();
+    }
+
+    private void ArrangeColumns() => Arrange(Root, _table, _details, UsedText, AtResetHost, ElapsedText, ResetText, showAtReset: true);
+
+    /// <summary>One set of columns for rows and headings, so the numbers sit under their words. Each column's width includes the gap before it.</summary>
+    internal static void Arrange(Grid grid, bool table, bool details, FrameworkElement used, FrameworkElement atReset, FrameworkElement elapsed,
+        FrameworkElement reset, bool showAtReset)
+    {
+        grid.ColumnDefinitions.Clear();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        void Column(FrameworkElement element, double width, double gap, bool auto = false)
+        {
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = auto ? GridLength.Auto : new GridLength(width + gap) });
+            Grid.SetColumn(element, grid.ColumnDefinitions.Count - 1);
+            element.Margin = new Thickness(gap, 0, 0, 0);
+        }
+        DashboardFormat.SetVisible(elapsed, table && details);
+        DashboardFormat.SetVisible(atReset, showAtReset);
+        if (table)
+        {
+            Column(used, UsedWidth, Gap);
+            Column(atReset, AtResetWidth, Gap);
+            if (details) Column(elapsed, ElapsedWidth, Gap);
+            Column(reset, ResetWidth, Gap);
+        }
+        else
+        {
+            // A row's time takes only its own width, still ending under its heading: the chip and the name need the rest
+            if (showAtReset) Column(atReset, 0, NarrowChipGap, auto: true);
+            Column(reset, NarrowResetWidth, NarrowGap, auto: showAtReset);
+            Column(used, NarrowUsedWidth, NarrowGap);
+        }
+    }
 
     private void Apply()
     {
         var line = Line ?? WindowLine.Empty;
+        DashboardFormat.SetText(TitleText, line.Title);
         DashboardFormat.SetText(UsedText, line.Percent);
-        DashboardFormat.SetText(ResetText, _table || line.Reset.Length == 0 ? line.Reset : $"↻ {line.Reset}");
-        var warn = !_table && line.Mark == PaceMark.RunsOut;
-        // Beside a warning there is no room for the whole word, and the end of the name ("5h") is what tells the rows apart
-        DashboardFormat.SetText(TitleText, warn ? line.Title.Replace("External ", "Ext. ") : line.Title);
-        // The full red bar and "100%" already say it in the narrow row
-        Chip.Set(warn || !_table && line.Mark == PaceMark.AtLimit ? PaceMark.None : line.Mark, _table ? line.Pace : line.Pace.Replace("Reset early", "Early"));
-        DashboardFormat.SetVisible(Warning, warn);
-        if (warn) DashboardFormat.SetText(WarningText, line.Pace.Replace("Out in ", string.Empty));
-        var heading = _table && line.Mark == PaceMark.Heading;
-        DashboardFormat.SetVisible(PaceText, heading);
-        if (heading) DashboardFormat.SetText(PaceText, line.Pace);
+        BarColours.ShowState(UsedText, line);
+        DashboardFormat.SetText(ElapsedText, line.Elapsed);
+        DashboardFormat.SetText(ResetText, line.Reset);
+        Chip.Set(line.Mark, line.AtReset);
+        var plain = _table && line.Mark is not (PaceMark.AtLimit or PaceMark.RunsOut);
+        DashboardFormat.SetVisible(AtResetText, plain);
+        if (plain) DashboardFormat.SetText(AtResetText, line.AtReset);
+        // A narrow row has room for one chip, and the warning matters more
+        EarlyChip.Set(line.ResetEarly && (_table || line.Mark is not (PaceMark.AtLimit or PaceMark.RunsOut)) ? PaceMark.ResetEarly : PaceMark.None, "Reset early");
         ToolTipService.SetToolTip(Root, line.Tip.Length > 0 ? line.Tip : null);
         AutomationProperties.SetName(this, line.Tip.Replace("\n", ". "));
     }

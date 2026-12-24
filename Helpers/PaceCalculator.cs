@@ -79,7 +79,7 @@ public static class PaceCalculator
                 MinutesUntilReset: remaining);
     }
 
-    /// <summary>The projection in a few words, for a tooltip line that starts with "Pace:"; alerts use the sentence from <see cref="Summarize"/>.</summary>
+    /// <summary>The projection in a few words, for a tooltip line that starts with "At this pace:"; alerts use the sentence from <see cref="Summarize"/>.</summary>
     public static string Brief(PaceProjection projection) => projection.Kind switch
     {
         PaceKind.LimitReached => $"at the limit, resets in {FormatDuration(projection.MinutesUntilReset)}",
@@ -117,4 +117,7 @@ public static class PaceCalculator
         var mins = total % 60;
         return days > 0 ? $"{days}d {hours}h" : $"{hours}h {mins}m";
     }
+
+    /// <summary>The same for a narrow column or chip: from ten hours up to a day the minutes no longer matter ("16h").</summary>
+    public static string FormatShort(double minutes) => minutes is >= 600 and < 1440 ? $"{(int)(minutes / 60)}h" : FormatDuration(minutes);
 }

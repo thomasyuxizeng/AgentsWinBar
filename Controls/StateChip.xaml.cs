@@ -13,6 +13,16 @@ public sealed partial class StateChip : UserControl
 
     public StateChip() => InitializeComponent();
 
+    /// <summary>Less padding, for the flyout's narrow rows.</summary>
+    public bool IsNarrow { set => Back.Padding = value ? new Microsoft.UI.Xaml.Thickness(3, 0, 3, 1) : new Microsoft.UI.Xaml.Thickness(6, 0, 6, 1); }
+
+    /// <summary>The state and its text in one, for a template.</summary>
+    public ChipState State
+    {
+        get => new(_mark, Label.Text);
+        set => Set(value.Mark, value.Text);
+    }
+
     /// <summary>Shows the state, or hides the chip for one that is only a number or nothing.</summary>
     public void Set(PaceMark mark, string text)
     {
