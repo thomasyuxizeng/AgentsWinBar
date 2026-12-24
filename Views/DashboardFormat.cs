@@ -18,8 +18,6 @@ internal static class DashboardFormat
     private static readonly Color RedColor = Color.FromArgb(255, 232, 17, 35);
     private static readonly Color GreenColor = Color.FromArgb(255, 16, 163, 127);
     private static readonly Color GreyColor = Color.FromArgb(255, 156, 163, 175);
-    private static readonly Color WhiteColor = Colors.White;
-    private static readonly Color NearBlackColor = Color.FromArgb(0xDD, 0, 0, 0);
 
     public static Visibility Vis(bool visible) => visible ? Visibility.Visible : Visibility.Collapsed;
     public static Visibility VisNot(bool hidden) => hidden ? Visibility.Collapsed : Visibility.Visible;
@@ -29,24 +27,8 @@ internal static class DashboardFormat
     public static Visibility VisEmpty(int count) => count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
     public static string Percent(double value) => $"{FormatPercent(value):F0}%";
-    public static string Used(double value) => $"{FormatPercent(value):F0}% used";
     private static double FormatPercent(double value) => double.IsFinite(value) ? Math.Max(0, value) : 0;
     public static double Time(double? elapsedPercent) => elapsedPercent is { } value && double.IsFinite(value) ? DashboardValues.Percent(value) : -1;
-
-    /// <summary>"Near limit" / "Nearly out" / "At limit" chip (UsageThresholds, the same as the bars); hidden below 75%.</summary>
-    public static string LimitLabel(double percent) => UsageThresholds.Label(percent);
-    public static Visibility LimitVis(double percent) => Vis(percent >= UsageThresholds.Warning);
-    /// <summary>Chip text colour: white on the red chip, near-black on the amber one (both readable in either theme).</summary>
-    public static Brush LimitForeground(double percent) => new SolidColorBrush(percent >= UsageThresholds.Critical ? WhiteColor : NearBlackColor);
-    /// <summary>"RESET EARLY" chip and its detail line for a window reset ahead of schedule (empty / collapsed otherwise).</summary>
-    public static string EarlyChip(DashboardWindow? window) => EarlyResetDisplay.Chip(window?.EarlyResetAtUtc);
-    public static Visibility EarlyVis(DashboardWindow? window) => Vis(window?.EarlyResetAtUtc != null);
-    public static string EarlyDetail(DashboardWindow? window) => window == null ? string.Empty
-        : EarlyResetDisplay.Detail(window.EarlyResetAtUtc, window.EarlyResetFromPercent, window.EarlyResetToPercent, DateTime.UtcNow);
-    public static Visibility VisEarlyDetail(DashboardWindow? window) => VisText(EarlyDetail(window));
-    public static Brush EarlyBrush() => new SolidColorBrush(GreenColor);
-
-    public static Brush LimitBrush(double percent) => new SolidColorBrush(percent >= UsageThresholds.Critical ? RedColor : AmberColor);
 
     public static string Money(decimal value, string currency) => CostFormatter.Money(value, currency);
     public static string Tokens(long tokens) => CostFormatter.Tokens(tokens);
@@ -96,23 +78,12 @@ internal static class DashboardFormat
         return span.TotalMinutes < 1 ? "<1m" : "in " + PaceCalculator.FormatDuration(span.TotalMinutes);
     }
 
-    public static string WindowLength(int minutes) => minutes <= 0 ? "unknown length"
-        : minutes % 1440 == 0 ? $"{minutes / 1440}-day window"
-        : minutes % 60 == 0 ? $"{minutes / 60}-hour window" : $"{minutes}-minute window";
-
-    /// <summary>"5-hour window · 62% of the time has passed".</summary>
-    public static string WindowMeta(int windowMinutes, double? elapsedPercent) => elapsedPercent is double elapsed && double.IsFinite(elapsed)
-        ? $"{WindowLength(windowMinutes)} · {DashboardValues.Percent(elapsed):F0}% of the time has passed"
-        : WindowLength(windowMinutes);
-
-    public static string ResetLine(string? resetText, DateTime? resetsAtUtc) =>
-        string.IsNullOrEmpty(resetText) ? Local(resetsAtUtc)
-        : resetsAtUtc.HasValue ? $"{resetText} · {Local(resetsAtUtc)}" : resetText;
-
     // Provider service status
     public static Brush StatusBrush(ProviderStatus? status) => Controls.ProviderStatusVisuals.CreateBrush(status);
     public static string StatusText(ProviderStatus? status) => ProviderStatusPresentation.Description(status);
-    public static string StatusShort(ProviderStatus? status) => ProviderStatusPresentation.ShortDescription(status);
+    /// <summary>What is wrong; empty while all is well, where the green dot says it.</summary>
+    public static string StatusShort(ProviderStatus? status) => status?.Indicator == ProviderStatusIndicator.None ? string.Empty : StatusText(status);
+    public static Visibility VisStatusShort(ProviderStatus? status) => VisText(StatusShort(status));
     public static string StatusChecked(ProviderStatus? status) => status?.UpdatedAt is { } at
         ? $"Status page updated {Ago(at)}" : status == null ? "No status reported" : string.Empty;
     /// <summary>The "status page updated" line, replaced by the stale caption when the status is last-known-good.</summary>
@@ -130,9 +101,6 @@ internal static class DashboardFormat
     public static Visibility VisIncidentAge(DashboardProvider? provider) => VisText(IncidentAge(provider));
     /// <summary>Status dot tooltip: description, incident title, update text and update age.</summary>
     public static string StatusTip(DashboardProvider? provider) => StatusDetailCaption.Tooltip(provider, DateTime.UtcNow);
-    /// <summary>Line under a failed-fetch message when the usage shown is last-known-good; empty otherwise.</summary>
-    public static string LastKnownData(DashboardProvider? provider) => StatusDetailCaption.LastKnownData(provider, DateTime.UtcNow);
-    public static Visibility VisLastKnownData(DashboardProvider? provider) => VisText(LastKnownData(provider));
     public static Uri? StatusUri(ProviderStatus? status) => ProviderStatusPresentation.StatusPageUri(status);
     public static Visibility StatusLink(ProviderStatus? status) => VisNotNull(ProviderStatusPresentation.StatusPageUri(status));
 
@@ -180,29 +148,29 @@ internal static class DashboardFormat
     public static string RefreshTitle(int count) => count == 0 ? "REFRESH LOG" : $"REFRESH LOG · LAST {count}";
 
     /// <summary>
-    /// The provider header's one freshness line, with the source as a quiet suffix:
-    /// "Updated 2m ago · via oauth", "Stale · last updated 3h ago · via cli", "Reading is 263d old · fetched just now · via api".
+    /// The provider header's one freshness line: "2m ago", or how old the numbers are when they are last-known ("3h old", beside the
+    /// warning mark). The exact times and the source are in the tooltip (<see cref="FreshnessTip"/>).
     /// </summary>
     public static string FreshnessLine(DashboardProvider? provider)
     {
         if (provider == null) return string.Empty;
-        var text = provider.IsLoading ? "Refreshing…"
-            : provider.AuthRequired ? StaleCaption.SignedOutText(provider.Windows.Count > 0, provider.LastSuccessfulUsageFetchUtc, DateTime.UtcNow)
-            : provider.UsageIsStale ? StaleCaption.Text(true, provider.LastSuccessfulUsageFetchUtc, DateTime.UtcNow)
-            : provider.OldReadingUtc is { } reading ? $"Reading is {Ago(reading).Replace(" ago", " old")} · fetched {Ago(provider.FetchedAtUtc)}"
-            : !string.IsNullOrWhiteSpace(provider.Error) ? $"Checked {Ago(provider.FetchedAtUtc)}"   // the error banner says what failed
-            : $"Updated {Ago(provider.FetchedAtUtc)}";
-        return string.IsNullOrWhiteSpace(provider.Source) ? text : $"{text} · via {provider.Source}";
+        return provider.IsLoading ? "Refreshing…"
+            : provider.AuthRequired && provider.Windows.Count == 0 ? "No numbers"
+            : provider.AuthRequired || provider.UsageIsStale ? StaleCaption.Old(provider.LastSuccessfulUsageFetchUtc, DateTime.UtcNow)
+            : provider.OldReadingUtc is { } reading ? StaleCaption.Old(reading, DateTime.UtcNow)
+            : Ago(provider.FetchedAtUtc);
     }
 
-    /// <summary>Tooltip for the freshness line: exact times and what "via" means.</summary>
+    /// <summary>Tooltip for the freshness line: exact times and the source.</summary>
     public static string FreshnessTip(DashboardProvider? provider) => provider == null ? string.Empty
         : string.Join('\n', new[]
         {
-            $"Fetched {Local(provider.FetchedAtUtc)}",
-            provider.OldReadingUtc is { } reading ? $"The numbers were read by the provider on {Local(reading)}" : null,
+            $"Checked: {Local(provider.FetchedAtUtc)}",
+            provider.Windows.Count > 0 && (provider.AuthRequired || provider.UsageIsStale) && provider.LastSuccessfulUsageFetchUtc is { } good ? $"Numbers from: {Local(good)}" : null,
+            provider.OldReadingUtc is { } reading ? $"Numbers from: {Local(reading)}, when the provider last read them" : null,
+            provider.Cost?.IsStale == true ? $"Costs: {CostStale(provider.Cost)}" : null,
             provider.StatusIsStale ? StaleCaption.StatusText(true, provider.LastSuccessfulStatusFetchUtc, DateTime.UtcNow) : null,
-            string.IsNullOrWhiteSpace(provider.Source) ? null : $"Source: {provider.Source} (where the CLI read these numbers)"
+            string.IsNullOrWhiteSpace(provider.Source) ? null : $"Source: {provider.Source}"
         }.Where(line => !string.IsNullOrWhiteSpace(line)));
 
     /// <summary>Normal freshness text, or collapsed when the stale (amber) variant shows instead.</summary>
@@ -247,28 +215,16 @@ internal static class DashboardFormat
     public static Visibility VisNoUsage(DashboardProvider? provider) => VisText(NoUsageText(provider));
 
     // Usage window rows
-    /// <summary>The reset caption for a window, or for the last window of a group sharing one reset ("Both reset in 7h 3m · Thu 15 Oct, 9:00 PM").</summary>
-    public static string ResetCaption(DashboardWindow? window, int groupSize)
+    /// <summary>"5h window · 62% elapsed · moved 2m ago".</summary>
+    public static string WindowDetail(DashboardWindow? window) => window == null ? string.Empty : string.Join(" · ", new[]
     {
-        if (window == null) return string.Empty;
-        if (groupSize <= 1 || window.ResetsAtUtc is not { } reset) return ResetLine(window.ResetText, window.ResetsAtUtc);
-        var when = In(reset) switch { "now" => "now", "<1m" => "in under a minute", var text => text };
-        return $"{DashboardGlance.ResetVerb(groupSize)} {when} · {Local(reset)}";
-    }
-    /// <summary>The pace line shows up front only when the window is on course to run out; otherwise it waits in the details.</summary>
-    public static bool IsPaceAlert(DashboardWindow? window) =>
-        window is { Pace.Kind: PaceKind.WillRunOut or PaceKind.LimitReached } && !string.IsNullOrWhiteSpace(window.PaceSummary);
-    public static Visibility VisPaceAlert(DashboardWindow? window) => Vis(IsPaceAlert(window));
-    public static Visibility VisPaceDetail(DashboardWindow? window, bool details) =>
-        Vis(details && window != null && !IsPaceAlert(window) && !string.IsNullOrWhiteSpace(window.PaceSummary));
-    /// <summary>"5-hour window · 62% of the time has passed · last moved 2m ago".</summary>
-    public static string WindowDetail(DashboardWindow? window) => window == null ? string.Empty
-        : window.LastChangedAtUtc is { } moved
-            ? $"{WindowMeta(window.WindowMinutes, window.ElapsedPercent)} · last moved {Ago(moved)}"
-            : WindowMeta(window.WindowMinutes, window.ElapsedPercent);
+        window.WindowMinutes > 0 ? $"{WindowLine.Length(window.WindowMinutes)} window" : null,
+        window.ElapsedPercent is double elapsed && double.IsFinite(elapsed) ? $"{DashboardValues.Percent(elapsed):F0}% elapsed" : null,
+        window.LastChangedAtUtc is { } moved ? $"moved {Ago(moved)}" : null
+    }.OfType<string>());
     public static Visibility VisSeriesReady(BurndownSeries? series) => Vis(series is { IsReady: true });
     public static Visibility VisSeriesMissing(BurndownSeries? series) => Vis(series is not { IsReady: true });
-    /// <summary>One line instead of an empty chart box: "No history chart yet: waiting for window reset (0 samples)".</summary>
+    /// <summary>Why there is no chart, for the tooltip of its "No data yet".</summary>
     public static string NoSeriesText(BurndownSeries? series)
     {
         var samples = Plural(series?.SampleCount ?? 0, "sample");
@@ -280,23 +236,36 @@ internal static class DashboardFormat
 
     /// <summary>Caption under the cost heading when totals are last-known-good; empty when fresh.</summary>
     public static string CostStale(DashboardCost? cost) => cost == null ? string.Empty
-        : StaleCaption.Text(cost.IsStale, cost.LastSuccessfulFetchUtc, DateTime.UtcNow);
+        : cost.IsStale ? StaleCaption.Old(cost.LastSuccessfulFetchUtc, DateTime.UtcNow) : string.Empty;
+    public static string CostStaleTip(DashboardCost? cost) => cost?.LastSuccessfulFetchUtc is { } at
+        ? $"The last scan of the logs failed. These costs are from {Local(at)}." : "The last scan of the logs failed. These costs are from an earlier one.";
     public static Visibility VisCostStale(DashboardCost? cost) => VisText(CostStale(cost));
 
-    // The owner's cost period (Data.Cost.RangeDays): the second cost tile, the comparison line and the breakdown headings
-    public static Visibility VisRangeTile(DashboardCost? cost) => Vis(cost is { RangeDays: > 1 });
+    // The owner's cost period (Data.Cost.RangeDays): the second cost tile with its change, and the breakdown headings.
+    // With Today picked the tile is yesterday: a whole day against part of one is no trend
+    public static Visibility VisRangeTile(DashboardCost? cost) => Vis(cost is { RangeDays: > 1 } or { PreviousRangeCost: not null });
+    public static string RangeTileMoney(DashboardCost? cost) => cost == null ? string.Empty
+        : Money(cost.RangeDays > 1 ? cost.RangeCost : cost.PreviousRangeCost ?? 0, cost.Currency);
+    public static string RangeTileTokens(DashboardCost? cost) => cost is { RangeDays: > 1 } ? TokenCount(cost.RangeTokens) : string.Empty;
     public static string RangeTileLabel(DashboardCost? cost) => cost == null ? string.Empty
-        : cost.RangeCoveredFrom is { } from ? $"Since {from:d MMM}" : DashboardInsights.RangeLabel(cost.RangeDays);
-    public static string RangeTileTip(DashboardCost? cost) => cost?.RangeCoveredFrom is { } from
-        ? $"{DashboardInsights.RangeLabel(cost.RangeDays)} picked; cost data starts on {from:d MMM yyyy}, so this covers less"
-        : "List-price estimate from local session logs, not your bill";
-    public static string RangeTrend(DashboardCost? cost) => cost == null ? string.Empty
+        : cost.RangeDays <= 1 ? "Yesterday" : cost.RangeCoveredFrom is { } from ? $"Since {from:d MMM}" : DashboardInsights.RangeShortLabel(cost.RangeDays);
+    public static string RangeTileTip(DashboardCost? cost) => string.Join('\n', new[]
+    {
+        RangeTrendTip(cost),
+        cost?.RangeCoveredFrom is { } from ? $"{DashboardInsights.RangeLabel(cost.RangeDays)} picked; cost data starts on {from:d MMM yyyy}, so this covers less" : null,
+        "Estimated from the session logs on this PC at list prices. Not your bill."
+    }.Where(line => !string.IsNullOrEmpty(line)));
+    /// <summary>"48%" beside its arrow; empty without a period to compare with, or for today.</summary>
+    public static string RangeTrend(DashboardCost? cost) => cost is not { RangeDays: > 1 } ? string.Empty
+        : DashboardInsights.TrendShort(cost.RangeCost, cost.PreviousRangeCost, cost.RangeDays);
+    /// <summary>"Up 48% on the previous 30 days".</summary>
+    public static string RangeTrendTip(DashboardCost? cost) => cost is not { RangeDays: > 1 } ? string.Empty
         : DashboardInsights.TrendText(cost.RangeCost, cost.PreviousRangeCost, cost.RangeDays, cost.Currency) ?? string.Empty;
     public static Visibility VisRangeTrend(DashboardCost? cost) => VisText(RangeTrend(cost));
-    /// <summary>Arrow up or down for the comparison line, a dash when about the same, a clock beside yesterday's total.</summary>
+    /// <summary>Arrow up or down beside the change; none when about the same ("≈" says it).</summary>
     public static string RangeTrendGlyph(DashboardCost? cost) => cost == null ? string.Empty
         : TrendGlyph(DashboardInsights.TrendDirection(cost.RangeCost, cost.PreviousRangeCost, cost.RangeDays));
-    public static string TrendGlyph(int? direction) => direction switch { null => "\uE81C", 0 => "\uE738", > 0 => "\uE74A", _ => "\uE74B" };
+    public static string TrendGlyph(int? direction) => direction switch { null or 0 => string.Empty, > 0 => "\uE74A", _ => "\uE74B" };
     /// <summary>"Token mix (7 days)", "Top models (today)".</summary>
     public static string RangeHeading(string title, DashboardCost? cost) =>
         $"{title} ({(cost is { RangeDays: <= 1 } ? "today" : DashboardInsights.RangeShortLabel(cost?.RangeDays ?? DashboardViewSettings.DefaultRangeDays))})";
@@ -319,7 +288,9 @@ internal static class DashboardFormat
         var local = TimeZoneInfo.ConvertTimeFromUtc(resetUtc, TimeZoneInfo.Local);
         return $"{local.ToString("ddd d MMM", CultureInfo.CurrentCulture)} · in {Plural(Math.Max(1, info.DaysLeft), "day")}";
     }
-    public static string ApiPace(ApiCreditsInfo? info) => info == null ? string.Empty : $"{Money(info.PaceUsdPerDay, "USD")} / day to use it all";
+    /// <summary>"$4.42/day": the spend a day that uses the credits up exactly at the reset.</summary>
+    public static string ApiPace(ApiCreditsInfo? info) => info == null ? string.Empty : $"{Money(info.PaceUsdPerDay, "USD")}/day";
+    public static string ApiResetsIn(ApiCreditsInfo? info) => info == null ? string.Empty : $"{Math.Max(1, info.DaysLeft)}d";
     public static string ApiUpdated(ApiCreditsInfo? info) => info?.FetchedAtUtc is { } at ? $"{Local(at)} · {Ago(at)}" : "—";
     public static string ApiAutomationName(ApiCreditsInfo? info) => info is { State: ApiCreditsState.Ok }
         ? $"API credits: {ApiSpent(info)} {ApiOf(info)}, {info.PercentUsed:F0}% used" : "API credits";
@@ -340,18 +311,17 @@ internal static class DashboardFormat
         : info.IsOverBudget || info.RemainingUsd < 0 ? $"Over by {Money(-info.RemainingUsd, "USD")}" : $"{Money(info.RemainingUsd, "USD")} left";
     public static Visibility VisApiLeftOk(ApiCreditsInfo? info) => Vis(info is { State: ApiCreditsState.Ok, IsOverBudget: false, RemainingUsd: >= 0 });
     public static Visibility VisApiLeftOver(ApiCreditsInfo? info) => Vis(info is { State: ApiCreditsState.Ok } && (info.IsOverBudget || info.RemainingUsd < 0));
-    /// <summary>"Resets Sat 1 Nov, in 17 days · $6.54/day to use it all · updated just now".</summary>
-    public static string ApiCaption(ApiCreditsInfo? info)
-    {
-        if (info == null) return string.Empty;
-        var parts = new List<string> { $"Resets {ApiResets(info).Replace(" · in ", ", in ")}" };
-        if (info.PaceUsdPerDay > 0) parts.Add($"{Money(info.PaceUsdPerDay, "USD")}/day to use it all");
-        if (!info.IsStale && info.FetchedAtUtc is { } at) parts.Add($"updated {Ago(at)}");
-        return string.Join(" · ", parts);
-    }
     public static string ApiStaleText(ApiCreditsInfo? info) => info?.FetchedAtUtc is { } at
-        ? $"Stale · last updated {Ago(at)} (the Anthropic API did not answer)" : "Stale · the Anthropic API did not answer";
-    public static string ApiUpdatedTip(ApiCreditsInfo? info) => info?.FetchedAtUtc is { } at ? $"Read from the Anthropic Cost API at {Local(at)}" : "Anthropic Cost API";
+        ? StaleCaption.Old(at, DateTime.UtcNow) : "Old";
+    /// <summary>The section's facts in full: spent, reset, budget, and when and where they were read.</summary>
+    public static string ApiUpdatedTip(ApiCreditsInfo? info) => info == null ? string.Empty : string.Join('\n', new[]
+    {
+        $"Spent this billing cycle: {ApiSpent(info)} {ApiOf(info)} ({info.PercentUsed:F0}%)",
+        $"Resets: {ApiResets(info)}",
+        info.PaceUsdPerDay > 0 ? $"Budget: {ApiPace(info)} uses it all by the reset" : null,
+        info.IsStale ? "The Anthropic API did not answer: these are the last known numbers" : null,
+        info.FetchedAtUtc is { } at ? $"Read from the Anthropic Cost API {Ago(at)}, {Local(at)}" : "Read from the Anthropic Cost API"
+    }.OfType<string>());
     public static Uri ApiBillingUri() => new(ApiCreditsInfo.BillingUrl);
     public static Uri ApiAdminKeysUri() => new(ApiCreditsInfo.AdminKeysUrl);
     /// <summary>
@@ -394,12 +364,13 @@ internal static class DashboardFormat
     public static string GeminiAiStudio(GeminiApiSpendInfo? info) => info == null ? string.Empty : Money(info.AiStudioUsd, "USD");
     public static string GeminiVertex(GeminiApiSpendInfo? info) => info == null ? string.Empty : Money(info.VertexUsd, "USD");
     public static string GeminiUnrecorded(GeminiApiSpendInfo? info) => info == null ? string.Empty : Money(info.UnrecordedRouteUsd, "USD");
-    /// <summary>"List-price estimate from a local log, before credits · last call 3h 5m ago".</summary>
-    public static string GeminiCaption(GeminiApiSpendInfo? info)
-    {
-        const string estimate = "List-price estimate from a local log, before credits";
-        return info?.LastCallUtc is { } last ? $"{estimate} · last call {Ago(last)}" : estimate;
-    }
+    /// <summary>"Last call 3h 5m ago"; empty when unknown.</summary>
+    public static string GeminiCaption(GeminiApiSpendInfo? info) => info?.LastCallUtc is { } last ? $"Last call {Ago(last)}" : string.Empty;
+    /// <summary>"GEMINI API · DEC": the calendar month the total covers.</summary>
+    public static string GeminiHeading(GeminiApiSpendInfo? info) => info is { State: GeminiApiSpendState.Ok }
+        ? $"GEMINI API · {info.MonthStart.ToString("MMM", CultureInfo.CurrentCulture).ToUpper(CultureInfo.CurrentCulture)}" : "GEMINI API";
+    public static string GeminiTip(GeminiApiSpendInfo? info) => $"{GeminiAutomationName(info)}\n" +
+        "Estimated from the token counts in the local spend log at list prices, cached input at the cache rate.\nCredits and prepaid balances are not subtracted.";
     /// <summary>"gemini-4-neon" becomes "Gemini 4 Neon" (hyphenated parts become capitalised words); any other name is returned unchanged.</summary>
     public static string GeminiModelLabel(string? model)
     {
@@ -412,7 +383,8 @@ internal static class DashboardFormat
     }
 
     // Summary "Needs attention" entries
-    public static string AttentionText(string? label, string? detail) => $"{label}: {detail}";
+    public static string AttentionText(string? label, string? detail, string? hint) =>
+        string.IsNullOrWhiteSpace(hint) ? $"{label}: {detail}" : $"{label}: {detail}\n{hint}";
     public static Visibility VisCritical(AttentionSeverity severity) => Vis(severity == AttentionSeverity.Critical);
     public static Visibility VisCaution(AttentionSeverity severity) => Vis(severity != AttentionSeverity.Critical);
 

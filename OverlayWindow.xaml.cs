@@ -704,8 +704,8 @@ public sealed partial class OverlayWindow : Window
             SessionText = firstCell.Text,
             WeeklyPercent = secondCell.Percent,
             WeeklyTimePercent = second?.Window.ElapsedPercent ?? -1,
-            SessionPace = first?.TooltipText ?? string.Empty,
-            WeeklyPace = second?.TooltipText ?? string.Empty,
+            SessionPace = first?.TooltipText(data, nowUtc) ?? string.Empty,
+            WeeklyPace = second?.TooltipText(data, nowUtc) ?? string.Empty,
             SessionAccent = first?.Accent ?? WindowAccent.None,
             WeeklyAccent = second?.Accent ?? WindowAccent.None,
             WeeklyText = secondCell.Text

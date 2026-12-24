@@ -19,8 +19,6 @@ namespace AgentsWinBar.Views;
 public sealed class ProviderSlot : InPlaceRow
 {
     public string Provider { get; set; } = string.Empty;
-    /// <summary>The label column width every card shares (the widest any card needs), so all bars end at the same x.</summary>
-    public double LabelWidth { get; set; }
     public UsageData? Data { get; set; }
 
     protected override int UpdateFromCore(InPlaceRow next)
@@ -32,13 +30,6 @@ public sealed class ProviderSlot : InPlaceRow
             Provider = other.Provider;
             changed++;
             RaisePropertyChanged(nameof(Provider));
-        }
-        // Before the data, so a card redrawn for new data already has the width it ends up with
-        if (LabelWidth != other.LabelWidth)
-        {
-            LabelWidth = other.LabelWidth;
-            changed++;
-            RaisePropertyChanged(nameof(LabelWidth));
         }
         if (!EqualityComparer<UsageData?>.Default.Equals(Data, other.Data))
         {
@@ -119,10 +110,7 @@ public sealed partial class MainPage : Page
         {
             // Every account of every provider, main accounts first ("Gemini", then "Gemini · Work")
             var providers = ViewModel.AccountReadings.Select(a => a.Reading).ToList();
-            // One label width for all cards: a card with a long label ("External 5h") no longer has shorter bars
-            var scale = XamlRoot?.RasterizationScale ?? 1.0;
-            var labelWidth = providers.Count == 0 ? 0 : providers.Max(p => ProviderCard.LabelColumnWidthFor(p, scale));
-            InPlaceRow.Apply(Slots, providers.Select(p => new ProviderSlot { Provider = p.Provider, LabelWidth = labelWidth, Data = p }).ToList(),
+            InPlaceRow.Apply(Slots, providers.Select(p => new ProviderSlot { Provider = p.Provider, Data = p }).ToList(),
                 slot => slot.Provider);
             UpdateEmpty();
         }

@@ -20,17 +20,11 @@ public sealed record WidgetBar(string? Title, UsageWindow Window)
     public WindowAccent Accent => WindowAccents.FromTitle(Title);
 
     /// <summary>
-    /// Tooltip text for the bar: the pace sentence, prefixed with the window's name when it isn't one of the
-    /// main windows (so you can tell which bar you are looking at).
+    /// The bar's facts for its tooltip, one a line, under the name of its window. Without the time to the reset: the widgets
+    /// compare this text to decide whether to redraw, and a countdown would redraw them every minute.
     /// </summary>
-    public string TooltipText
-    {
-        get
-        {
-            var pace = Window.PaceSummary;
-            return Title == null ? pace : string.IsNullOrEmpty(pace) ? Title : $"{Title}: {pace}";
-        }
-    }
+    public string TooltipText(UsageData data, DateTime nowUtc) =>
+        WindowLine.For(Title ?? (ReferenceEquals(Window, data.Session) ? data.SessionLabel : data.WeeklyLabel), Window, nowUtc, countdown: false).Tip;
 }
 
 /// <summary>

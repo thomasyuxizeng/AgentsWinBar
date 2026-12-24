@@ -35,18 +35,14 @@ public class CostFormatterTests
     }
 
     [TestMethod]
-    public void CardSummary_WhenDataPresent_SeparatesPeriodsWithoutLosingTotals()
-    {
-        var text = CostFormatter.CardSummary(new CostData { TodayCostUSD = 21.67m, TodayTokens = 76400000, Last30DaysCostUSD = 71.85m, Last30DaysTokens = 226356190 });
-        text.Should().Be("Today $21.67 · 76.4M tokens\n30 days $71.85 · 226.4M tokens");
-    }
+    public void CardRows_WhenDataPresent_SeparatesPeriodsWithoutLosingTotals() =>
+        CostFormatter.CardRows(new CostData { TodayCostUSD = 21.67m, TodayTokens = 76400000, Last30DaysCostUSD = 71.85m, Last30DaysTokens = 226356190 })
+            .Should().Equal(("Today", "$21.67", "76.4M tokens"), ("30 days", "$71.85", "226.4M tokens"));
 
     [TestMethod]
-    public void CardSummary_WhenOtherCurrency_KeepsCurrencyOnBothLines()
-    {
-        var text = CostFormatter.CardSummary(new CostData { CurrencyCode = "EUR", TodayTokens = 15000, Last30DaysCostUSD = 12m });
-        text.Should().Be("Today EUR 0.00 · 15K tokens\n30 days EUR 12.00 · 0 tokens");
-    }
+    public void CardRows_WhenOtherCurrency_KeepsCurrencyOnBothRows() =>
+        CostFormatter.CardRows(new CostData { CurrencyCode = "EUR", TodayTokens = 15000, Last30DaysCostUSD = 12m })
+            .Should().Equal(("Today", "EUR 0.00", "15K tokens"), ("30 days", "EUR 12.00", "0 tokens"));
 
     [TestMethod]
     public void Coverage_LeavesOutZeroPartsAndGroupsDigits()

@@ -17,6 +17,10 @@ public sealed partial class DashboardGraphCard : UserControl
         public required StackPanel Root { get; init; }
         public required TextBlock TitleText { get; init; }
         public required TextBlock UsedText { get; init; }
+        /// <summary>"→ 98%": where it is heading at the reset; a chip instead when it runs out first.</summary>
+        public required TextBlock HeadingText { get; init; }
+        public required StateChip OutChip { get; init; }
+        public required StackPanel Numbers { get; init; }
         public required BurndownChart Chart { get; init; }
         public required TextBlock MissingText { get; init; }
         /// <summary>Made when the graphs first show days.</summary>
@@ -111,9 +115,20 @@ public sealed partial class DashboardGraphCard : UserControl
                 slot.LastWindow = window;
                 if (!string.Equals(slot.TitleText.Text, window.Title, StringComparison.Ordinal))
                     slot.TitleText.Text = window.Title;
-                var used = DashboardFormat.Used(window.UsedPercent);
+                var used = $"{Math.Max(0, window.UsedPercent):F0}%";
                 if (!string.Equals(slot.UsedText.Text, used, StringComparison.Ordinal))
                     slot.UsedText.Text = used;
+                var heading = window.History.ProjectedAtReset;
+                DashboardFormat.SetText(slot.HeadingText, heading is <= 100 ? $"→ {heading:F0}%" : string.Empty);
+                DashboardFormat.SetVisible(slot.HeadingText, heading is <= 100);
+                slot.OutChip.Set(heading > 100 ? PaceMark.RunsOut : PaceMark.None, "Out early");
+                var numbers = $"{used} used" + (heading is not { } at ? string.Empty
+                    : at > 100 ? "\nAt this pace it runs out before the reset" : $"\nAt this pace {at:F0}% at the reset");
+                if (ToolTipService.GetToolTip(slot.Numbers) as string != numbers)
+                {
+                    ToolTipService.SetToolTip(slot.Numbers, numbers);
+                    Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(slot.UsedText, numbers.Replace("\n", ". "));
+                }
                 if (slot.Chart.Accent != window.Accent)
                     slot.Chart.Accent = window.Accent;
                 var byDay = window.DailyPeaks.Count > 0;
@@ -129,8 +144,11 @@ public sealed partial class DashboardGraphCard : UserControl
                 if (slot.Chart.Visibility != readyVis)
                     slot.Chart.Visibility = readyVis;
                 var missingText = DashboardFormat.NoSeriesText(window.History);
-                if (!string.Equals(slot.MissingText.Text, missingText, StringComparison.Ordinal))
-                    slot.MissingText.Text = missingText;
+                if (ToolTipService.GetToolTip(slot.MissingText) as string != missingText)
+                {
+                    ToolTipService.SetToolTip(slot.MissingText, missingText);
+                    Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(slot.MissingText, missingText);
+                }
                 var missingVis = byDay ? Visibility.Collapsed : DashboardFormat.VisSeriesMissing(window.History);
                 if (slot.MissingText.Visibility != missingVis)
                     slot.MissingText.Visibility = missingVis;
@@ -156,7 +174,7 @@ public sealed partial class DashboardGraphCard : UserControl
         {
             CostChart.SetSeries(data.Cost!.Daily, data.Cost.Currency);
             // Labelled by the days charted: "Today" charts the last week so it has days to compare with
-            var range = $"Last {data.Cost.Daily.Count} days";
+            var range = $"{data.Cost.Daily.Count} days";
             if (!string.Equals(CostRangeText.Text, range, StringComparison.Ordinal)) CostRangeText.Text = range;
         }
         else
@@ -175,13 +193,19 @@ public sealed partial class DashboardGraphCard : UserControl
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
         var titleText = new TextBlock { Style = (Style)Resources["ChartTitleStyle"] };
-        var usedText = new TextBlock { Style = (Style)Resources["ChartUsedStyle"] };
-        Grid.SetColumn(usedText, 1);
+        var usedText = new TextBlock { Style = (Style)Resources["ChartNowStyle"] };
+        var headingText = new TextBlock { Style = (Style)Resources["ChartUsedStyle"] };
+        var outChip = new StateChip { Visibility = Visibility.Collapsed };
+        var numbers = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Background = DashboardFormat.TransparentBrush };
+        numbers.Children.Add(headingText);
+        numbers.Children.Add(outChip);
+        numbers.Children.Add(usedText);
+        Grid.SetColumn(numbers, 1);
         header.Children.Add(titleText);
-        header.Children.Add(usedText);
+        header.Children.Add(numbers);
 
         var chart = new BurndownChart { IsCompact = true, PlotHeight = 88 };
-        var missingText = new TextBlock { Style = (Style)Resources["ChartMissingStyle"] };
+        var missingText = new TextBlock { Text = "No data yet", Style = (Style)Resources["ChartMissingStyle"] };
 
         root.Children.Add(header);
         root.Children.Add(chart);
@@ -192,6 +216,9 @@ public sealed partial class DashboardGraphCard : UserControl
             Root = root,
             TitleText = titleText,
             UsedText = usedText,
+            HeadingText = headingText,
+            OutChip = outChip,
+            Numbers = numbers,
             Chart = chart,
             MissingText = missingText
         };

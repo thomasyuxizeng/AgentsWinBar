@@ -49,9 +49,9 @@
                               Foreground="{ThemeResource SystemFillColorSuccessBrush}"/>
                     <TextBlock Text="All clear" FontSize="13" Foreground="{ThemeResource SystemFillColorSuccessBrush}"/>
                 </StackPanel>
-                <!-- Wraps at its " · " separators onto a second line in a narrow window (see UpdateSubtitle) -->
+                <!-- How old the numbers are; the clock time, the next refresh and the interval are in the tooltip (see UpdateSubtitle) -->
                 <TextBlock x:Name="SubtitleText" Grid.Column="1" FontSize="13" VerticalAlignment="Center"
-                           TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"
+                           TextTrimming="CharacterEllipsis"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
             </Grid>
             <!-- What period the cost totals, token mix, top models and cost charts cover, on every card -->
@@ -112,8 +112,8 @@
                                     <DataTemplate x:DataType="helpers:AttentionItem">
                                         <HyperlinkButton Padding="0,2" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
                                                          Tag="{x:Bind ProviderId}"
-                                                         AutomationProperties.Name="{x:Bind views:DashboardFormat.AttentionText(Label, Detail)}"
-                                                         ToolTipService.ToolTip="{x:Bind views:DashboardFormat.AttentionText(Label, Detail)}">
+                                                         AutomationProperties.Name="{x:Bind views:DashboardFormat.AttentionText(Label, Detail, Hint)}"
+                                                         ToolTipService.ToolTip="{x:Bind views:DashboardFormat.AttentionText(Label, Detail, Hint)}">
                                             <!-- A Grid, not a horizontal StackPanel: the StackPanel measures its text with unlimited
                                                  width, so a long list was clipped by the button without ever reaching the ellipsis.
                                                  The full text is the button's tooltip. -->
@@ -130,7 +130,7 @@
                                                 </Grid>
                                                 <TextBlock Grid.Column="1" FontSize="13" TextTrimming="CharacterEllipsis"
                                                            Foreground="{ThemeResource TextFillColorPrimaryBrush}">
-                                                    <Run Text="{x:Bind Label}" FontWeight="SemiBold"/><Run Text=": "/><Run Text="{x:Bind Detail}"/>
+                                                    <Run Text="{x:Bind Label}" FontWeight="SemiBold"/><Run Text="   "/><Run Text="{x:Bind Detail}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                                                 </TextBlock>
                                             </Grid>
                                         </HyperlinkButton>
@@ -181,7 +181,7 @@
                                     HorizontalAlignment="Right" VerticalAlignment="Center"/>
                     </Grid>
                     <Grid x:Name="GraphsGrid" ColumnSpacing="16"/>
-                    <TextBlock x:Name="GraphsHiddenNote" Text="Graphs are hidden. Turn a provider on above to show its charts."
+                    <TextBlock x:Name="GraphsHiddenNote" Text="All graphs off" ToolTipService.ToolTip="Turn a provider on above to show its charts"
                                FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="Collapsed"/>
                 </StackPanel>
 

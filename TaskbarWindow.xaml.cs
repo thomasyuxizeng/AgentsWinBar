@@ -786,15 +786,15 @@ public sealed partial class TaskbarWindow : Window
                 WeeklyResetStamp = _resetGate.Resolve(data.Provider + "|second", second?.Window.ResetDetectedAtUtc, nowUtc),
                 SessionTimePercent = first?.Window.ElapsedPercent ?? -1,
                 WeeklyTimePercent = second?.Window.ElapsedPercent ?? -1,
-                SessionPace = first?.TooltipText ?? string.Empty,
-                WeeklyPace = second?.TooltipText ?? string.Empty,
+                SessionPace = first?.TooltipText(data, nowUtc) ?? string.Empty,
+                WeeklyPace = second?.TooltipText(data, nowUtc) ?? string.Empty,
                 SessionAccent = first?.Accent ?? WindowAccent.None,
                 WeeklyAccent = second?.Accent ?? WindowAccent.None,
                 SessionText = firstText,
                 WeeklyText = secondText,
                 SessionBrush = WarningBrush(first?.Window) ?? primary,
                 WeeklyBrush = WarningBrush(second?.Window) ?? primary,
-                ToolTip = $"{name}: {BarLabel(data, first)} {firstText}, {BarLabel(data, second)} {secondText}"
+                ToolTip = $"{name}\n{BarLabel(data, first)}: {firstText}\n{BarLabel(data, second)}: {secondText}"
                     + (staleCaption.Length > 0 ? $"\n{staleCaption}" : string.Empty),
                 NumbersOpacity = staleCaption.Length > 0 ? StaleNumbersOpacity : 1,
                 NumberColumn = numberColumn
