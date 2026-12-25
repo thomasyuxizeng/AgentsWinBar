@@ -83,7 +83,6 @@ internal static class BarColours
             StateEmphasis.Chip => "StateChipStyle",
             StateEmphasis.Critical => "UsedCriticalStyle",
             StateEmphasis.Caution => "UsedCautionStyle",
-            StateEmphasis.Strong => "StateStrongStyle",
             _ => quiet ? "StateQuietStyle" : null
         };
         var style = key == null ? null : (Style)Application.Current.Resources[key];

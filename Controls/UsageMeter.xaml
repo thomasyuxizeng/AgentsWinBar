@@ -25,6 +25,14 @@
                 RadiusY="3"
                 Visibility="Collapsed"/>
 
+            <!-- The time locked out, when the limit comes before the reset: the last stretch of the same track, tinted with the bars' red -->
+            <Border
+                x:Name="LockedEnd"
+                HorizontalAlignment="Right"
+                CornerRadius="0,3,3,0"
+                Background="#30E81123"
+                Visibility="Collapsed"/>
+
             <!-- Usage bar -->
             <Rectangle
                 x:Name="UsageBar"
@@ -58,17 +66,6 @@
                 Fill="{ThemeResource TextFillColorTertiaryBrush}"
                 IsHitTestVisible="False"
                 Visibility="Collapsed"/>
-
-            <!-- The time locked out, when the limit comes before the reset: the bar ends there and only a line half
-                 its height goes on to the reset. The bars' red, as faint over the track's grey as the lavender of the time gone -->
-            <Border
-                x:Name="LockedEnd"
-                HorizontalAlignment="Right"
-                CornerRadius="1.5"
-                Background="{ThemeResource ControlStrongFillColorDisabledBrush}"
-                Visibility="Collapsed">
-                <Rectangle Fill="#58E81123" RadiusX="1.5" RadiusY="1.5"/>
-            </Border>
         </Grid>
     </Grid>
 </UserControl>

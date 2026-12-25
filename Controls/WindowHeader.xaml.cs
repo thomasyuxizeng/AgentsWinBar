@@ -43,7 +43,7 @@ public sealed partial class WindowHeader : UserControl
             TitleText.FontWeight = value ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
             // The dashboard has its chip in Needs attention
             AtReset.CanFill = !value;
-            AtReset.Unfilled = StateEmphasis.Strong;
+            AtReset.Unfilled = StateEmphasis.Noted;
             ArrangeColumns();
             Apply();
         }

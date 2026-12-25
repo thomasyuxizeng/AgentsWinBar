@@ -13,7 +13,7 @@ namespace AgentsWinBar.Controls;
 /// the usage window's time has passed (visible when usage is behind schedule: plenty to spare), a marker
 /// line at the same position that appears only when usage is ahead of schedule (using it too fast). The end of
 /// the bar is the reset: a grey mark shows where the usage will be by then (<see cref="ForecastPercent"/>), and when it
-/// runs out first the bar stops short and a thin line spans the time locked out (<see cref="LimitPercent"/>). The colours come from <see cref="BarColours"/>.
+/// runs out first the track is tinted from then on (<see cref="LimitPercent"/>). The colours come from <see cref="BarColours"/>.
 /// </summary>
 public sealed partial class UsageMeter : UserControl
 {
@@ -394,10 +394,10 @@ public sealed partial class UsageMeter : UserControl
         if (Math.Abs(ForecastMark.Margin.Left - x) >= 0.25) ForecastMark.Margin = new Thickness(x, 0, 0, 0);
     }
 
-    private const double MinMarkedWidth = 24, LockedGap = 2, MinLockedWidth = 8;
+    private const double MinMarkedWidth = 24, MinLockedWidth = 8;
 
     /// <summary>
-    /// Ends the track at the limit or the end of the fill, whichever is later, and draws the time locked out from there to the reset.
+    /// Marks the time locked out, from the limit to the reset; the fill lies over it.
     /// Returns the length of the fill, which only a nearly full bar gives up a little of, so the end can always be seen.
     /// </summary>
     private double PlaceLockedEnd(double fill)
@@ -405,11 +405,9 @@ public sealed partial class UsageMeter : UserControl
         var shown = LimitPercent is >= 0 and < 100 && ActualWidth > MinMarkedWidth;
         var visibility = shown ? Visibility.Visible : Visibility.Collapsed;
         if (LockedEnd.Visibility != visibility) LockedEnd.Visibility = visibility;
-        var width = shown ? Math.Max(MinLockedWidth, Math.Min(ActualWidth * (100 - LimitPercent) / 100, ActualWidth - fill - LockedGap)) : 0;
-        var cut = shown ? width + LockedGap : 0;
-        if (shown && !(Math.Abs(LockedEnd.Width - width) < 0.25)) LockedEnd.Width = width;
-        if (shown && LockedEnd.Height != ActualHeight / 2) LockedEnd.Height = ActualHeight / 2;
-        if (Math.Abs(BackgroundRect.Margin.Right - cut) >= 0.25) BackgroundRect.Margin = new Thickness(0, 0, cut, 0);
-        return Math.Min(fill, ActualWidth - cut);
+        if (!shown) return fill;
+        var width = Math.Max(MinLockedWidth, ActualWidth * (100 - LimitPercent) / 100);
+        if (!(Math.Abs(LockedEnd.Width - width) < 0.25)) LockedEnd.Width = width;
+        return Math.Min(fill, ActualWidth - MinLockedWidth);
     }
 }
