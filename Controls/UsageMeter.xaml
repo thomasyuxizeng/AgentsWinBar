@@ -8,6 +8,20 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
 
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.ThemeDictionaries>
+                <!-- #30E81123 over the track's grey, mixed here: a translucent line this thin is drawn with specks at its rounded ends -->
+                <ResourceDictionary x:Key="Default">
+                    <SolidColorBrush x:Key="LockedLineBrush" Color="#795054"/>
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="LockedLineBrush" Color="#B78E92"/>
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+        </ResourceDictionary>
+    </UserControl.Resources>
+
     <Grid>
         <Grid x:Name="RootGrid" CornerRadius="3">
             <!-- Background -->
@@ -25,8 +39,8 @@
                 RadiusY="3"
                 Visibility="Collapsed"/>
 
-            <!-- The time locked out, when the limit comes before the reset, one of two ways (UsageMeter.LockedLook): the last stretch of the
-                 same track tinted with the bars' red, or the track thinning to a hairline of its own grey -->
+            <!-- The time locked out, when the limit comes before the reset, one of three ways (UsageMeter.LockedLook): the last stretch of the
+                 same track tinted with the bars' red, the track thinning to a hairline of its own grey, or a tinted line of its own after a gap -->
             <Rectangle
                 x:Name="LockedHairline"
                 Height="2"
@@ -38,6 +52,12 @@
                 HorizontalAlignment="Right"
                 CornerRadius="0,3,3,0"
                 Background="#30E81123"
+                Visibility="Collapsed"/>
+            <Border
+                x:Name="LockedLine"
+                HorizontalAlignment="Right"
+                CornerRadius="2.25"
+                Background="{ThemeResource LockedLineBrush}"
                 Visibility="Collapsed"/>
 
             <!-- Usage bar -->

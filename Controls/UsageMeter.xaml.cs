@@ -401,12 +401,15 @@ public sealed partial class UsageMeter : UserControl
         Quieter,
 
         /// <summary>No colour: the track ends at the limit, and a hairline of its grey goes on to the reset.</summary>
-        Quietest
+        Quietest,
+
+        /// <summary>The track ends at the limit, and after a gap a lower line in the same faint red goes on to the reset.</summary>
+        Tinted
     }
 
-    private static readonly LockedEndLook LockedLook = LockedEndLook.Quietest;
+    private static readonly LockedEndLook LockedLook = LockedEndLook.Tinted;
 
-    private const double MinMarkedWidth = 24, MinLockedWidth = 8;
+    private const double MinMarkedWidth = 24, MinLockedWidth = 8, LockedGap = 2, LockedLineHeight = 0.75;
 
     /// <summary>
     /// Marks the time locked out, from the limit to the reset (<see cref="LockedLook"/>); the fill lies over it.
@@ -416,15 +419,22 @@ public sealed partial class UsageMeter : UserControl
     {
         var shown = LimitPercent is >= 0 and < 100 && ActualWidth > MinMarkedWidth;
         var visibility = shown ? Visibility.Visible : Visibility.Collapsed;
-        var hairline = LockedLook == LockedEndLook.Quietest;
-        FrameworkElement end = hairline ? LockedHairline : LockedTint;
+        FrameworkElement end = LockedLook switch
+        {
+            LockedEndLook.Quieter => LockedTint,
+            LockedEndLook.Quietest => LockedHairline,
+            _ => LockedLine
+        };
+        var endsTrack = LockedLook != LockedEndLook.Quieter;
+        var gap = LockedLook == LockedEndLook.Tinted ? LockedGap : 0;
         if (end.Visibility != visibility) end.Visibility = visibility;
-        if (shown) fill = Math.Min(fill, ActualWidth - MinLockedWidth);
+        if (shown) fill = Math.Min(fill, ActualWidth - MinLockedWidth - gap);
         var width = shown ? Math.Max(MinLockedWidth, ActualWidth * (100 - LimitPercent) / 100) : 0;
-        // The hairline goes on from the end of the track, which is never before the end of the fill
-        if (shown && hairline) width = Math.Min(width, ActualWidth - fill);
+        // A line goes on from the end of the track, which is never before the end of the fill
+        if (shown && endsTrack) width = Math.Min(width, ActualWidth - fill - gap);
         if (shown && !(Math.Abs(end.Width - width) < 0.25)) end.Width = width;
-        var cut = hairline ? width : 0;
+        if (shown && end == LockedLine && LockedLine.Height != ActualHeight * LockedLineHeight) LockedLine.Height = ActualHeight * LockedLineHeight;
+        var cut = shown && endsTrack ? width + gap : 0;
         if (Math.Abs(BackgroundRect.Margin.Right - cut) >= 0.25) BackgroundRect.Margin = new Thickness(0, 0, cut, 0);
         return fill;
     }
