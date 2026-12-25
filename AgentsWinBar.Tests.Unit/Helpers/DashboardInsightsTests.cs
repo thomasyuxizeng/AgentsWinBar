@@ -166,4 +166,17 @@ public class DashboardInsightsTests
         DashboardInsights.TrendShort(10, null, 7).Should().BeEmpty();
         DashboardInsights.TrendShort(20, 112.3m, 1).Should().BeEmpty();
     }
+
+    [TestMethod]
+    [DataRow(123, 100, 7, "23%")]
+    [DataRow(80, 100, 30, "20%")]
+    [DataRow(102, 100, 30, "Same")]
+    [DataRow(1200, 100, 7, "12x")]
+    [DataRow(20, 112, 1, "")]
+    public void TrendChange_WhenThereIsAPriorPeriod_ReturnsTheChangeAlone(int current, int previous, int days, string expected) =>
+        DashboardInsights.TrendChange(current, previous, days).Should().Be(expected);
+
+    [TestMethod]
+    public void TrendChange_WhenNothingToCompareWith_ReturnsEmpty() =>
+        DashboardInsights.TrendChange(10, null, 7).Should().BeEmpty();
 }

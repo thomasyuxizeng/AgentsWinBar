@@ -128,10 +128,16 @@ public static class DashboardInsights
     /// </summary>
     public static string TrendShort(decimal current, decimal? previous, int days)
     {
-        if (ChangePercent(current, previous) is not { } change || TrendDirection(current, previous, days) is not { } direction) return string.Empty;
-        var before = $"prior {days} days";
-        return direction == 0 ? $"Same as {before}" : change >= 900 ? $"{1 + change / 100:0}x {before}" : $"{Math.Abs(change):0}% vs {before}";
+        var change = TrendChange(current, previous, days);
+        if (change.Length == 0) return string.Empty;
+        var link = TrendDirection(current, previous, days) == 0 ? " as" : change.EndsWith('x') ? string.Empty : " vs";
+        return $"{change}{link} prior {days} days";
     }
+
+    /// <summary>The change alone, for under a "vs prior" heading: "23%", "12x", "Same"; empty when there is nothing to compare or for today.</summary>
+    public static string TrendChange(decimal current, decimal? previous, int days) =>
+        ChangePercent(current, previous) is not { } change || TrendDirection(current, previous, days) is not { } direction ? string.Empty
+            : direction == 0 ? "Same" : change >= 900 ? $"{1 + change / 100:0}x" : $"{Math.Abs(change):0}%";
 
     /// <summary>
     /// "Up 23% on the previous 7 days", "About the same as the previous 30 days", "12x the previous 7 days", for today

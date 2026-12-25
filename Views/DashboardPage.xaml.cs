@@ -611,7 +611,7 @@ public sealed partial class DashboardPage : Page
               + (provider.SpendLimit != null ? 62 : 0)
               + 18 * (provider.BankedResets?.Items.Select(r => r.Kind).Distinct().Count() ?? 0)
               + (provider.Week != null ? 28 : 0)
-              + (provider.Cost != null ? 165 : 0)
+              + (provider.Cost != null ? 97 : 0)
               + ApiSectionHeight(provider.ApiCredits)
               + GeminiApiSectionHeight(provider.GeminiApi);
 

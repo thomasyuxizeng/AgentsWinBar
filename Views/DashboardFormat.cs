@@ -204,12 +204,15 @@ internal static class DashboardFormat
         ? $"The last scan of the logs failed. These costs are from {Local(at)}." : "The last scan of the logs failed. These costs are from an earlier one.";
     public static Visibility VisCostStale(DashboardCost? cost) => VisText(CostStale(cost));
 
-    // The owner's cost period (Data.Cost.RangeDays): the second cost tile with its change, and the breakdown headings.
-    // With Today picked the tile is yesterday: a whole day against part of one is no trend
+    // The owner's cost period (Data.Cost.RangeDays): the second cost row with its change, and the breakdown headings.
+    // With Today picked the row is yesterday: a whole day against part of one is no trend
     public static Visibility VisRangeTile(DashboardCost? cost) => Vis(cost is { RangeDays: > 1 } or { PreviousRangeCost: not null });
     public static string RangeTileMoney(DashboardCost? cost) => cost == null ? string.Empty
         : Money(cost.RangeDays > 1 ? cost.RangeCost : cost.PreviousRangeCost ?? 0, cost.Currency);
-    public static string RangeTileTokens(DashboardCost? cost) => cost is { RangeDays: > 1 } ? TokenCount(cost.RangeTokens) : string.Empty;
+    public static string RangeTileTokens(DashboardCost? cost) => cost is { RangeDays: > 1 } ? Tokens(cost.RangeTokens) : string.Empty;
+    public static string RangeTileTokensName(DashboardCost? cost) => cost is { RangeDays: > 1 } ? TokenCount(cost.RangeTokens) : string.Empty;
+    /// <summary>The column of the change: the width of the usage rows' At reset, or of their Elapsed while the details show it (<see cref="Controls.WindowHeader"/>).</summary>
+    public static GridLength CostChangeWidth(bool details) => new(details ? 54 : 98);
     public static string RangeTileLabel(DashboardCost? cost) => cost == null ? string.Empty
         : cost.RangeDays <= 1 ? "Yesterday" : cost.RangeCoveredFrom is { } from ? $"Since {from:d MMM}" : DashboardInsights.RangeShortLabel(cost.RangeDays);
     public static string RangeTileTip(DashboardCost? cost) => string.Join('\n', new[]
@@ -218,9 +221,9 @@ internal static class DashboardFormat
         cost?.RangeCoveredFrom is { } from ? $"{DashboardInsights.RangeLabel(cost.RangeDays)} picked; cost data starts on {from:d MMM yyyy}, so this covers less" : null,
         "Estimated from the session logs on this PC at list prices. Not your bill."
     }.Where(line => !string.IsNullOrEmpty(line)));
-    /// <summary>"48% vs prior 30 days" beside its arrow; empty without a period to compare with, or for today.</summary>
+    /// <summary>"48%" beside its arrow, under "vs prior"; empty without a period to compare with, or for today.</summary>
     public static string RangeTrend(DashboardCost? cost) => cost is not { RangeDays: > 1 } ? string.Empty
-        : DashboardInsights.TrendShort(cost.RangeCost, cost.PreviousRangeCost, cost.RangeDays);
+        : DashboardInsights.TrendChange(cost.RangeCost, cost.PreviousRangeCost, cost.RangeDays);
     /// <summary>"Up 48% on the previous 30 days".</summary>
     public static string RangeTrendTip(DashboardCost? cost) => cost is not { RangeDays: > 1 } ? string.Empty
         : DashboardInsights.TrendText(cost.RangeCost, cost.PreviousRangeCost, cost.RangeDays, cost.Currency) ?? string.Empty;
