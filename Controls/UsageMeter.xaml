@@ -25,9 +25,16 @@
                 RadiusY="3"
                 Visibility="Collapsed"/>
 
-            <!-- The time locked out, when the limit comes before the reset: the last stretch of the same track, tinted with the bars' red -->
+            <!-- The time locked out, when the limit comes before the reset, one of two ways (UsageMeter.LockedLook): the last stretch of the
+                 same track tinted with the bars' red, or the track thinning to a hairline of its own grey -->
+            <Rectangle
+                x:Name="LockedHairline"
+                Height="2"
+                HorizontalAlignment="Right"
+                Fill="{ThemeResource ControlStrongFillColorDisabledBrush}"
+                Visibility="Collapsed"/>
             <Border
-                x:Name="LockedEnd"
+                x:Name="LockedTint"
                 HorizontalAlignment="Right"
                 CornerRadius="0,3,3,0"
                 Background="#30E81123"

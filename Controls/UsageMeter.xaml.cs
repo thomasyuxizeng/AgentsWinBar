@@ -13,7 +13,7 @@ namespace AgentsWinBar.Controls;
 /// the usage window's time has passed (visible when usage is behind schedule: plenty to spare), a marker
 /// line at the same position that appears only when usage is ahead of schedule (using it too fast). The end of
 /// the bar is the reset: a grey mark shows where the usage will be by then (<see cref="ForecastPercent"/>), and when it
-/// runs out first the track is tinted from then on (<see cref="LimitPercent"/>). The colours come from <see cref="BarColours"/>.
+/// runs out first the track changes from then on (<see cref="LimitPercent"/>). The colours come from <see cref="BarColours"/>.
 /// </summary>
 public sealed partial class UsageMeter : UserControl
 {
@@ -394,20 +394,38 @@ public sealed partial class UsageMeter : UserControl
         if (Math.Abs(ForecastMark.Margin.Left - x) >= 0.25) ForecastMark.Margin = new Thickness(x, 0, 0, 0);
     }
 
+    /// <summary>How the time locked out is drawn.</summary>
+    private enum LockedEndLook
+    {
+        /// <summary>The last stretch of the track in a faint red.</summary>
+        Quieter,
+
+        /// <summary>No colour: the track ends at the limit, and a hairline of its grey goes on to the reset.</summary>
+        Quietest
+    }
+
+    private static readonly LockedEndLook LockedLook = LockedEndLook.Quietest;
+
     private const double MinMarkedWidth = 24, MinLockedWidth = 8;
 
     /// <summary>
-    /// Marks the time locked out, from the limit to the reset; the fill lies over it.
+    /// Marks the time locked out, from the limit to the reset (<see cref="LockedLook"/>); the fill lies over it.
     /// Returns the length of the fill, which only a nearly full bar gives up a little of, so the end can always be seen.
     /// </summary>
     private double PlaceLockedEnd(double fill)
     {
         var shown = LimitPercent is >= 0 and < 100 && ActualWidth > MinMarkedWidth;
         var visibility = shown ? Visibility.Visible : Visibility.Collapsed;
-        if (LockedEnd.Visibility != visibility) LockedEnd.Visibility = visibility;
-        if (!shown) return fill;
-        var width = Math.Max(MinLockedWidth, ActualWidth * (100 - LimitPercent) / 100);
-        if (!(Math.Abs(LockedEnd.Width - width) < 0.25)) LockedEnd.Width = width;
-        return Math.Min(fill, ActualWidth - MinLockedWidth);
+        var hairline = LockedLook == LockedEndLook.Quietest;
+        FrameworkElement end = hairline ? LockedHairline : LockedTint;
+        if (end.Visibility != visibility) end.Visibility = visibility;
+        if (shown) fill = Math.Min(fill, ActualWidth - MinLockedWidth);
+        var width = shown ? Math.Max(MinLockedWidth, ActualWidth * (100 - LimitPercent) / 100) : 0;
+        // The hairline goes on from the end of the track, which is never before the end of the fill
+        if (shown && hairline) width = Math.Min(width, ActualWidth - fill);
+        if (shown && !(Math.Abs(end.Width - width) < 0.25)) end.Width = width;
+        var cut = hairline ? width : 0;
+        if (Math.Abs(BackgroundRect.Margin.Right - cut) >= 0.25) BackgroundRect.Margin = new Thickness(0, 0, cut, 0);
+        return fill;
     }
 }
