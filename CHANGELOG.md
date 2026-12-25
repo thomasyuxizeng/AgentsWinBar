@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.9.1] - 2026-12-25
+
+### Changed
+- Dashboard and tray flyout usage bars no longer show the magenta forecast marker. When a limit is expected to run out before reset, the grey track stops at the run-out point, followed by a small gap and a thinner faint-red line to the end of the bar showing how long you would be locked out (hovering shows, for example, "Out in 7h 47m: locked out for the last 1d 13h"). When a limit will last until reset, a small grey mark in the track shows where usage is heading. The new colours stay muted to match the rest of the dashboard; the taskbar strip and floating overlay are unchanged and do not show a forecast.
+- Less amber on forecast warnings: "Out in ..." for limits running out within 12 hours is now plain text matching the columns beside it, leaving the bar to carry the warning. On Fable and External bars (which keep their own colours), the Used number follows the usual usage thresholds instead of turning amber for a forecast run-out. Other highlights stay the same: coloured chips for "Use next" and limits running out within an hour; red text for capped limits, locked windows, sign-outs and failed refreshes; and amber for old readings and expiring banked resets.
+- The **At list prices** section on each dashboard provider card is now two compact rows (Today and the selected period: 7, 30 or 90 days, or Yesterday when Today is selected) at the same text size as the usage rows instead of large numbers. It is shorter and lines up with the columns above: Cost under Used, the change from the previous period under At reset (headed "vs prior", such as "138%" with an arrow, or "Same"), and Tokens under Resets in. The full sentence ("Up 138% on the previous 30 days") is in the tooltip.
+
 ## [1.9.0] - 2026-12-25
 
 ### Added
@@ -445,7 +452,8 @@ Early-reset detection cannot tell an account switch from a reset; if saving earl
 - Window slide-in animation from system tray
 - Setup wizard for first-time configuration
 
-[Unreleased]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.9.0...HEAD
+[Unreleased]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.9.1...HEAD
+[1.9.1]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.8.1...v1.9.0
 [1.8.1]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.8.0...v1.8.1
 [1.8.0]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.7.3...v1.8.0
