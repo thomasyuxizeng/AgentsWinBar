@@ -48,6 +48,27 @@
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="LineHeight" Value="32"/>
         </Style>
+        <!-- The cost rows, in the usage rows' own type: name and main number, then the quieter ones -->
+        <Style x:Key="CostRowName" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="CostRowMoney" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Margin" Value="8,0,0,0"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Typography.NumeralAlignment" Value="Tabular"/>
+        </Style>
+        <Style x:Key="CostRowQuiet" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="TextAlignment" Value="Right"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
+            <Setter Property="Typography.NumeralAlignment" Value="Tabular"/>
+        </Style>
         <Style x:Key="Divider" TargetType="Border">
             <Setter Property="Height" Value="1"/>
             <Setter Property="Background" Value="{ThemeResource DividerStrokeColorDefaultBrush}"/>
@@ -386,55 +407,82 @@
             <StackPanel Spacing="8" x:Name="CostSection"
                         Visibility="{x:Bind views:DashboardFormat.VisNotNull(Data.Cost), Mode=OneWay}">
                 <Border Style="{StaticResource Divider}" Margin="0,0,0,8"/>
-                <TextBlock Text="AT LIST PRICES" Style="{StaticResource SectionCaption}" AutomationProperties.Name="Use at list prices, not your bill"
-                           ToolTipService.ToolTip="Estimated from the session logs on this PC. Not your bill."/>
-                <StackPanel Orientation="Horizontal" Spacing="6" Background="Transparent"
-                            ToolTipService.ToolTip="{x:Bind views:DashboardFormat.CostStaleTip(Data.Cost), Mode=OneWay}"
-                            Visibility="{x:Bind views:DashboardFormat.VisCostStale(Data.Cost), Mode=OneWay}">
-                    <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE7BA;" FontSize="12" VerticalAlignment="Center"
-                              Foreground="{ThemeResource SystemFillColorCautionBrush}"/>
-                    <TextBlock x:Name="CostStaleText" FontSize="12" TextWrapping="Wrap" Foreground="{ThemeResource SystemFillColorCautionBrush}"
-                               Text="{x:Bind views:DashboardFormat.CostStale(Data.Cost), Mode=OneWay}"/>
-                </StackPanel>
-
-                <Grid ColumnSpacing="16">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
-                    <StackPanel>
-                        <TextBlock Text="Today" Style="{StaticResource Caption}"/>
-                        <TextBlock Style="{StaticResource Hero}"
+                <!-- Two more rows on the usage windows' columns (WindowHeader): the cost ends under Used, the change under At reset and the
+                     tokens under Resets in; with the details' Elapsed column open, each under the next one -->
+                <StackPanel Spacing="6">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="{x:Bind views:DashboardFormat.CostChangeWidth(ShowDetails), Mode=OneWay}"/>
+                            <ColumnDefinition Width="60"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Bottom">
+                            <TextBlock Text="AT LIST PRICES" Style="{StaticResource SectionCaption}" AutomationProperties.Name="Use at list prices, not your bill"
+                                       ToolTipService.ToolTip="Estimated from the session logs on this PC. Not your bill."/>
+                            <StackPanel Orientation="Horizontal" Spacing="4" Background="Transparent"
+                                        ToolTipService.ToolTip="{x:Bind views:DashboardFormat.CostStaleTip(Data.Cost), Mode=OneWay}"
+                                        Visibility="{x:Bind views:DashboardFormat.VisCostStale(Data.Cost), Mode=OneWay}">
+                                <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE7BA;" FontSize="11" VerticalAlignment="Center"
+                                          Foreground="{ThemeResource SystemFillColorCautionBrush}"/>
+                                <TextBlock x:Name="CostStaleText" FontSize="11" VerticalAlignment="Center" Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                                           Text="{x:Bind views:DashboardFormat.CostStale(Data.Cost), Mode=OneWay}"/>
+                            </StackPanel>
+                        </StackPanel>
+                        <TextBlock Grid.Column="1" Text="Cost" Style="{StaticResource ColumnCaption}" VerticalAlignment="Bottom"/>
+                        <TextBlock Grid.Column="2" Text="vs prior" Style="{StaticResource ColumnCaption}" VerticalAlignment="Bottom"
+                                   Visibility="{x:Bind views:DashboardFormat.VisRangeTrend(Data.Cost), Mode=OneWay}"/>
+                        <TextBlock Grid.Column="3" Text="Tokens" Style="{StaticResource ColumnCaption}" VerticalAlignment="Bottom"/>
+                    </Grid>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="{x:Bind views:DashboardFormat.CostChangeWidth(ShowDetails), Mode=OneWay}"/>
+                            <ColumnDefinition Width="60"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="Today" Style="{StaticResource CostRowName}"/>
+                        <TextBlock Grid.Column="1" Style="{StaticResource CostRowMoney}"
                                    Text="{x:Bind views:DashboardFormat.Money(Data.Cost.TodayCost, Data.Cost.Currency), Mode=OneWay}"/>
-                        <TextBlock Style="{StaticResource Caption}"
-                                   Text="{x:Bind views:DashboardFormat.TokenCount(Data.Cost.TodayTokens), Mode=OneWay}"/>
-                    </StackPanel>
-                    <!-- The owner's period (with Today picked, yesterday); "since" when the data starts inside it. Beside the label, the change
-                         against the period of the same length before it, when the data reaches back that far -->
-                    <StackPanel Grid.Column="1" Background="Transparent" Visibility="{x:Bind views:DashboardFormat.VisRangeTile(Data.Cost), Mode=OneWay}"
-                                ToolTipService.ToolTip="{x:Bind views:DashboardFormat.RangeTileTip(Data.Cost), Mode=OneWay}">
-                        <TextBlock Text="{x:Bind views:DashboardFormat.RangeTileLabel(Data.Cost), Mode=OneWay}" Style="{StaticResource FactLabel}"/>
-                        <TextBlock Style="{StaticResource Hero}"
+                        <TextBlock Grid.Column="3" Style="{StaticResource CostRowQuiet}"
+                                   Text="{x:Bind views:DashboardFormat.Tokens(Data.Cost.TodayTokens), Mode=OneWay}"
+                                   AutomationProperties.Name="{x:Bind views:DashboardFormat.TokenCount(Data.Cost.TodayTokens), Mode=OneWay}"/>
+                    </Grid>
+                    <!-- The owner's period (with Today picked, yesterday); "since" when the data starts inside it. The change is against the
+                         period of the same length before it, when the data reaches back that far -->
+                    <Grid Background="Transparent" Visibility="{x:Bind views:DashboardFormat.VisRangeTile(Data.Cost), Mode=OneWay}"
+                          ToolTipService.ToolTip="{x:Bind views:DashboardFormat.RangeTileTip(Data.Cost), Mode=OneWay}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="{x:Bind views:DashboardFormat.CostChangeWidth(ShowDetails), Mode=OneWay}"/>
+                            <ColumnDefinition Width="60"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{x:Bind views:DashboardFormat.RangeTileLabel(Data.Cost), Mode=OneWay}" Style="{StaticResource CostRowName}"/>
+                        <TextBlock Grid.Column="1" Style="{StaticResource CostRowMoney}"
                                    Text="{x:Bind views:DashboardFormat.RangeTileMoney(Data.Cost), Mode=OneWay}"/>
-                        <TextBlock Style="{StaticResource Caption}"
-                                   Text="{x:Bind views:DashboardFormat.RangeTileTokens(Data.Cost), Mode=OneWay}"/>
-                        <StackPanel Orientation="Horizontal" Spacing="3" Margin="0,2,0,0" Visibility="{x:Bind views:DashboardFormat.VisRangeTrend(Data.Cost), Mode=OneWay}">
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="3" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                    Visibility="{x:Bind views:DashboardFormat.VisRangeTrend(Data.Cost), Mode=OneWay}">
                             <FontIcon FontFamily="Segoe Fluent Icons" FontSize="10" VerticalAlignment="Center"
+                                      Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                       Glyph="{x:Bind views:DashboardFormat.RangeTrendGlyph(Data.Cost), Mode=OneWay}"
                                       Visibility="{x:Bind views:DashboardFormat.VisRangeTrendGlyph(Data.Cost), Mode=OneWay}"/>
-                            <TextBlock Style="{StaticResource FactValue}" VerticalAlignment="Center"
+                            <TextBlock Style="{StaticResource CostRowQuiet}"
                                        Text="{x:Bind views:DashboardFormat.RangeTrend(Data.Cost), Mode=OneWay}"
                                        AutomationProperties.Name="{x:Bind views:DashboardFormat.RangeTrendTip(Data.Cost), Mode=OneWay}"/>
                         </StackPanel>
-                    </StackPanel>
-                </Grid>
+                        <TextBlock Grid.Column="3" Style="{StaticResource CostRowQuiet}"
+                                   Text="{x:Bind views:DashboardFormat.RangeTileTokens(Data.Cost), Mode=OneWay}"
+                                   AutomationProperties.Name="{x:Bind views:DashboardFormat.RangeTileTokensName(Data.Cost), Mode=OneWay}"/>
+                    </Grid>
+                </StackPanel>
                 <!-- Details: token mix, top models and the busiest day -->
                 <StackPanel Spacing="8" Margin="0,8,0,0" Visibility="{x:Bind views:DashboardFormat.Vis(ShowDetails), Mode=OneWay}">
                     <Grid ColumnSpacing="12">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="72"/>
-                            <ColumnDefinition Width="52"/>
+                            <ColumnDefinition Width="48"/>
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="{x:Bind views:DashboardFormat.RangeHeading('Token mix', Data.Cost), Mode=OneWay}" Style="{StaticResource SubHeading}"/>
                         <TextBlock Grid.Column="1" Text="Tokens" Style="{StaticResource ColumnCaption}" VerticalAlignment="Bottom"/>
@@ -451,7 +499,7 @@
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="72"/>
                                         <ColumnDefinition Width="72"/>
-                                        <ColumnDefinition Width="52"/>
+                                        <ColumnDefinition Width="48"/>
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Text="{x:Bind Label}" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTipService.ToolTip="{x:Bind Label}"/>
                                     <ProgressBar Grid.Column="1" Minimum="0" Maximum="100" Value="{x:Bind Percent}" VerticalAlignment="Center"
@@ -470,7 +518,7 @@
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="72"/>
-                            <ColumnDefinition Width="52"/>
+                            <ColumnDefinition Width="48"/>
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="{x:Bind views:DashboardFormat.RangeHeading('Top models', Data.Cost), Mode=OneWay}" Style="{StaticResource SubHeading}"/>
                         <TextBlock Grid.Column="1" Text="Cost" Style="{StaticResource ColumnCaption}" VerticalAlignment="Bottom"/>
@@ -487,7 +535,7 @@
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="72"/>
                                         <ColumnDefinition Width="72"/>
-                                        <ColumnDefinition Width="52"/>
+                                        <ColumnDefinition Width="48"/>
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Text="{x:Bind Label}" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTipService.ToolTip="{x:Bind Label}"/>
                                     <ProgressBar Grid.Column="1" Minimum="0" Maximum="100" Value="{x:Bind Percent}" VerticalAlignment="Center"
