@@ -2,7 +2,7 @@ namespace AgentsWinBar.Helpers;
 
 /// <summary>
 /// The one place a usage colour is decided, for every bar, chart and number: red from <see cref="Critical"/>, amber from
-/// <see cref="Warning"/>, else blue. Charts and numbers also turn amber when the limit comes before the reset; bars have the forecast's marker.
+/// <see cref="Warning"/>, else blue. Charts also turn amber when the limit comes before the reset; bars show that at their end.
 /// </summary>
 public static class UsageThresholds
 {

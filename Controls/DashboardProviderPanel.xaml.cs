@@ -418,7 +418,7 @@ public sealed partial class DashboardProviderPanel : UserControl
         ApiMeter.Show(line);
         DashboardFormat.SetText(ApiAtResetText, line.AtReset);
         // As in the table above: the chip, if any, is in Needs attention
-        BarColours.Emphasise(ApiAtResetText, line.Emphasis == StateEmphasis.Chip ? StateEmphasis.Caution : line.Emphasis);
+        BarColours.Emphasise(ApiAtResetText, line.Emphasis == StateEmphasis.Chip ? StateEmphasis.Strong : line.Emphasis);
         // Over the budget the red amount beside the total already says it
         DashboardFormat.SetVisible(ApiAtResetFact, line.Mark != PaceMark.AtLimit);
     }

@@ -113,6 +113,7 @@
                             Height="8"
                             Percent="{x:Bind Line.UsedPercent}"
                             ForecastPercent="{x:Bind Line.ForecastPercent}"
+                            LimitPercent="{x:Bind Line.LimitPercent}"
                             TimePercent="{x:Bind Line.TimePercent}"
                             Accent="{x:Bind Line.Accent}"
                             Tip="{x:Bind Line.BarTip}"

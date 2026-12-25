@@ -14,8 +14,11 @@ public sealed partial class StateText : UserControl
 
     public StateText() => InitializeComponent();
 
-    /// <summary>False where the same state already has its chip elsewhere on the screen: it is amber text here.</summary>
+    /// <summary>False where the same state already has its chip elsewhere on the screen: it is text here (<see cref="Unfilled"/>).</summary>
     public bool CanFill { get; set; } = true;
+
+    /// <summary>What a chip becomes where it cannot be filled.</summary>
+    public StateEmphasis Unfilled { get; set; } = StateEmphasis.Caution;
 
     /// <summary>The state in one, for a template.</summary>
     public StateLabel State
@@ -30,7 +33,7 @@ public sealed partial class StateText : UserControl
         DashboardFormat.SetVisible(this, state is { Text.Length: > 0 });
         if (state == null) return;
         DashboardFormat.SetText(Label, state.Text);
-        var emphasis = state.Emphasis == StateEmphasis.Chip && !CanFill ? StateEmphasis.Caution : state.Emphasis;
+        var emphasis = state.Emphasis == StateEmphasis.Chip && !CanFill ? Unfilled : state.Emphasis;
         if (_shown == emphasis) return;
         _shown = emphasis;
         var chip = emphasis == StateEmphasis.Chip;

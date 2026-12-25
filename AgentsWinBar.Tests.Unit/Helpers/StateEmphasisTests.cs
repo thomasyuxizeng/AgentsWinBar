@@ -10,8 +10,8 @@ public class StateEmphasisTests
     [TestMethod]
     [DataRow(PaceMark.RunsOut, 0, StateEmphasis.Chip)]
     [DataRow(PaceMark.RunsOut, 60, StateEmphasis.Chip)]
-    [DataRow(PaceMark.RunsOut, 60.1, StateEmphasis.Caution)]
-    [DataRow(PaceMark.RunsOut, 720, StateEmphasis.Caution)]
+    [DataRow(PaceMark.RunsOut, 60.1, StateEmphasis.Strong)]
+    [DataRow(PaceMark.RunsOut, 720, StateEmphasis.Strong)]
     [DataRow(PaceMark.RunsOut, 720.1, StateEmphasis.Plain)]
     [DataRow(PaceMark.RunsOut, 5 * 1440, StateEmphasis.Plain)]
     [DataRow(PaceMark.AtLimit, 0, StateEmphasis.Critical)]
@@ -42,6 +42,6 @@ public class StateEmphasisTests
             return WindowLine.For("Weekly", new UsageWindow { ReportedPercent = s.Used, WindowMinutes = s.Window, ResetAt = now.AddMinutes(s.Window - elapsed) }, now).Emphasis;
         });
 
-        shown.Should().Equal(StateEmphasis.Chip, StateEmphasis.Plain, StateEmphasis.Plain, StateEmphasis.Caution, StateEmphasis.Plain, StateEmphasis.Plain);
+        shown.Should().Equal(StateEmphasis.Chip, StateEmphasis.Plain, StateEmphasis.Plain, StateEmphasis.Strong, StateEmphasis.Plain, StateEmphasis.Plain);
     }
 }

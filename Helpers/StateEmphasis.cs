@@ -1,7 +1,7 @@
 namespace AgentsWinBar.Helpers;
 
-/// <summary>How strongly a state is shown: ordinary text, amber or red text, or a filled chip.</summary>
-public enum StateEmphasis { Plain, Caution, Critical, Chip }
+/// <summary>How strongly a state is shown: quiet text, text in the primary colour, amber or red text, or a filled chip.</summary>
+public enum StateEmphasis { Plain, Strong, Caution, Critical, Chip }
 
 /// <summary>A state in a few words ("Out in 32m", "Signed out") and how strongly it is shown.</summary>
 public sealed record StateLabel(StateEmphasis Emphasis, string Text);
@@ -13,9 +13,9 @@ public sealed record StateLabel(StateEmphasis Emphasis, string Text);
 /// <item>"Out in 32m": a limit that stops the work within <see cref="SoonMinutes"/>.</item>
 /// <item>"expires in 32m": a banked reset that is lost unless it is used within <see cref="SoonMinutes"/>.</item>
 /// </list>
-/// Everything else is text in its own column: red when it has stopped (at a limit, locked by one, signed out, a failed refresh), amber when it runs
-/// out or expires within <see cref="TodayMinutes"/> or the numbers are old, ordinary text otherwise. On the dashboard the chips with a time are in Needs
-/// attention only, and the card has the same words in amber.
+/// Everything else is text in its own column: red when it has stopped (at a limit, locked by one, signed out, a failed refresh), the primary text
+/// colour when it runs out within <see cref="TodayMinutes"/> (the end of its bar shows the time locked out), amber when a banked reset expires in that
+/// time or the numbers are old, quiet text otherwise. On the dashboard the chips with a time are in Needs attention only, and the card has the same words as text.
 /// </summary>
 public static class ChipRule
 {
@@ -30,7 +30,7 @@ public static class ChipRule
     {
         PaceMark.AtLimit or PaceMark.Locked => StateEmphasis.Critical,
         PaceMark.RunsOut when IsSoon(minutesToLimit) => StateEmphasis.Chip,
-        PaceMark.RunsOut when minutesToLimit <= TodayMinutes => StateEmphasis.Caution,
+        PaceMark.RunsOut when minutesToLimit <= TodayMinutes => StateEmphasis.Strong,
         _ => StateEmphasis.Plain
     };
 

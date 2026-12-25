@@ -28,6 +28,9 @@ public sealed record WindowLine(string Title, string Percent, string Reset, Pace
     /// <summary>The bar's own tooltip: the facts of <see cref="Tip"/>, with the forecast under the name of the bar's marker.</summary>
     public string BarTip { get; init; } = Tip;
 
+    /// <summary>When the limit comes, as a share of the window's time, for one that runs out before its reset; -1 otherwise. From there to 100 is the time locked out.</summary>
+    public double LimitPercent { get; init; } = -1;
+
     /// <summary>How strongly <see cref="AtReset"/> is shown.</summary>
     public StateEmphasis Emphasis { get; init; }
 
@@ -118,7 +121,7 @@ public sealed record WindowLine(string Title, string Percent, string Reset, Pace
         var markerLine = mark switch
         {
             PaceMark.Forecast => $"Forecast at reset: {atReset}",
-            PaceMark.RunsOut => $"Forecast at reset: 100%, {summary}",
+            PaceMark.RunsOut => $"Out in {PaceCalculator.FormatDuration(forecast.MinutesToLimit)}: locked out for the last {PaceCalculator.FormatDuration(forecast.MinutesBeforeReset)}",
             _ => paceLine
         };
         string Tip(string? paceOrMarker) => string.Join('\n', new[]
@@ -136,7 +139,8 @@ public sealed record WindowLine(string Title, string Percent, string Reset, Pace
         return new WindowLine(title, percent, shortReset.Length > 0 ? shortReset : NoValue, mark, atReset, used,
             mark switch { PaceMark.RunsOut => 100, PaceMark.Forecast => Math.Round(forecast.ProjectedUsedAtReset), _ => -1 },
             elapsed is { } share ? $"{share:F0}%" : NoValue, earlyDetail.Length > 0,
-            Tip(paceLine), TimePercent: elapsed is { } passed ? Math.Round(passed, 1) : -1) { BarTip = Tip(markerLine), Emphasis = ChipRule.For(mark, forecast.MinutesToLimit) };
+            Tip(paceLine), TimePercent: elapsed is { } passed ? Math.Round(passed, 1) : -1) { BarTip = Tip(markerLine), Emphasis = ChipRule.For(mark, forecast.MinutesToLimit),
+            LimitPercent = mark == PaceMark.RunsOut ? Math.Round(100 - forecast.MinutesBeforeReset / minutes * 100, 1) : -1 };
     }
 
     /// <summary>

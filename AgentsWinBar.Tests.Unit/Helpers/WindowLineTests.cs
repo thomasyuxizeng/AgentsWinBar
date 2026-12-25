@@ -35,6 +35,14 @@ public class WindowLineTests
     }
 
     [TestMethod]
+    [DataRow(75, 150, 66.7)]
+    [DataRow(40, 150, -1)]
+    [DataRow(100, 150, -1)]
+    [DataRow(10, 299, -1)]
+    public void For_LimitPercent_IsWhenTheLimitComesInTheWindow(double used, double minutesLeft, double expected) =>
+        WindowLine.For("5-hour", Session(used, minutesLeft), Now).LimitPercent.Should().Be(expected);
+
+    [TestMethod]
     public void For_WhenAtTheLimit_SaysOnlyThat()
     {
         var line = WindowLine.For("5-hour", Session(100, 150), Now, "Reset early 2h ago · 79% to 3%");
@@ -66,7 +74,7 @@ public class WindowLineTests
 
     [TestMethod]
     [DataRow(40, "Forecast at reset: 80%")]
-    [DataRow(75, "Forecast at reset: 100%, out in 50m, 1h 40m before the reset")]
+    [DataRow(75, "Out in 50m: locked out for the last 1h 40m")]
     public void For_BarTip_NamesTheForecastMarker(double used, string expected)
     {
         var line = WindowLine.For("5-hour", Session(used, 150), Now);

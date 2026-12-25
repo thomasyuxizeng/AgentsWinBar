@@ -11,9 +11,9 @@ namespace AgentsWinBar.Controls;
 /// <summary>
 /// A meter control for displaying usage percentage, with an optional underlying bar showing how much of
 /// the usage window's time has passed (visible when usage is behind schedule: plenty to spare), a marker
-/// line at the same position that appears only when usage is ahead of schedule (using it too fast), and a
-/// marker of its own colour where the usage will be at the reset (<see cref="ForecastPercent"/>). The colours come
-/// from <see cref="BarColours"/>.
+/// line at the same position that appears only when usage is ahead of schedule (using it too fast). The end of
+/// the bar is the reset: a grey mark shows where the usage will be by then (<see cref="ForecastPercent"/>), and when it
+/// runs out first the bar stops short and a thin line spans the time locked out (<see cref="LimitPercent"/>). The colours come from <see cref="BarColours"/>.
 /// </summary>
 public sealed partial class UsageMeter : UserControl
 {
@@ -76,7 +76,7 @@ public sealed partial class UsageMeter : UserControl
         set => SetValue(StateFirstProperty, value);
     }
 
-    /// <summary>Where the usage will be at the reset at this pace, 100 when it runs out before that. Negative (the default) hides the marker.</summary>
+    /// <summary>Where the usage will be at the reset at this pace, Negative (the default) hides the mark, and so does a <see cref="LimitPercent"/>.</summary>
     public static readonly DependencyProperty ForecastPercentProperty = DependencyProperty.Register(nameof(ForecastPercent),
         typeof(double), typeof(UsageMeter), new PropertyMetadata(-1.0, OnPercentChanged));
 
@@ -84,6 +84,16 @@ public sealed partial class UsageMeter : UserControl
     {
         get => (double)GetValue(ForecastPercentProperty);
         set => SetValue(ForecastPercentProperty, value);
+    }
+
+    /// <summary>When the limit comes, as a share of the window's time (<see cref="WindowLine.LimitPercent"/>). Negative (the default) when it does not come before the reset.</summary>
+    public static readonly DependencyProperty LimitPercentProperty = DependencyProperty.Register(nameof(LimitPercent),
+        typeof(double), typeof(UsageMeter), new PropertyMetadata(-1.0, OnPercentChanged));
+
+    public double LimitPercent
+    {
+        get => (double)GetValue(LimitPercentProperty);
+        set => SetValue(LimitPercentProperty, value);
     }
 
     /// <summary>Everything the bar draws of one window's line.</summary>
@@ -95,6 +105,7 @@ public sealed partial class UsageMeter : UserControl
         Percent = line.UsedPercent;
         TimePercent = line.TimePercent;
         ForecastPercent = line.ForecastPercent;
+        LimitPercent = line.LimitPercent;
     }
 
     public double Percent
@@ -292,7 +303,7 @@ public sealed partial class UsageMeter : UserControl
         catch (Exception ex) { App.Services.GetRequiredService<ILogger<UsageMeter>>().LogError(ex, "Usage meter size update failed"); }
     }
 
-    private (double Percent, double Time, double Forecast, WindowAccent Accent, bool StateFirst, string Tip, double Width)? _lastUpdate;
+    private (double Percent, double Time, double Forecast, double Limit, WindowAccent Accent, bool StateFirst, string Tip, double Width)? _lastUpdate;
     private string? _tooltip;
     private double _appliedTimeWidth = double.NaN;
     private double _appliedMarkerX = double.NaN;
@@ -308,7 +319,7 @@ public sealed partial class UsageMeter : UserControl
     private void UpdateBar()
     {
         if (_disposed) return;
-        var signature = (Percent, TimePercent, ForecastPercent, Accent, StateFirst, Tip, ActualWidth);
+        var signature = (Percent, TimePercent, ForecastPercent, LimitPercent, Accent, StateFirst, Tip, ActualWidth);
         if (_lastUpdate == signature) return;
         _lastUpdate = signature;
         var visualPercent = DashboardValues.Percent(Percent);
@@ -316,7 +327,7 @@ public sealed partial class UsageMeter : UserControl
         var widthChanged = !ActualWidth.Equals(_appliedActualWidth);
         _appliedActualWidth = ActualWidth;
 
-        var newFill = ActualWidth * (visualPercent / 100.0);
+        var newFill = PlaceLockedEnd(ActualWidth * (visualPercent / 100.0));
         if (Math.Abs(newFill - _fillWidth) > 0.5)
         {
             _previousFillWidth = _fillWidth;
@@ -372,15 +383,33 @@ public sealed partial class UsageMeter : UserControl
         }
     }
 
-    /// <summary>Centres the forecast's marker on its percent, whole inside the bar's length.</summary>
+    /// <summary>Centres the forecast's mark on its percent, whole inside the bar's length.</summary>
     private void PlaceForecast()
     {
-        var shown = double.IsFinite(ForecastPercent) && ForecastPercent >= 0 && ActualWidth > 2 * ForecastMark.Width;
+        var shown = double.IsFinite(ForecastPercent) && ForecastPercent >= 0 && !(LimitPercent >= 0) && ActualWidth > MinMarkedWidth;
         var visibility = shown ? Visibility.Visible : Visibility.Collapsed;
         if (ForecastMark.Visibility != visibility) ForecastMark.Visibility = visibility;
         if (!shown) return;
         var x = Math.Clamp(ActualWidth * Math.Min(ForecastPercent, 100) / 100 - ForecastMark.Width / 2, 0, ActualWidth - ForecastMark.Width);
-        var margin = ForecastMark.Margin;
-        if (Math.Abs(margin.Left - x) >= 0.25) ForecastMark.Margin = margin with { Left = x };
+        if (Math.Abs(ForecastMark.Margin.Left - x) >= 0.25) ForecastMark.Margin = new Thickness(x, 0, 0, 0);
+    }
+
+    private const double MinMarkedWidth = 24, LockedGap = 2, MinLockedWidth = 8;
+
+    /// <summary>
+    /// Ends the track at the limit or the end of the fill, whichever is later, and draws the time locked out from there to the reset.
+    /// Returns the length of the fill, which only a nearly full bar gives up a little of, so the end can always be seen.
+    /// </summary>
+    private double PlaceLockedEnd(double fill)
+    {
+        var shown = LimitPercent is >= 0 and < 100 && ActualWidth > MinMarkedWidth;
+        var visibility = shown ? Visibility.Visible : Visibility.Collapsed;
+        if (LockedEnd.Visibility != visibility) LockedEnd.Visibility = visibility;
+        var width = shown ? Math.Max(MinLockedWidth, Math.Min(ActualWidth * (100 - LimitPercent) / 100, ActualWidth - fill - LockedGap)) : 0;
+        var cut = shown ? width + LockedGap : 0;
+        if (shown && !(Math.Abs(LockedEnd.Width - width) < 0.25)) LockedEnd.Width = width;
+        if (shown && LockedEnd.Height != ActualHeight / 2) LockedEnd.Height = ActualHeight / 2;
+        if (Math.Abs(BackgroundRect.Margin.Right - cut) >= 0.25) BackgroundRect.Margin = new Thickness(0, 0, cut, 0);
+        return Math.Min(fill, ActualWidth - cut);
     }
 }

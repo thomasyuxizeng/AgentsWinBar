@@ -9,7 +9,7 @@ namespace AgentsWinBar.Controls;
 /// <summary>
 /// The line over a usage bar, under the headings of a <see cref="WindowCaptions"/>. In the dashboard (<see cref="IsTable"/>) its columns are used now,
 /// at the reset, how much of the time has passed (details only) and the time to the reset. The narrow flyout has the time to the reset and
-/// the percent used, and before them the state when it matters now (<see cref="ChipRule"/>): a later forecast is the bar's marker.
+/// the percent used, and before them the state when it matters now (<see cref="ChipRule"/>): a later forecast is on the bar only.
 /// </summary>
 public sealed partial class WindowHeader : UserControl
 {
@@ -43,6 +43,7 @@ public sealed partial class WindowHeader : UserControl
             TitleText.FontWeight = value ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
             // The dashboard has its chip in Needs attention
             AtReset.CanFill = !value;
+            AtReset.Unfilled = StateEmphasis.Strong;
             ArrangeColumns();
             Apply();
         }
