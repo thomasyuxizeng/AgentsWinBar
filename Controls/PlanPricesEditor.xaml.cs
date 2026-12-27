@@ -28,8 +28,10 @@ public sealed partial class PlanPricesEditor : UserControl
     {
         public DashboardProvider Provider { get; } = provider;
         public AccountPrice Price { get; set; } = price;
-        /// <summary>What the discount dropdown's items are for: the plan, and whether "Custom" is one of them.</summary>
-        public (ListedPlan? Plan, bool Custom) DiscountsFor { get; set; }
+        /// <summary>The plan the discount dropdown's items are for.</summary>
+        public ListedPlan? DiscountsFor { get; set; }
+        /// <summary>The discount dropdown's last item, "Custom": hidden unless the price is one.</summary>
+        public ComboBoxItem? CustomItem { get; set; }
         public required ComboBox Plan { get; init; }
         public required ComboBox Billing { get; init; }
         public required TextBlock OnlyBilling { get; init; }
@@ -175,7 +177,7 @@ public sealed partial class PlanPricesEditor : UserControl
         row.Pay.Loaded += (_, _) => { if (InputOf(row.Pay) is { } input) input.TextAlignment = TextAlignment.Right; };
         row.Plan.SelectionChanged += (_, _) => Change(row, p => row.Plan.SelectedItem is ComboBoxItem { Tag: ListedPlan plan } ? p.WithPlan(plan) : p);
         row.Billing.SelectionChanged += (_, _) => Change(row, p => row.Billing.SelectedItem is ComboBoxItem { Tag: bool annual } ? p.WithBilling(annual) : p);
-        row.Discount.SelectionChanged += (_, _) => Change(row, p => row.Discount.SelectedItem is ComboBoxItem item ? p.WithDiscount(item.Tag as PlanDiscount) : p);
+        row.Discount.SelectionChanged += (_, _) => Change(row, p => row.Discount.SelectedItem is ComboBoxItem item && item != row.CustomItem ? p.WithDiscount(item.Tag as PlanDiscount) : p);
         row.Pay.ValueChanged += (_, _) => Change(row, p => p.WithPrice(double.IsFinite(row.Pay.Value) ? Math.Round((decimal)row.Pay.Value, 2) : null));
     }
 
@@ -204,8 +206,8 @@ public sealed partial class PlanPricesEditor : UserControl
             var price = change(row.Price);
             var changed = price != row.Price;
             row.Price = price;
-            // Also when nothing changed: an emptied box shows the list price again. After this event, because it can change the items of the
-            // dropdown that raised it
+            // Also when nothing changed: an emptied box shows the list price again. After this event, because it can change the
+            // selection of the dropdown that raised it
             DispatcherQueue.TryEnqueue(() =>
             {
                 try { Show(row); }
@@ -237,14 +239,21 @@ public sealed partial class PlanPricesEditor : UserControl
 
             var custom = price.IsCustom && price.Expected != null;
             var discounts = custom || price.Plan.Discounts.Count > 0;
-            if (row.DiscountsFor != (price.Plan, custom))
+            // Only for another plan, which another dropdown picks: this one may still be closing on the item just picked, and WinUI crashes
+            // when its items go away then
+            if (row.DiscountsFor != price.Plan)
             {
-                row.DiscountsFor = (price.Plan, custom);
+                row.DiscountsFor = price.Plan;
                 row.Discount.Items.Clear();
                 AddItem(row.Discount, "None", null);
                 foreach (var discount in price.Plan.Discounts)
                     if (AddItem(row.Discount, discount.Name, discount) is var item && discount.Note != null) ToolTipService.SetToolTip(item, discount.Note);
-                if (custom) AddItem(row.Discount, "Custom", null);
+                row.CustomItem = AddItem(row.Discount, "Custom", null);
+            }
+            if (row.CustomItem is { } customItem)
+            {
+                customItem.IsEnabled = custom;
+                DashboardFormat.SetVisible(customItem, custom);
             }
             row.Discount.SelectedIndex = custom ? row.Discount.Items.Count - 1
                 : row.Discount.Items.ToList().FindIndex(i => (i as ComboBoxItem)?.Tag as PlanDiscount == price.Discount);

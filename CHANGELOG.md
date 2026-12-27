@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Choosing a discount in **Plan prices** for an account with a custom price no longer crashes the app.
+
 ## [1.9.1] - 2026-12-25
 
 ### Changed
