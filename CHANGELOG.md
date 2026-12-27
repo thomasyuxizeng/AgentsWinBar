@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-28
+
 ### Added
 - **Plan prices** now has a checkbox for each account: untick an account (such as one that is not yours) to leave its price and usage out of "vs plan" and the plan price total. Spend totals still include its usage, and its saved price is kept for when you tick it again.
 
@@ -460,7 +462,8 @@ Early-reset detection cannot tell an account switch from a reset; if saving earl
 - Window slide-in animation from system tray
 - Setup wizard for first-time configuration
 
-[Unreleased]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.9.2...HEAD
+[Unreleased]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.10.0...HEAD
+[1.10.0]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.9.2...v1.10.0
 [1.9.2]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.9.1...v1.9.2
 [1.9.1]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.8.1...v1.9.0
