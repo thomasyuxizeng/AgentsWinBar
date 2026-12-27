@@ -8,6 +8,9 @@ namespace AgentsWinBar.Helpers;
 /// </summary>
 public sealed record AccountPrice(ListedPlan Plan, bool Annual, PlanDiscount? Discount = null, decimal? Custom = null)
 {
+    /// <summary>Neither the price nor the use counts towards the plans' value; the price is kept for when it does again.</summary>
+    public bool Excluded { get; init; }
+
     /// <summary>The seat's price before any discount; null when the list has none.</summary>
     public decimal? ListPrice => Plan.ListPrice(Annual);
 
@@ -55,7 +58,7 @@ public static class AccountPricing
     {
         var plan = PlanPriceList.For(providerId).FirstOrDefault(p => p.Id == saved?.Plan) ?? PlanPriceList.Detect(providerId, reportedPlan);
         var annual = saved?.Annual == true ? plan.Offers(true) : !plan.Offers(false) && plan.Offers(true);
-        return new AccountPrice(plan, annual, DiscountOf(plan, saved?.Discount)).WithPrice(saved?.CustomPrice);
+        return new AccountPrice(plan, annual, DiscountOf(plan, saved?.Discount)) { Excluded = saved?.Excluded == true }.WithPrice(saved?.CustomPrice);
     }
 
     /// <summary>
@@ -71,15 +74,20 @@ public static class AccountPricing
             Plan = price.Plan.Id == standard.Plan.Id ? null : price.Plan.Id,
             Annual = price.Annual && price.Plan.Offers(false),
             Discount = price.Discount?.Id,
-            CustomPrice = price.IsCustom ? price.Custom : null
+            CustomPrice = price.IsCustom ? price.Custom : null,
+            Excluded = price.Excluded
         };
     }
 
-    /// <summary>Every account whose price is known, by card key.</summary>
+    /// <summary>The accounts that count towards the plans' value: all but those the owner left out.</summary>
+    public static IReadOnlyList<DashboardProvider> Counted(IReadOnlyList<DashboardProvider> providers, DashboardViewSettings view) =>
+        providers.Where(p => !For(p, view).Excluded).ToList();
+
+    /// <summary>Every counted account whose price is known, by card key.</summary>
     public static IReadOnlyDictionary<string, decimal> Prices(IReadOnlyList<DashboardProvider> providers, DashboardViewSettings view)
     {
         var prices = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
-        foreach (var provider in providers)
+        foreach (var provider in Counted(providers, view))
             if (For(provider, view).Price is { } price) prices[provider.Id] = price;
         return prices;
     }

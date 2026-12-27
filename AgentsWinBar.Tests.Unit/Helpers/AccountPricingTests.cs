@@ -48,6 +48,41 @@ public class AccountPricingTests
     }
 
     [TestMethod]
+    public void Excluded_LeavesTheAccountsPriceAndUseOutOfTheValue()
+    {
+        DashboardProvider[] accounts =
+        [
+            Account("claude", "Claude Max") with { Cost = new DashboardCost { RangeCost = 1000, RangeDays = 30 } },
+            Account("codex", "Plus") with { Cost = new DashboardCost { RangeCost = 500, RangeDays = 30 } },
+            Account("gemini:extra", "Google AI Ultra")
+        ];
+        var view = new DashboardViewSettings();
+        foreach (var account in accounts[1..])
+            AccountPricing.Save(account, view, AccountPricing.For(account, view) with { Excluded = true }).Should().BeTrue();
+
+        var value = DashboardInsights.Value(AccountPricing.Counted(accounts, view), AccountPricing.Prices(accounts, view), new DateOnly(2026, 12, 25))!;
+
+        value.MonthlyTotal.Should().Be(100);
+        value.Multiple.Should().BeApproximately(10, 1e-9);
+    }
+
+    [TestMethod]
+    public void Excluded_KeepsThePriceAndSurvivesEveryChange()
+    {
+        var account = Account("codex", "Plus");
+        var view = new DashboardViewSettings();
+        AccountPricing.Save(account, view, AccountPricing.For(account, view).WithPrice(17.5m) with { Excluded = true });
+        view.Normalize();
+
+        var excluded = AccountPricing.For(account, view);
+        (excluded.Excluded, excluded.Price).Should().Be((true, 17.5m));
+        excluded.WithPlan(Plan("codex", "go")).WithDiscount(null).WithPrice(3).Excluded.Should().BeTrue();
+
+        AccountPricing.Save(account, view, AccountPricing.For(account, view).WithPrice(null) with { Excluded = false }).Should().BeTrue();
+        view.AccountPlans.Should().BeEmpty();
+    }
+
+    [TestMethod]
     public void WithBilling_KeepsTheDiscountAndUsesItsAnnualPrice()
     {
         var premium = AccountPricing.Resolve("claude", null, new AccountPlan { Plan = "team-premium", Discount = "nonprofit" });

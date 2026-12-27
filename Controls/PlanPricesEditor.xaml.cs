@@ -12,13 +12,13 @@ namespace AgentsWinBar.Controls;
 
 /// <summary>
 /// What each account pays a month, one row per account: the plan, how it is billed, the list price, the discount and the price that gives. The price can
-/// be typed over; "Custom" then stands in the discount's place until a dropdown puts the list price back.
+/// be typed over; "Custom" then stands in the discount's place until a dropdown puts the list price back. An unticked account does not count.
 /// </summary>
 public sealed partial class PlanPricesEditor : UserControl
 {
     /// <summary>The width one row per account needs. With less, an account's dropdowns go under its name.</summary>
-    public const double WideWidth = 748;
-    private const double NarrowWidth = 480;
+    public const double WideWidth = 776;
+    private const double NarrowWidth = 508;
     /// <summary>From a price box's edge to its number, so the caption above and the total below line up with it.</summary>
     private const double PayInset = 6;
     private const string Dash = "—";
@@ -32,6 +32,9 @@ public sealed partial class PlanPricesEditor : UserControl
         public ListedPlan? DiscountsFor { get; set; }
         /// <summary>The discount dropdown's last item, "Custom": hidden unless the price is one.</summary>
         public ComboBoxItem? CustomItem { get; set; }
+        public required CheckBox Counts { get; init; }
+        /// <summary>The icon and the name, which fade with the list price while the account does not count.</summary>
+        public FrameworkElement[] Labels { get; set; } = [];
         public required ComboBox Plan { get; init; }
         public required ComboBox Billing { get; init; }
         public required TextBlock OnlyBilling { get; init; }
@@ -54,7 +57,7 @@ public sealed partial class PlanPricesEditor : UserControl
         var narrow = availableWidth < WideWidth;
         Width = narrow ? Math.Clamp(availableWidth, 0, NarrowWidth) : WideWidth;
         void Column(double width, GridUnitType unit = GridUnitType.Pixel) => Table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(width, unit) });
-        Column(16);
+        Column(44);
         Column(1, GridUnitType.Star);
         if (!narrow) Column(158);
         Column(100);
@@ -128,7 +131,7 @@ public sealed partial class PlanPricesEditor : UserControl
         TextBlock Text(string style) => new() { Style = (Style)Resources[style] };
         var row = new Row(account, price)
         {
-            Plan = Choice("plan"), Billing = Choice("billing"), OnlyBilling = Text("OnlyValue"), List = Text("ListPrice"), Discount = Choice("discount"), OnlyDiscount = Text("OnlyValue"),
+            Counts = new CheckBox { Style = (Style)Resources["Counts"] }, Plan = Choice("plan"), Billing = Choice("billing"), OnlyBilling = Text("OnlyValue"), List = Text("ListPrice"), Discount = Choice("discount"), OnlyDiscount = Text("OnlyValue"),
             Pay = new NumberBox
             {
                 Minimum = 0, Maximum = (double)DashboardViewSettings.MaxPlanPrice, PlaceholderText = "Not set", FontSize = 13, MinHeight = 28,
@@ -136,16 +139,23 @@ public sealed partial class PlanPricesEditor : UserControl
             }
         };
         AutomationProperties.SetName(row.Pay, $"{account.DisplayName}, dollars a month");
-        // The keyboard follows an account's sum: plan, billing, discount, then the price, also where the price is drawn above them
-        var order = _rows.Count * 4;
-        foreach (var part in new Control[] { row.Plan, row.Billing, row.Discount, row.Pay }) part.TabIndex = order++;
+        AutomationProperties.SetName(row.Counts, $"{account.DisplayName}, counts towards your plans' value");
+        ToolTipService.SetToolTip(row.Counts, "Counts towards the total and what your use is worth");
+        // The keyboard follows an account's sum: whether it counts, plan, billing, discount, then the price, also where the price is drawn above them
+        var order = _rows.Count * 5;
+        foreach (var part in new Control[] { row.Counts, row.Plan, row.Billing, row.Discount, row.Pay }) part.TabIndex = order++;
 
         NextRow();
-        Place(new Viewbox { Width = 14, Height = 14, Child = new PathIcon { Data = DashboardFormat.Icon(account.Id), Style = (Style)Resources["AccountIcon"] } }, 0);
+        var icon = new Viewbox { Width = 14, Height = 14, Child = new PathIcon { Data = DashboardFormat.Icon(account.Id), Style = (Style)Resources["AccountIcon"] } };
+        var lead = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+        lead.Children.Add(row.Counts);
+        lead.Children.Add(icon);
+        Place(lead, 0);
         var name = Text("AccountName");
         name.Text = account.DisplayName;
         ToolTipService.SetToolTip(name, string.IsNullOrWhiteSpace(account.Plan) ? account.DisplayName : $"{account.DisplayName}\nReported plan: {account.Plan}");
         Place(name, 1);
+        row.Labels = [icon, name, row.List, row.OnlyBilling, row.OnlyDiscount];
         Place(row.List, narrow ? 3 : 4);
         if (!narrow) PlaceChoices(2, 3, 5);
         Place(row.Pay, last);
@@ -175,6 +185,8 @@ public sealed partial class PlanPricesEditor : UserControl
         Show(row);
         // The box has no alignment of its own
         row.Pay.Loaded += (_, _) => { if (InputOf(row.Pay) is { } input) input.TextAlignment = TextAlignment.Right; };
+        row.Counts.Checked += (_, _) => Change(row, p => p with { Excluded = false });
+        row.Counts.Unchecked += (_, _) => Change(row, p => p with { Excluded = true });
         row.Plan.SelectionChanged += (_, _) => Change(row, p => row.Plan.SelectedItem is ComboBoxItem { Tag: ListedPlan plan } ? p.WithPlan(plan) : p);
         row.Billing.SelectionChanged += (_, _) => Change(row, p => row.Billing.SelectedItem is ComboBoxItem { Tag: bool annual } ? p.WithBilling(annual) : p);
         row.Discount.SelectionChanged += (_, _) => Change(row, p => row.Discount.SelectedItem is ComboBoxItem item && item != row.CustomItem ? p.WithDiscount(item.Tag as PlanDiscount) : p);
@@ -226,6 +238,10 @@ public sealed partial class PlanPricesEditor : UserControl
         _syncing = true;
         try
         {
+            row.Counts.IsChecked = !price.Excluded;
+            foreach (var part in new Control[] { row.Plan, row.Billing, row.Discount, row.Pay }) part.IsEnabled = !price.Excluded;
+            foreach (var part in row.Labels) part.Opacity = price.Excluded ? 0.4 : 1;
+
             row.Plan.SelectedItem = row.Plan.Items.OfType<ComboBoxItem>().First(i => (i.Tag as ListedPlan)?.Id == price.Plan.Id);
 
             var bothBillings = price.Plan.Offers(false) && price.Plan.Offers(true);
@@ -266,5 +282,5 @@ public sealed partial class PlanPricesEditor : UserControl
         finally { _syncing = false; }
     }
 
-    private void ShowTotal() => DashboardFormat.SetText(_total, CostFormatter.Money(_rows.Sum(r => r.Price.Price ?? 0)));
+    private void ShowTotal() => DashboardFormat.SetText(_total, CostFormatter.Money(_rows.Where(r => !r.Price.Excluded).Sum(r => r.Price.Price ?? 0)));
 }

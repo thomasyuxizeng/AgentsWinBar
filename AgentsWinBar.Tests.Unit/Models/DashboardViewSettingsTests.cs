@@ -70,7 +70,7 @@ public class DashboardViewSettingsTests
         settings.Dashboard = new DashboardViewSettings
         {
             ShowSpend = false, ShowGraphs = false, GraphsByDay = true, SpendBy = SpendGrouping.Day,
-            AccountPlans = new() { ["claude"] = new() { Plan = "team-premium", Annual = true, Discount = "nonprofit" }, ["claude:extra"] = new() { CustomPrice = 19.99m } }
+            AccountPlans = new() { ["claude"] = new() { Plan = "team-premium", Annual = true, Discount = "nonprofit", Excluded = true }, ["claude:extra"] = new() { CustomPrice = 19.99m } }
         };
 
         var json = JsonSerializer.Serialize(settings, AppJsonSerializerContext.Default.AppSettings);

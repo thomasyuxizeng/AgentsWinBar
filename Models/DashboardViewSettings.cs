@@ -98,6 +98,9 @@ public sealed record AccountPlan
     /// <summary>The owner's own price a month in US dollars, in place of the list's.</summary>
     public decimal? CustomPrice { get; init; }
 
+    /// <summary>Left out of what the use is worth against the plans, such as an account that is not the owner's.</summary>
+    public bool Excluded { get; init; }
+
     /// <summary>Without a price that cannot be one and with ids in their stored form; null when nothing is left.</summary>
     internal AccountPlan? Normalized()
     {

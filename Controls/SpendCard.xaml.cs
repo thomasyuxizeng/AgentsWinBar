@@ -100,11 +100,12 @@ public sealed partial class SpendCard : UserControl
         else UpdateRows(_view.SpendBy == SpendGrouping.Model ? DashboardInsights.SpendByModel(snapshot.Providers, MaxModels)
             : DashboardInsights.SpendByProvider(snapshot.Providers, prices, Today), s.CostCurrency);
 
-        var value = DashboardInsights.Value(snapshot.Providers, prices, Today);
+        var value = DashboardInsights.Value(AccountPricing.Counted(snapshot.Providers, _view), prices, Today);
         DashboardFormat.SetText(ValueMultiple, value is { } v ? DashboardInsights.MultipleText(v.Multiple) : string.Empty);
         DashboardFormat.SetText(ValueNote, value is { } w ? $" plan price  {CostFormatter.Money(w.MonthlyTotal, s.CostCurrency).Replace(".00", string.Empty)}/mo" : string.Empty);
         var worth = value is { } x ? $"Worth {DashboardInsights.MultipleText(x.Multiple)} what you pay ({DashboardFormat.Money(x.MonthlyTotal, s.CostCurrency)} a month)\n" +
-            string.Concat(snapshot.Providers.Select(p => AccountPricing.For(p, _view) is { Price: { } paid } account
+            string.Concat(snapshot.Providers.Select(p => AccountPricing.For(p, _view) is { Excluded: true } ? $"{p.DisplayName}: not counted\n"
+                : AccountPricing.For(p, _view) is { Price: { } paid } account
                 ? $"{p.DisplayName}: {account.Description}, {DashboardFormat.Money(paid, s.CostCurrency)}\n" : $"{p.DisplayName}: not set\n")) +
             "This period's use at list prices against your plans' prices for the same days.\nUse of accounts without logs on this PC is not included." : null;
         if (ToolTipService.GetToolTip(ValueText) as string != worth)

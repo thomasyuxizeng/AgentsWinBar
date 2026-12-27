@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Plan prices** now has a checkbox for each account: untick an account (such as one that is not yours) to leave its price and usage out of "vs plan" and the plan price total. Spend totals still include its usage, and its saved price is kept for when you tick it again.
+
 ## [1.9.2] - 2026-12-28
 
 ### Fixed

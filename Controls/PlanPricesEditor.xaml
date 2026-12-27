@@ -19,6 +19,14 @@
         <Style x:Key="AccountIcon" TargetType="PathIcon">
             <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}"/>
         </Style>
+        <!-- Only the box, in line with the dropdowns beside it -->
+        <Style x:Key="Counts" TargetType="CheckBox" BasedOn="{StaticResource DefaultCheckBoxStyle}">
+            <Setter Property="MinWidth" Value="0"/>
+            <Setter Property="MinHeight" Value="28"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Margin" Value="0,-2"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
         <!-- Where there is nothing to choose, the one value as text, in line with the text in the dropdowns -->
         <Style x:Key="OnlyValue" TargetType="TextBlock">
             <Setter Property="FontSize" Value="12"/>
