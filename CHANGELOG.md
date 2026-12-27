@@ -7,8 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.9.2] - 2026-12-28
+
 ### Fixed
-- Choosing a discount in **Plan prices** for an account with a custom price no longer crashes the app.
+- **Plan prices** no longer crashes the app when you choose a discount such as Nonprofit for an account with a custom price (the chosen price was saved even when it crashed).
 
 ## [1.9.1] - 2026-12-25
 
@@ -455,7 +457,8 @@ Early-reset detection cannot tell an account switch from a reset; if saving earl
 - Window slide-in animation from system tray
 - Setup wizard for first-time configuration
 
-[Unreleased]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.9.1...HEAD
+[Unreleased]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.9.2...HEAD
+[1.9.2]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.9.1...v1.9.2
 [1.9.1]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.8.1...v1.9.0
 [1.8.1]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.8.0...v1.8.1
