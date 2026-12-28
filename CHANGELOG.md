@@ -7,13 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-29
+
 ### Added
-- **DeepSeek usage** for four ways of using it: Token Harbor, OpenCode, dl.new and Vercel. Each has the same card, detail page and graphs as your other accounts. Choose where each one appears (dashboard, flyout, taskbar display or overlay) on the **DeepSeek** card in Settings. By default only Vercel appears, on the dashboard. The taskbar display and overlay can show dl.new and Vercel.
-- Token Harbor and Vercel usage comes from the provider when AgentsWinBar has a key: `TOKENHARBOR_API_KEY` or `AI_GATEWAY_API_KEY` in your environment variables. Without a key, or when the provider cannot be reached, Vercel is estimated from the records on your PC (Claude Code sessions run through T3 Code) and Token Harbor shows only its requests and tokens. dl.new is always estimated. Estimated cards say "estimated", with the amounts in the tooltip.
-- OpenCode does not publish its limit, so its card shows requests and tokens without a percentage, bar or graph.
+- **DeepSeek usage** for Token Harbor, OpenCode, dl.new and Vercel (the AI Gateway Token Pass), each with the same card, detail page and usage history as your other accounts, and graphs where a percentage is known. By default only Vercel is shown, on the dashboard; choose the others and where they appear on the **DeepSeek** card in Settings (the taskbar strip and overlay offer dl.new and Vercel). A route appears once there is usage or a limit on record.
+- **Live figures** for Token Harbor and Vercel when AgentsWinBar finds a key. For Token Harbor, set the environment variable `TOKENHARBOR_API_KEY` (or `TOKEN_HARBOR_API_KEY`). For Vercel, add a generic credential named `AgentsWinBar:VercelTokenPass` in Windows Credential Manager, or set `AI_GATEWAY_API_KEY` (a key already set there is used). Keys are only read, and each is sent only to its own provider.
+- Without a key, or when the provider cannot be reached, Vercel is estimated from records on your PC and marked "estimated", and Token Harbor shows only requests and tokens. dl.new is always estimated. OpenCode publishes no limit, so it shows requests and tokens without a percentage, bar or graph. For Token Harbor, dl.new and Vercel, local counts cover only Claude Code sessions run through T3 Code.
 
 ### Changed
-- Usage history for a limit that has not reset yet is kept for up to 32 days instead of 14, so graphs of monthly limits show the whole month.
+- Usage history for every provider is kept for 14 days, or until its limit resets when that limit's period is at most 32 days, so monthly graphs show the whole month.
 
 ## [1.10.0] - 2026-12-28
 
@@ -470,7 +472,8 @@ Early-reset detection cannot tell an account switch from a reset; if saving earl
 - Window slide-in animation from system tray
 - Setup wizard for first-time configuration
 
-[Unreleased]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.10.0...HEAD
+[Unreleased]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.11.0...HEAD
+[1.11.0]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.10.0...v1.11.0
 [1.10.0]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.9.2...v1.10.0
 [1.9.2]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.9.1...v1.9.2
 [1.9.1]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.9.0...v1.9.1

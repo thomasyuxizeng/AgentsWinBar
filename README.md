@@ -194,7 +194,7 @@ All outbound requests use HTTPS only, fixed hosts (a strict allow list, or for D
 | `tokenharbor.ai/api/cli/free-tier` | Only if a Token Harbor key exists; see DeepSeek timing below | Token Harbor API key as Bearer token, no body |
 | `ai-gateway.vercel.sh/v1/credits` | Only if a Vercel key exists; see DeepSeek timing below | AI Gateway API key as Bearer token, no body |
 
-**DeepSeek timing:** both addresses are asked (each only if its key exists, whether or not that route is shown) at each usage refresh while a DeepSeek route is on screen, otherwise about every 10 minutes for the graphs, at most once a minute, and not while the PC is locked. A PC with no DeepSeek use on record is asked once per app start, and again if a DeepSeek route is on screen. With no DeepSeek route chosen for the dashboard or flyout, there are no background reads. Responses are capped at 64 KiB.
+**DeepSeek timing:** both addresses are asked (each only if its key exists, whether or not that route is shown) at each usage refresh while a DeepSeek route is on screen, otherwise for the graphs about every 10 minutes while a coding tool is in use (with adaptive refresh, less often when none is and the figures stay the same: up to 15 minutes between reads, or 30 on battery saver, and the first gap as the PC goes idle can be longer), at most once a minute, and not while the PC is locked. A PC with no DeepSeek use on record is asked once per app start, and again if a DeepSeek route is on screen. With no DeepSeek route chosen for the dashboard or flyout, there are no background reads. Responses are capped at 64 KiB.
 
 The Claude, Codex and Gemini usage endpoints identify as each provider's own client family (`claude-code`, `CodexBar`, `antigravity/hub`) because those endpoints only accept requests from those clients.
 
@@ -221,6 +221,7 @@ Quit the app from the tray menu before editing `settings.json` by hand. Notable 
 - `settings.json` (saved atomically; malformed values recover to defaults)
 - `cache.json`, `usage-history.json`, `claude-cooldown.json`, `early-resets.json`, `alerts-sent.json` (which usage alerts were already shown, so a restart doesn't repeat them)
 - `cost-cache.json`, `cost-ledger.json`, `cost-index\index.sqlite`, `model-prices.json`, optional `custom-pricing.json`
+- `deepseek-requests.bin` (what was read from the matching Claude Code transcripts for DeepSeek, so the next start need not reread them: session IDs, hashed message IDs, times and token counts; no message text, file paths or keys)
 - `app.log` and `crash.log` (local warning and error logs, 1 MB each; they record exception types and stack frames, never exception messages, file paths or process output; read them before sharing)
 
 Options available only in `settings.json` (no Settings UI toggle): `renewClaudeSignIn` (default `true`), `renewGeminiSignIn` (default `true`), `adaptiveRefreshEnabled` (default `true`), `lockedRefreshIntervalMinutes` (default `30`), `usageSources`, and `costSource`.

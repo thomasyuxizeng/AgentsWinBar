@@ -91,7 +91,7 @@ All outbound network requests use **HTTPS only**, a **fixed host allow list** (t
 | `tokenharbor.ai` (`/api/cli/free-tier`) | Only when a Token Harbor key exists; see DeepSeek timing below | `GET` with the key as Bearer token, no body |
 | `ai-gateway.vercel.sh` (`/v1/credits`) | Only when a Vercel key exists; see DeepSeek timing below | `GET` with the key as Bearer token, no body |
 
-**DeepSeek timing:** both hosts are asked (each only if its key exists, whether or not that route is shown) at each usage refresh while a DeepSeek route is on screen, otherwise about every 10 minutes for the graphs, at most once a minute, and not while the PC is locked. A PC with no DeepSeek use on record is asked once per app start, and again if a DeepSeek route is on screen. With no DeepSeek route chosen for the dashboard or flyout, there are no background reads.
+**DeepSeek timing:** both hosts are asked (each only if its key exists, whether or not that route is shown) at each usage refresh while a DeepSeek route is on screen, otherwise for the graphs about every 10 minutes while a coding tool is in use (with adaptive refresh, less often when none is and the figures stay the same: up to 15 minutes between reads, or 30 on battery saver, and the first gap as the PC goes idle can be longer), at most once a minute, and not while the PC is locked. A PC with no DeepSeek use on record is asked once per app start, and again if a DeepSeek route is on screen. With no DeepSeek route chosen for the dashboard or flyout, there are no background reads.
 
 **What never leaves your PC:**
 
@@ -194,7 +194,7 @@ For the packaged MSIX app, AgentsWinBar stores its local data in:
 %LOCALAPPDATA%\Packages\AgentsWinBar_w05y65rx3mcz6\LocalCache\Local\AgentsWinBar\
 ```
 
-This folder contains settings (`settings.json`), usage and status caches (`cache.json`, expired after 7 days), 14 days of usage history, or back to the start of a monthly limit (`usage-history.json`), early-reset records (`early-resets.json`), the usage alerts already shown (`alerts-sent.json`), the Claude 429 cooldown timestamp (`claude-cooldown.json`), the cost index (`cost-index\index.sqlite`) and permanent daily ledger (`cost-ledger.json`), cached model prices (`model-prices.json`), optional user-created `custom-pricing.json`, and the local logs `app.log` and `crash.log`. **No tokens or API keys are stored here.**
+This folder contains settings (`settings.json`), usage and status caches (`cache.json`, expired after 7 days), 14 days of usage history, or back to the start of a monthly limit (`usage-history.json`), early-reset records (`early-resets.json`), the usage alerts already shown (`alerts-sent.json`), the Claude 429 cooldown timestamp (`claude-cooldown.json`), the cost index (`cost-index\index.sqlite`) and permanent daily ledger (`cost-ledger.json`), cached model prices (`model-prices.json`), what was read from the matching Claude Code transcripts for DeepSeek, so the next start need not reread them (`deepseek-requests.bin`: session IDs, hashed message IDs, times and token counts, with no message text, file paths or keys), optional user-created `custom-pricing.json`, and the local logs `app.log` and `crash.log`. **No tokens or API keys are stored here.**
 
 **Note on the local logs:**
 
