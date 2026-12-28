@@ -68,6 +68,19 @@ AgentsWinBar reads the sign-ins that each provider's own Windows tool already ma
 | **Codex** | Sign in with the Windows Codex app or `codex login` (ChatGPT account; API-key-only sign-ins have no plan limits) | 5-hour session, 7-day weekly, extra limits including Codex Spark 5-hour and Weekly | Yes (`%USERPROFILE%\.codex\sessions` and `archived_sessions`, including `.jsonl.zst`) |
 | **Gemini** | Sign in to Antigravity on Windows (desktop app or `agy`) | Gemini 5-hour, Gemini weekly, plus shared Claude and GPT 5-hour and weekly windows | Yes (Antigravity SQLite databases under `%USERPROFILE%\.gemini`) |
 
+### DeepSeek
+
+AgentsWinBar also shows DeepSeek usage for four routes: **Token Harbor**, **OpenCode**, **dl.new** and **Vercel** (the AI Gateway Token Pass). Each has a card, detail page and usage history like other accounts, with graphs where a percentage is known. By default only Vercel is shown, on the dashboard; choose routes for the dashboard, flyout, taskbar strip and overlay on the **DeepSeek** card in Settings (the strip and overlay offer dl.new and Vercel). A route appears once there is usage or a limit on record.
+
+| Route | What is shown | To get live figures |
+|---|---|---|
+| **Token Harbor** | Live percentage with a key; otherwise requests and tokens | Environment variable `TOKENHARBOR_API_KEY` (or `TOKEN_HARBOR_API_KEY`) |
+| **Vercel** | Live figures with a key; otherwise an estimate marked "estimated" | Windows Credential Manager generic credential `AgentsWinBar:VercelTokenPass`, or else environment variable `AI_GATEWAY_API_KEY` |
+| **dl.new** | Always estimated | None |
+| **OpenCode** | Requests and tokens only; it publishes no limit, so there is no percentage, bar or graph | None |
+
+A provider that cannot be reached is treated the same as having no key. For Token Harbor, dl.new and Vercel, local counts cover only Claude Code sessions run through T3 Code.
+
 ## Desktop surfaces
 
 AgentsWinBar gives you four views of the same live data:
@@ -141,6 +154,11 @@ AgentsWinBar is built to read your quota cleanly and leave everything else alone
   - **Claude:** `%USERPROFILE%\.claude\.credentials.json`, reading only the `claudeAiOauth` object (all other keys are skipped unread).
   - **Codex:** `%USERPROFILE%\.codex\auth.json`, reading only the access token and account metadata (the refresh token is skipped unread; `OPENAI_API_KEY` is only checked for presence).
   - **Gemini:** Windows Credential Manager generic credential `gemini:antigravity` via read-only `CredReadW` (refresh tokens and client secrets are never read).
+- **DeepSeek keys and records:** The Token Harbor and Vercel keys [listed above](#deepseek) are only read, never written. If `AI_GATEWAY_API_KEY` is already set, AgentsWinBar uses it, because Vercel is shown by default. The keys are not stored or logged; unlike the provider tokens, they are not held in zeroed buffers. For DeepSeek usage the app also reads these files under your user profile, read-only:
+  - `.t3\userdata\statev2.sqlite` (which T3 Code sessions used which provider; no T3 Code credentials are read).
+  - The matching Claude Code transcripts, `.claude\projects\*\<session>.jsonl` (time, model, message ID and token counts; message text is not kept).
+  - `.local\share\opencode\opencode.db` (token counts and free-limit errors).
+  - `.claude\state\provider-limits.json` (recorded limits).
 - **Memory-only tokens:** Provider access tokens are held only in memory in buffers zeroed after use, and `ANTHROPIC_ADMIN_KEY` is read from the environment on each use without being saved in state; none of them are logged, printed, or written to disk. The only place the app writes the Admin key is that user environment variable, when you save it in Settings.
 - **No telemetry:** There is no analytics, telemetry, or external crash-reporting service. Release builds keep two small local logs, `app.log` (warnings) and `crash.log` (unexpected errors), each capped at 1 MB.
 - **Logs stay local:** Nothing from your session logs, prompts, or cost totals ever leaves your PC.
@@ -163,7 +181,7 @@ If a provider is **signed out** (missing or rejected with HTTP 401/403), the das
 
 ### Everything that leaves your machine
 
-All outbound requests use HTTPS only, a strict host allow list, no redirects, and no cookies:
+All outbound requests use HTTPS only, fixed hosts (a strict allow list, or for DeepSeek two addresses fixed in the code), no redirects, and no cookies:
 
 | Destination | When | What is sent |
 |---|---|---|
@@ -173,8 +191,12 @@ All outbound requests use HTTPS only, a strict host allow list, no redirects, an
 | `status.claude.com`, `status.openai.com`, `www.google.com/appsstatus` | With refreshes, at most once every 5 min per provider | Plain GET, no credentials |
 | `models.dev/api.json` | At most once every 24 h while cost tracking is enabled | Plain GET, no user data |
 | `api.anthropic.com/v1/organizations/...` | Only if `ANTHROPIC_ADMIN_KEY` is set and the dashboard is visible (at most every 5 min); one key check when you save a key in Settings or open Settings with a key set | `x-api-key` Admin key |
+| `tokenharbor.ai/api/cli/free-tier` | Only if a Token Harbor key exists; see DeepSeek timing below | Token Harbor API key as Bearer token, no body |
+| `ai-gateway.vercel.sh/v1/credits` | Only if a Vercel key exists; see DeepSeek timing below | AI Gateway API key as Bearer token, no body |
 
-The three usage endpoints identify as each provider's own client family (`claude-code`, `CodexBar`, `antigravity/hub`) because those endpoints only accept requests from those clients.
+**DeepSeek timing:** both addresses are asked (each only if its key exists, whether or not that route is shown) at each usage refresh while a DeepSeek route is on screen, otherwise about every 10 minutes for the graphs, at most once a minute, and not while the PC is locked. A PC with no DeepSeek use on record is asked once per app start, and again if a DeepSeek route is on screen. With no DeepSeek route chosen for the dashboard or flyout, there are no background reads. Responses are capped at 64 KiB.
+
+The Claude, Codex and Gemini usage endpoints identify as each provider's own client family (`claude-code`, `CodexBar`, `antigravity/hub`) because those endpoints only accept requests from those clients.
 
 ## Performance and battery
 

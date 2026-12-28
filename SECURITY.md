@@ -43,7 +43,7 @@ When reporting, include:
 Before installing AgentsWinBar, be clear about the trade-offs it makes:
 
 1. **Full-trust desktop package (`runFullTrust`).** Although distributed as an MSIX, AgentsWinBar declares `runFullTrust` in its manifest and runs with your Windows user account's permissions rather than inside a restricted app sandbox. That is what lets it read provider credential files, Windows Credential Manager, and local session logs, and run provider CLIs.
-2. **In-memory access to live provider tokens.** The app reads your existing OAuth access tokens (and, if you opt in, your `ANTHROPIC_ADMIN_KEY` environment variable) to query usage and billing. Safeguards keep those secrets out of disk files and logs, but they do exist in process memory while requests are made.
+2. **In-memory access to live provider tokens.** The app reads your existing OAuth access tokens (and, if you opt in, your `ANTHROPIC_ADMIN_KEY` environment variable) to query usage and billing. It also reads a Token Harbor or Vercel AI Gateway key if one exists, including an `AI_GATEWAY_API_KEY` you had already set. Safeguards keep those secrets out of disk files and logs, but they do exist in process memory while requests are made.
 3. **Machine-wide self-signed certificate trust.** Official MSIX packages are signed with a self-signed certificate rather than a public code-signing certificate or Microsoft Store signature. `install.ps1` adds that certificate to `LocalMachine\TrustedPeople`, which applies to all Windows user accounts on the PC and stays installed even after you uninstall AgentsWinBar until you remove it manually.
 4. **Non-public provider usage endpoints.** The Claude, Codex, and Gemini usage endpoints are not public APIs. AgentsWinBar sends each provider's own client `User-Agent` because those endpoints only answer those clients. Providers can change, rate-limit, or stop answering them at any time.
 5. **Background execution of provider CLIs.** By default, when a Claude or Gemini sign-in expires, AgentsWinBar can run `claude.exe` or `agy.exe` from absolute folders on your `PATH` (or their default install folders) to let the provider renew its own sign-in. This can be turned off in `settings.json`, and relies on the directories on your `PATH` being trustworthy.
@@ -60,17 +60,25 @@ AgentsWinBar treats all provider sign-ins as **read-only**. It never creates, ed
 | **Local cost logs** (optional, when cost totals are enabled) | `%USERPROFILE%\.claude\projects`, `%USERPROFILE%\.codex\sessions`, `%USERPROFILE%\.codex\archived_sessions` (including `.jsonl.zst`) | Model names, dates, and token counts | Ordinary prompt/tool lines are filtered out before JSON parsing; lines over 512 KiB are skipped; `.jsonl.zst` decompression is capped at 1 GiB per archive; local index stores hashed paths, byte offsets, model names, dates, and token counts, with no raw file paths, prompts, or message text |
 | **Anthropic Admin key** (optional, dashboard API credits panel) | `ANTHROPIC_ADMIN_KEY` environment variable (process env first, then user env) | Read on each use to query Anthropic's Admin API while the dashboard is visible. **Settings > Anthropic API credits** can save, replace or remove it: it checks the key with one read-only request, then writes only the user environment variable (and the app's own process copy) | Never stored in app state, settings or other files, and never logged; the Settings card shows only its last 4 characters. Spend figures are kept in memory only. Treat this as a sensitive organization key and only set it if you want the API credits panel |
 | **Gemini spend log** (optional, dashboard Gemini panel) | Path set in `CODEXBAR_GEMINI_SPEND_LOG` environment variable | Dollar figures, timestamps, model names, and optional route from local JSONL lines | Only the last 8 MiB is read, only while the dashboard is visible; never uploaded |
+| **Token Harbor key** (optional, DeepSeek) | `TOKENHARBOR_API_KEY`, else `TOKEN_HARBOR_API_KEY` (each process env first, then user env) | The API key | Only read, never written; sent only to `tokenharbor.ai` |
+| **Vercel key** (optional, DeepSeek) | Windows Credential Manager generic credential `AgentsWinBar:VercelTokenPass`, or else `AI_GATEWAY_API_KEY` (process env first, then user env) | The API key; the credential via read-only `CredReadW` | Only read, never written; sent only to `ai-gateway.vercel.sh` |
+| **T3 Code session records** (DeepSeek) | `%USERPROFILE%\.t3\userdata\statev2.sqlite` | Which sessions used which provider | Opened read-only; no T3 Code credentials are read |
+| **Claude Code transcripts** (DeepSeek, whether or not cost totals are enabled) | `%USERPROFILE%\.claude\projects\*\<session>.jsonl` for the matching sessions | Time, model, message ID and token counts | Opened read-only; message text is not kept |
+| **OpenCode database** (DeepSeek) | `%USERPROFILE%\.local\share\opencode\opencode.db` | Token counts and free-limit errors | Opened read-only |
+| **Recorded limits** (DeepSeek) | `%USERPROFILE%\.claude\state\provider-limits.json` | Recorded limit hits and retry times | Only read |
+
+The `CODEXBAR_DEEPSEEK_HOME` environment variable, if set, replaces `%USERPROFILE%` for the four DeepSeek record files.
 
 **Token handling in memory and logs:**
 
-- Access tokens are held in memory only, in buffers zeroed after use.
+- Access tokens are held in memory only, in buffers zeroed after use. The DeepSeek API keys are the exception: they are ordinary strings read when a request is made, not zeroed buffers.
 - Credential record types override `ToString` so tokens cannot be accidentally formatted or printed.
 - Usage readers log only event types and exception type names, not raw messages that could contain token values.
 - Tokens and keys are never logged, printed, or written to disk.
 
 ## Network Traffic
 
-All outbound network requests use **HTTPS only**, a **fixed host allow list**, **no HTTP redirects**, and **no cookies**. Response bodies are capped (2 MiB for usage and status calls; 64 MiB for the model price catalog).
+All outbound network requests use **HTTPS only**, a **fixed host allow list** (the two DeepSeek requests instead use addresses fixed in the code), **no HTTP redirects**, and **no cookies**. Response bodies are capped (2 MiB for usage and status calls; 64 KiB for the DeepSeek calls; 64 MiB for the model price catalog).
 
 | Host and endpoint | When it is called | What is sent |
 |---|---|---|
@@ -80,6 +88,10 @@ All outbound network requests use **HTTPS only**, a **fixed host allow list**, *
 | `cloudcode-pa.googleapis.com` and `daily-cloudcode-pa.googleapis.com` | Gemini usage refresh (read-only quota queries; never onboards an account) | Antigravity Bearer token, fixed quota query body (plus project ID when known), `User-Agent: antigravity/hub/2.9.1 linux/amd64` |
 | `status.claude.com`, `status.openai.com`, `www.google.com/appsstatus` | With refreshes, at most once every 5 min per provider | Plain `GET`, no credentials |
 | `models.dev/api.json` | At most once every 24 h while cost totals are enabled | Plain `GET`, no user data |
+| `tokenharbor.ai` (`/api/cli/free-tier`) | Only when a Token Harbor key exists; see DeepSeek timing below | `GET` with the key as Bearer token, no body |
+| `ai-gateway.vercel.sh` (`/v1/credits`) | Only when a Vercel key exists; see DeepSeek timing below | `GET` with the key as Bearer token, no body |
+
+**DeepSeek timing:** both hosts are asked (each only if its key exists, whether or not that route is shown) at each usage refresh while a DeepSeek route is on screen, otherwise about every 10 minutes for the graphs, at most once a minute, and not while the PC is locked. A PC with no DeepSeek use on record is asked once per app start, and again if a DeepSeek route is on screen. With no DeepSeek route chosen for the dashboard or flyout, there are no background reads.
 
 **What never leaves your PC:**
 
