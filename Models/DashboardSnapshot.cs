@@ -10,6 +10,7 @@ namespace AgentsWinBar.Models;
 /// </summary>
 public sealed record DashboardSnapshot
 {
+    public DeepSeekUsage? DeepSeek { get; init; }
     public DateTime GeneratedAtUtc { get; init; }
     public DashboardSummary Summary { get; init; } = new();
     public IReadOnlyList<DashboardProvider> Providers { get; init; } = [];

@@ -28,6 +28,8 @@ public sealed class DashboardService : IDashboardService
     private readonly IGeminiSpendService? _geminiSpend;
     private ApiCreditsInfo? _apiCredits;
     private GeminiApiSpendInfo? _geminiApi;
+    private readonly IDeepSeekUsageService? _deepSeek;
+    private DeepSeekUsage? _usage;
     private int _billingGeneration;
     private BillingScope? _billingScope;
     private long _cachedHistoryRevision = -1;
@@ -41,7 +43,8 @@ public sealed class DashboardService : IDashboardService
 
     public DashboardService(ISettingsService settings, UsageHistoryStore history, UsageHistoryPersistence persistence,
         IActivityLog activity, ICodexBarService cli, ILogger<DashboardService> logger, TimeProvider? timeProvider = null,
-        ICostLedger? costLedger = null, IEarlyResetStore? earlyResetStore = null, IApiBillingService? apiBilling = null, IGeminiSpendService? geminiSpend = null)
+        ICostLedger? costLedger = null, IEarlyResetStore? earlyResetStore = null, IApiBillingService? apiBilling = null, IGeminiSpendService? geminiSpend = null,
+        IDeepSeekUsageService? deepSeek = null)
     {
         _settings = settings; _history = history; _persistence = persistence;
         _activity = activity; _cli = cli; _logger = logger; _clock = timeProvider ?? TimeProvider.System;
@@ -49,16 +52,19 @@ public sealed class DashboardService : IDashboardService
         _earlyResetStore = earlyResetStore;
         _apiBilling = apiBilling;
         _geminiSpend = geminiSpend;
+        _deepSeek = deepSeek;
     }
 
     public DashboardSnapshot GetSnapshot(IReadOnlyList<UsageData> providers, DateTime? lastRefreshUtc,
         DateTime? nextRefreshUtc = null, TimeSpan? effectiveRefreshInterval = null, RefreshCadence? refreshCadence = null)
     {
+        DeepSeekUsage? usage;
         string? version;
         bool? available;
         IReadOnlyList<UsageHistorySample> historySamples;
         lock (_gate)
         {
+            usage = _settings.Settings.DeveloperModeEnabled ? null : _usage;
             version = _cliVersion;
             available = _cliAvailable;
             historySamples = _history.GetSamplesSnapshot(ref _cachedHistoryRevision, ref _cachedHistorySamples);
@@ -78,6 +84,7 @@ public sealed class DashboardService : IDashboardService
             CostLedger = _costLedger,
             EarlyResetStore = _earlyResetStore,
             ApiCredits = CurrentApiCredits(),
+            DeepSeek = usage,
             GeminiApi = CurrentGeminiSpend()
         });
     }
@@ -132,7 +139,7 @@ public sealed class DashboardService : IDashboardService
     /// <summary>Independent of usage/CLI cost scans; all billing work runs away from the UI context.</summary>
     public async Task RefreshApiCreditsAsync(bool force, CancellationToken ct = default)
     {
-        if (_apiBilling == null && _geminiSpend == null) return;
+        if (_apiBilling == null && _geminiSpend == null && _deepSeek == null) return;
         int generation;
         BillingScope scope;
         lock (_gate) { generation = ++_billingGeneration; scope = CurrentBillingScope(); }
@@ -168,6 +175,23 @@ public sealed class DashboardService : IDashboardService
             catch (Exception)
             {
                 _logger.LogDebug("Background Gemini spend refresh did not complete");
+            }
+        }
+
+        if (_deepSeek != null && !scope.Developer)
+        {
+            try
+            {
+                var usage = await _deepSeek.GetAsync(ct).ConfigureAwait(false);
+                lock (_gate)
+                {
+                    if (!ct.IsCancellationRequested && generation == _billingGeneration)
+                        _usage = usage;
+                }
+            }
+            catch (Exception)
+            {
+                _logger.LogDebug("Background DeepSeek usage refresh did not complete");
             }
         }
     }

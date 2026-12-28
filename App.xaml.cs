@@ -386,6 +386,8 @@ public partial class App : Application
         services.AddSingleton<UsageHistoryPersistence>();
         services.AddSingleton<IActivityLog, ActivityLog>();
         services.AddSingleton<IEarlyResetStore, EarlyResetStore>();
+        if (testOverrides == null || testOverrides.ProfileRoot != null)
+            services.AddSingleton<IDeepSeekUsageService>(_ => new DeepSeekUsageService(testOverrides?.ProfileRoot));
         services.AddSingleton<IDashboardService, DashboardService>();
         services.AddSingleton<IToastNotifier, ToastNotifier>();
         // "Sign in" buttons: open the provider's own sign-in, then watch (only while one is pending) for the new sign-in

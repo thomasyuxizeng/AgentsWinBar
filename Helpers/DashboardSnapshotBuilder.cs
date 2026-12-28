@@ -9,6 +9,7 @@ public sealed record DashboardInputs
     public IReadOnlyList<UsageData> Providers { get; init; } = [];
     public AppSettings Settings { get; init; } = new();
     public ApiCreditsInfo? ApiCredits { get; init; }
+    public DeepSeekUsage? DeepSeek { get; init; }
     public GeminiApiSpendInfo? GeminiApi { get; init; }
     public IReadOnlyList<UsageHistorySample> HistorySamples { get; init; } = [];
     public long HistoryFileBytes { get; init; }
@@ -211,6 +212,7 @@ public static class DashboardSnapshotBuilder
             : settings.RefreshIntervalSeconds;
         return new DashboardSnapshot
         {
+            DeepSeek = inputs.DeepSeek,
             GeneratedAtUtc = now, Providers = providers,
             Summary = new DashboardSummary
             {
