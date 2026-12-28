@@ -135,7 +135,7 @@ internal static class DashboardFormat
 
     /// <summary>
     /// The provider header's one freshness line: "2m ago", or how old the numbers are when they are last-known ("3h old", beside the
-    /// warning mark). The exact times and the source are in the tooltip (<see cref="FreshnessTip"/>).
+    /// warning mark), and that they are an estimate. The exact times and the source are in the tooltip (<see cref="FreshnessTip"/>).
     /// </summary>
     public static string FreshnessLine(DashboardProvider? provider)
     {
@@ -143,7 +143,7 @@ internal static class DashboardFormat
         return provider.IsLoading ? "Refreshing…"
             : DashboardGlance.IsSignedOut(provider) && provider.Windows.Count == 0 ? string.Empty
             : DashboardGlance.OldReadingUtc(provider) is { } read ? StaleCaption.Old(read, DateTime.UtcNow)
-            : Ago(provider.FetchedAtUtc);
+            : provider.IsEstimate ? $"{Ago(provider.FetchedAtUtc)} · estimated" : Ago(provider.FetchedAtUtc);
     }
 
     /// <summary>Tooltip for the freshness line: exact times and the source.</summary>

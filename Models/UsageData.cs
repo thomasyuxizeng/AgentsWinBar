@@ -68,6 +68,9 @@ public record UsageData
     /// <summary>Session-only: the short mark on an additional account's logo in the strip and the overlay ("W" for "Work"); empty for the main account.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public string AccountMark { get; init; } = string.Empty;
+    /// <summary>Session-only: the percentages are worked out from local records, not reported by the provider.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsEstimate { get; init; }
     /// <summary>Indicates the final provider command failed with shell exit code 127.</summary>
     public bool CommandNotFound { get; init; }
     public bool IsLoading { get; init; }
@@ -168,6 +171,19 @@ public record UsageWindow
     [System.Text.Json.Serialization.JsonIgnore]
     public double? ResetFromUsedPercent { get; init; }
 
+    /// <summary>Session-only: the allowance is not known, so there is nothing to measure the use against: no bar and no percentage, only whether
+    /// the limit is reached (<see cref="Percent"/> 100).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool NoMeter { get; init; }
+
+    /// <summary>Session-only: the use counted in this window, when it was counted here.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public CountedUse? Counted { get; init; }
+
+    /// <summary>Session-only: further facts for the window's tooltip, one a line.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string Detail { get; init; } = string.Empty;
+
     /// <summary>
     /// How far through the window we are (0-100), or null if the window length or reset time is unknown.
     /// Compare with <see cref="Percent"/> to see whether usage is running ahead of or behind time.
@@ -194,6 +210,15 @@ public record UsageWindow
     public string ResetText =>
         Helpers.ResetTimeFormatter.Format(ResetAt, DateTime.UtcNow)
         ?? (string.IsNullOrWhiteSpace(ResetIn) ? string.Empty : ResetIn.Trim());
+}
+
+/// <summary>Requests and tokens counted in the records on this PC; at least that many when some could not be read.</summary>
+public sealed record CountedUse(long Requests, long Tokens, bool AtLeast)
+{
+    public string RequestsText => Requests.ToString("#,0", System.Globalization.CultureInfo.InvariantCulture) + More;
+    public string TokensText => Helpers.CostFormatter.Tokens(Tokens) + More;
+    public string Text => $"{RequestsText} {(Requests == 1 ? "request" : "requests")}, {TokensText} tokens";
+    private string More => AtLeast ? "+" : string.Empty;
 }
 
 /// <summary>

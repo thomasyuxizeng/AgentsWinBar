@@ -63,6 +63,10 @@ public sealed partial class DashboardProviderPanel : UserControl
     private readonly StackPanel _lastWeekFact;
     private readonly TextBlock _lastWeekValue;
     private string? _weekTip;
+    /// <summary>In place of a bar where the allowance is not known: what was counted.</summary>
+    private readonly StackPanel _countedFacts;
+    private readonly TextBlock _requestsValue;
+    private readonly TextBlock _tokensValue;
     private string _windowsLayout = string.Empty;
     private double _hostWidth;
     private bool _stacked;
@@ -92,6 +96,9 @@ public sealed partial class DashboardProviderPanel : UserControl
         _weekFacts = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 20, Margin = new Thickness(0, 6, 0, 0), Background = DashboardFormat.TransparentBrush };
         _weekFacts.Children.Add(_sessionsFact);
         _weekFacts.Children.Add(_lastWeekFact);
+        _countedFacts = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 20, Margin = new Thickness(0, 6, 0, 0), Background = DashboardFormat.TransparentBrush };
+        _countedFacts.Children.Add(Fact("Requests", out _requestsValue));
+        _countedFacts.Children.Add(Fact("Tokens", out _tokensValue));
         UpdateDetailsButton();
     }
 
@@ -458,6 +465,8 @@ public sealed partial class DashboardProviderPanel : UserControl
         ShowLimits(data);
         ShowWeek(data?.Week, own.FirstOrDefault(w => w.Kind == DashboardWindowKind.Weekly), oldReading);
 
+        ShowCounted(own.FirstOrDefault(w => !w.UsedPercentKnown)?.Counted);
+
         // Rows are only re-parented when the set of windows or the column split changes. The details toggle is applied in place,
         // so a row's meter is never unloaded in the middle of its reset animation.
         var layout = $"{split}|{Keys(own)}|{Keys(external)}|{data?.DisplayName}";
@@ -489,6 +498,7 @@ public sealed partial class DashboardProviderPanel : UserControl
             }
             foreach (var row in _rows.Values) if (row.Parent is Panel parent) parent.Children.Remove(row);
             if (_weekFacts.Parent is Panel weekParent) weekParent.Children.Remove(_weekFacts);
+            if (_countedFacts.Parent is Panel countedParent) countedParent.Children.Remove(_countedFacts);
             WindowsHost.Children.Clear();
             WindowsHost.ColumnDefinitions.Clear();
             _captions.Clear();
@@ -518,6 +528,7 @@ public sealed partial class DashboardProviderPanel : UserControl
             left.Children.Add(Captions(hasExternal && own.Count > 0 ? $"{ProviderIcons.GetDisplayName(DashboardLayoutPlanner.BaseProvider(data!.Id))} models"
                 : own.Count == 0 ? WindowTitles.ExternalGroup : string.Empty));
             AddRows(left, own);
+            left.Children.Add(_countedFacts);
             if (external.Count == 0) return;
             if (split)
             {
@@ -532,6 +543,13 @@ public sealed partial class DashboardProviderPanel : UserControl
         }
 
         static string Keys(IEnumerable<DashboardWindow> list) => string.Join(',', list.Select(w => $"{w.Key.Length}:{w.Key}"));
+    }
+
+    private void ShowCounted(CountedUse? counted)
+    {
+        DashboardFormat.SetText(_requestsValue, counted?.RequestsText ?? string.Empty);
+        DashboardFormat.SetText(_tokensValue, counted?.TokensText ?? string.Empty);
+        DashboardFormat.SetVisible(_countedFacts, counted != null);
     }
 
     private void ShowLimits(DashboardProvider? data)

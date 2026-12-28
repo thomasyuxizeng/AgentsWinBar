@@ -124,15 +124,15 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     private IReadOnlyList<AccountReading> MiniDisplayReadings(MiniDisplay display) => MiniDisplaySelection.Pick(
         ReadAccounts(), a => AccountKey.Provider(a.Key), a => a.AccountId, _settingsService.Settings.Providers, display)
-        .Concat(DeepSeekReadings(display)).ToList();
+        .Concat(ReadDeepSeek(DeepSeekDisplaySettings.PlaceOf(display))).ToList();
 
-    private IEnumerable<AccountReading> DeepSeekReadings(MiniDisplay display) =>
+    /// <summary>What the flyout shows: every account, then the DeepSeek routes chosen in Settings.</summary>
+    public IReadOnlyList<AccountReading> FlyoutReadings => [.. AccountReadings, .. ReadDeepSeek(DeepSeekPlace.Flyout)];
+
+    private IEnumerable<AccountReading> ReadDeepSeek(DeepSeekPlace place) =>
         _dashboardService == null || _settingsService.Settings.DeveloperModeEnabled ? []
-            : DeepSeekMini.Readings(_dashboardService.DeepSeek, _settingsService.Settings.DeepSeek.Routes(DeepSeekDisplaySettings.PlaceOf(display)), DateTimeOffset.UtcNow)
-                .Select(r => new AccountReading($"{r.Provider}:{r.AccountLabel}", null, r.AccountLabel ?? string.Empty, r));
-
-    /// <summary>The DeepSeek routes the flyout shows, as chosen in Settings; null before the first reading.</summary>
-    public DeepSeekUsage? DeepSeekFlyout => _dashboardService?.DeepSeek?.Only(_settingsService.Settings.DeepSeek.Flyout);
+            : DeepSeekReadings.For(_dashboardService.DeepSeek, _settingsService.Settings.DeepSeek.Routes(place), DateTimeOffset.UtcNow)
+                .Select(r => new AccountReading(r.Provider, null, r.AccountLabel ?? string.Empty, r));
 
     private IEnumerable<AccountReading> ReadAccounts()
     {
@@ -1126,7 +1126,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         OnPropertyChanged(nameof(StripReadings));
         OnPropertyChanged(nameof(OverlayReadings));
-        OnPropertyChanged(nameof(DeepSeekFlyout));
+        OnPropertyChanged(nameof(FlyoutReadings));
         ApiCreditsRefreshed?.Invoke(this, EventArgs.Empty);
     }
 

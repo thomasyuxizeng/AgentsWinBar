@@ -52,6 +52,12 @@ public static class CardNarration
                 return;
             }
             var reset = window.ResetText;
+            if (window.NoMeter)
+            {
+                parts.Add($"{title} {(UsageThresholds.IsAtLimit(window.Percent) ? "at limit" : "limit not known")}" + (reset.Length > 0 ? $", {char.ToLowerInvariant(reset[0])}{reset[1..]}" : string.Empty)
+                    + (window.Counted is { } counted ? $", {counted.Text}" : string.Empty));
+                return;
+            }
             // The card's forecast, in words; an old reading says nothing about the pace since
             var pace = oldReading != null ? new(PaceKind.Unknown) : PaceCalculator.Project(window.Percent, window.WindowMinutes, window.ResetAt, nowUtc);
             parts.Add($"{title} {window.PercentText} used" + (reset.Length > 0 ? $", {char.ToLowerInvariant(reset[0])}{reset[1..]}" : string.Empty)

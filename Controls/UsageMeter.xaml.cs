@@ -99,6 +99,7 @@ public sealed partial class UsageMeter : UserControl
     /// <summary>Everything the bar draws of one window's line.</summary>
     public void Show(WindowLine line)
     {
+        Views.DashboardFormat.SetVisible(this, line.HasMeter);
         // The tooltip and the colour first: each property redraws only what changed
         Tip = line.BarTip;
         Accent = line.Accent;

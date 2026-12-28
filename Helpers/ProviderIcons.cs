@@ -33,7 +33,7 @@ internal static class ProviderIcons
     public static string GetDisplayName(string provider)
     {
         provider = BaseProvider(provider);
-        return provider == DeepSeekMini.Id ? "DeepSeek" : provider.Length == 0 ? "?" : char.ToUpperInvariant(provider[0]) + provider[1..];
+        return provider == DeepSeekReadings.Id ? "DeepSeek" : provider.Length == 0 ? "?" : char.ToUpperInvariant(provider[0]) + provider[1..];
     }
 
     /// <summary>The display name with the account label of an additional account: "Gemini · Work".</summary>
@@ -45,5 +45,5 @@ internal static class ProviderIcons
 
     /// <summary>The provider id of an account key ("gemini:&lt;id&gt;" is "gemini"); other ids lower-cased.</summary>
     public static string BaseProvider(string provider) =>
-        AccountKey.IsAdditional(provider) ? AccountKey.Provider(provider) : provider.ToLowerInvariant();
+        AccountKey.IsAdditional(provider) ? AccountKey.Provider(provider) : DeepSeekReadings.IsDeepSeek(provider) ? DeepSeekReadings.Id : provider.ToLowerInvariant();
 }

@@ -714,7 +714,7 @@ public sealed partial class OverlayWindow : Window
             SessionAccent = first?.Accent ?? WindowAccent.None,
             WeeklyAccent = second?.Accent ?? WindowAccent.None,
             WeeklyText = secondCell.Text,
-            SecondVisibility = DeepSeekMini.HasOneBar(data) ? Visibility.Collapsed : Visibility.Visible
+            SecondVisibility = DeepSeekReadings.HasOneBar(data, second) ? Visibility.Collapsed : Visibility.Visible
         };
     }
 

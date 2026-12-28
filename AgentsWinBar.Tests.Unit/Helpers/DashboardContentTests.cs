@@ -160,6 +160,7 @@ public class DashboardContentTests
                 : type == typeof(DateTime) ? new DateTime(2026, 10, 5, 0, 0, 0, DateTimeKind.Utc)
                 : type == typeof(DateOnly) ? new DateOnly(2026, 10, 5)
                 : type == typeof(WeekOutlook) ? new WeekOutlook(1, false, null)
+                : type == typeof(CountedUse) ? new CountedUse(1, 1, false)
                 : type.IsEnum ? Enum.GetValues(type).GetValue(1)!
                 : type.IsGenericType && type.GetGenericTypeDefinition() == typeof(IReadOnlyList<>)
                     ? OneItem(type.GetGenericArguments()[0])

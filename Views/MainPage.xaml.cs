@@ -75,8 +75,6 @@ public sealed partial class MainPage : Page
         if (!visible) return;
         ViewModel.UpdateLastUpdatedText();
         LastUpdatedText.Text = ViewModel.LastUpdatedText;
-        // Its times count down, and a block or a window can have ended while the flyout was closed
-        UpdateDeepSeek();
         if (Interlocked.Exchange(ref _slotsDirty, 0) != 0) SyncSlots();
         if (Interlocked.Exchange(ref _uiDirty, 0) != 0) UpdateUI();
     }
@@ -89,7 +87,6 @@ public sealed partial class MainPage : Page
         Interlocked.Exchange(ref _slotsDirty, 0);
         Interlocked.Exchange(ref _uiDirty, 0);
         SyncSlots();
-        UpdateDeepSeek();
         UpdateUI();
     }
 
@@ -115,7 +112,7 @@ public sealed partial class MainPage : Page
         try
         {
             // Every account of every provider, main accounts first ("Gemini", then "Gemini · Work")
-            var providers = ViewModel.AccountReadings.Select(a => a.Reading).ToList();
+            var providers = ViewModel.FlyoutReadings.Select(a => a.Reading).ToList();
             InPlaceRow.Apply(Slots, providers.Select(p => new ProviderSlot { Provider = p.Provider, Data = p }).ToList(),
                 slot => slot.Provider);
             UpdateEmpty();
@@ -129,14 +126,9 @@ public sealed partial class MainPage : Page
     private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         // An additional account's reading changes without touching Providers
-        if (e.PropertyName == nameof(MainViewModel.AccountReadings))
+        if (e.PropertyName is nameof(MainViewModel.AccountReadings) or nameof(MainViewModel.FlyoutReadings))
         {
             OnProvidersChanged(sender, new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
-            return;
-        }
-        if (e.PropertyName == nameof(MainViewModel.DeepSeekFlyout) && _isFlyoutVisible)
-        {
-            UpdateDeepSeek();
             return;
         }
         if (e.PropertyName is nameof(MainViewModel.StripReadings) or nameof(MainViewModel.OverlayReadings)) return;
@@ -167,39 +159,22 @@ public sealed partial class MainPage : Page
         LastUpdatedText.Text = ViewModel.LastUpdatedText;
     }
 
-    private void UpdateDeepSeek()
-    {
-        try
-        {
-            DeepSeek.Update(ViewModel.DeepSeekFlyout);
-            // The gap between the provider cards, only when there are any above
-            DeepSeek.Margin = new Thickness(0, Slots.Count > 0 ? 8 : 0, 0, 0);
-            UpdateEmpty();
-        }
-        catch (Exception ex)
-        {
-            App.Services.GetRequiredService<ILogger<MainPage>>().LogError(ex, "Updating the DeepSeek card failed");
-        }
-    }
-
-    private void OnDeepSeekClicked(object? sender, EventArgs e) => DashboardRequested?.Invoke(this, EventArgs.Empty);
-
     private void UpdateEmpty() =>
-        EmptyPanel.Visibility = Slots.Count == 0 && !DeepSeek.HasRows && !ViewModel.IsLoading && ErrorPanel.Visibility == Visibility.Collapsed
+        EmptyPanel.Visibility = Slots.Count == 0 && !ViewModel.IsLoading && ErrorPanel.Visibility == Visibility.Collapsed
             ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>Raised after layout when the cards' total height changed (a card added, removed, or grown by new data).</summary>
     internal event EventHandler? CardsHeightChanged;
 
     /// <summary>True once the cards have been laid out with content (before that their height says nothing).</summary>
-    internal bool CardsMeasured => Cards.ActualHeight > 0;
+    internal bool CardsMeasured => ProvidersItemsControl.ActualHeight > 0;
 
     /// <summary>
     /// The page height in DIPs that shows every card without scrolling: the cards at their natural height (the scroll
     /// viewer measures them unconstrained), the margin around them, and the footer.
     /// </summary>
     internal double FullHeight() =>
-        Cards.Margin.Top + Cards.ActualHeight + Cards.Margin.Bottom + Footer.ActualHeight;
+        ProvidersItemsControl.Margin.Top + ProvidersItemsControl.ActualHeight + ProvidersItemsControl.Margin.Bottom + Footer.ActualHeight;
 
     private void OnCardsSizeChanged(object sender, SizeChangedEventArgs e)
     {

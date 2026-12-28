@@ -298,7 +298,7 @@ public class MainViewModelTests
     public async Task SettingsChanged_WhenDeepSeekIsOnTheStrip_ReadsItAndShowsItThereOnly()
     {
         var usage = new DeepSeekUsage(DateTimeOffset.UtcNow, [new(DeepSeekRoute.Vercel, DeepSeekSourceState.Available, true, null, null,
-            [new(DeepSeekWindowKind.BillingMonth, null, null, true, null, new(DeepSeekUnit.Usd, 5, 50))])]);
+            [new(DeepSeekWindowKind.BillingMonth, null, null, true, new(1, 1, 0, 0, 0, 0), new(DeepSeekUnit.Usd, 5, 50))])]);
         var done = Signal();
         var dashboard = new Mock<IDashboardService>();
         dashboard.Setup(s => s.RefreshDeepSeekAsync(It.IsAny<CancellationToken>()))
@@ -319,7 +319,7 @@ public class MainViewModelTests
 
         _viewModel.StripReadings.Single().Reading.ExtraWindows.Single().Window.Percent.Should().Be(10);
         _viewModel.OverlayReadings.Should().BeEmpty();
-        _viewModel.DeepSeekFlyout!.Routes.Should().BeEmpty();
+        _viewModel.FlyoutReadings.Should().BeEmpty();
     }
 
     [TestMethod]

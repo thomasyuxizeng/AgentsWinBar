@@ -64,7 +64,7 @@ public sealed partial class ProviderDetailPage : Page
     {
         if (!ReferenceEquals(Frame?.Content, this)) return;   // left the page before its turn came
         // Every account's reading, so a page opened for an additional account follows that account
-        var latest = _viewModel?.AccountReadings.FirstOrDefault(a => a.Key == _data?.Provider)?.Reading;
+        var latest = _viewModel?.FlyoutReadings.FirstOrDefault(a => a.Key == _data?.Provider)?.Reading;
         if (latest != null) { _data = latest; UpdateUI(); }
         else if (AccountKey.IsAdditional(_data?.Provider))
             BackRequested?.Invoke(this, EventArgs.Empty);
@@ -72,7 +72,7 @@ public sealed partial class ProviderDetailPage : Page
 
     private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName != nameof(ViewModels.MainViewModel.AccountReadings)) return;
+        if (e.PropertyName is not (nameof(ViewModels.MainViewModel.AccountReadings) or nameof(ViewModels.MainViewModel.FlyoutReadings))) return;
         _followReading.Request();
     }
 
@@ -149,7 +149,7 @@ public sealed partial class ProviderDetailPage : Page
         foreach (var (key, title, window, locked) in windows)
             _cards[key].Show(
                 Helpers.WindowLine.For(title, window, now, EarlyDetailFor(earlyResets, key), oldReadingUtc: oldReading, locked: locked) with { Title = Helpers.WindowTitles.InGroup(title) }, window,
-                Helpers.BurndownBuilder.Build(_history?.Get(data.Provider, key) ?? [], window, now, forecast: oldReading == null));
+                Helpers.DeepSeekReadings.IsDeepSeek(data.Provider) ? null : Helpers.BurndownBuilder.Build(_history?.Get(data.Provider, key) ?? [], window, now, forecast: oldReading == null));
         DashboardFormat.SetVisible(LimitsSection, windows.Count > 0 && Limits.Show(data.SpendLimit, data.BankedResets, now, oldReading));
         LimitsSection.Opacity = WindowsHost.Opacity = oldReading != null ? DashboardFormat.OldNumbersOpacity : 1;
         DashboardFormat.SetVisible(WindowsHost, windows.Count > 0);
@@ -268,6 +268,7 @@ public sealed partial class ProviderDetailPage : Page
         "gemini" => "Gemini",
         "cursor" => "Cursor",
         "copilot" => "Copilot",
+        Helpers.DeepSeekReadings.Id => "DeepSeek",
         _ => provider
     };
 }

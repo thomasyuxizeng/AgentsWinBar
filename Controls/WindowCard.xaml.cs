@@ -9,12 +9,15 @@ public sealed partial class WindowCard : UserControl
 {
     public WindowCard() => InitializeComponent();
 
-    public void Show(WindowLine line, UsageWindow window, BurndownSeries history)
+    /// <param name="history">Null where no history is kept: the chart is left out.</param>
+    public void Show(WindowLine line, UsageWindow window, BurndownSeries? history)
     {
         Header.Line = line;
         Meter.Show(line);
         Meter.ResetFromPercent = window.ResetFromUsedPercent;
         Meter.ResetDetectedAtUtc = window.ResetDetectedAtUtc;
+        Views.DashboardFormat.SetVisible(History, history != null);
+        if (history == null) return;
         History.Accent = line.Accent;
         History.Series = history;
     }

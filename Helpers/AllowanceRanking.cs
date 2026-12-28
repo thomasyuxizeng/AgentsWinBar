@@ -52,7 +52,7 @@ public static class AllowanceRanking
             var known = provider.Windows.Where(w => w.UsedPercentKnown).ToList();
             var external = known.Where(IsExternal).ToList();
             // A window for one model ("Fable only") limits that model, not the account: it counts only when nothing else is known
-            var own = known.Where(w => w.Kind is DashboardWindowKind.Session or DashboardWindowKind.Weekly).ToList();
+            var own = known.Where(w => w.Kind is DashboardWindowKind.Session or DashboardWindowKind.Weekly || w.Title == WindowTitles.Monthly).ToList();
             if (own.Count == 0) own = known.Where(w => !IsExternal(w)).ToList();
             var oldReading = DashboardGlance.OldReadingUtc(provider);
             if (own.Count > 0) allowances.Add(Build(provider.Id, provider.DisplayName, own, now, oldReading));

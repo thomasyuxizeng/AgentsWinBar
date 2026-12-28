@@ -1,28 +1,23 @@
 # DeepSeek meters
 
-The routes can be shown in four places, each with its own choice of routes (`AppSettings.DeepSeek`, the DeepSeek card in Settings). By default the dashboard shows Vercel and the other places nothing.
+Each route is shown as an account of a provider named DeepSeek ("DeepSeek · Vercel", plan "Token Pass"), with the same controls as every other account. `Helpers/DeepSeekReadings` turns the records into one `UsageData` per route, judged against the current time instead of `AsOfUtc`.
 
-| Place | Shows |
+`AppSettings.DeepSeek` holds the routes shown in each place, chosen on the DeepSeek card in Settings. By default the dashboard shows Vercel and the other places nothing.
+
+| Place | Notes |
 | --- | --- |
-| Dashboard | `Controls/DeepSeekCard`, full width between the top cards and the provider cards, independent of which providers are signed in. |
-| Flyout | `Controls/DeepSeekFlyoutCard`, under the provider cards. It opens the dashboard. |
-| Taskbar strip and overlay | A reading per route (`Helpers/DeepSeekMini`), drawn like any provider's. Only dl.new and Vercel, as these displays are only bars. The initial of the route is beside the logo when a display has two. |
+| Dashboard | A provider card per route, also in Where to work next, Needs attention and Arrange view. Not in Graphs, as no history is kept of the estimates. |
+| Flyout | A provider card per route, headed by the route's name alone, and its detail page without charts. |
+| Taskbar strip and overlay | Only dl.new and Vercel (`Models/DeepSeekDisplay.CanShow`), as these displays are only bars. The initial of the route is beside the logo when a display has two. |
 
 `MainViewModel.RefreshDeepSeek` reads the records with each usage refresh and when the dashboard or flyout opens, and only while a place on screen shows a route. A null reading means none yet or developer mode.
 
-`Helpers/DeepSeekLine` turns the snapshot into the card's rows, one per window, judged against the current time instead of `AsOfUtc`. The route's name and block are on its first row only.
+- An estimated percentage puts "estimated" on the card's freshness line. The tooltip of each window has the amounts, the counts and whether the reset time is estimated.
+- A window without a known allowance (`UsageWindow.NoMeter`) has "—" and no bar, with its requests and tokens under the row.
+- During an active recorded block the window is at its limit, and its reset is the end of the block. The record does not name the window: for Vercel a block of up to five hours counts as the five-hour window, a longer one as the month.
+- A window whose reset has passed since the reading starts empty.
 
-| Column | Shows |
-| --- | --- |
-| Bar and Used | The estimated percentage. "At limit" and a full bar during an active recorded block, for a route with one window. No bar when the allowance is unknown, also at the limit. |
-| Of allowance | The estimated use of the allowance. |
-| Counted on this PC: Requests, Tokens | Measured counts. |
-| Resets in | Time to the window's reset. |
-| Blocked until | Local time in red, "—" with no active block on record, "Unknown" when the block records could not be read. |
-
-`~` comes before every estimated figure or time, and `+` after a count from incomplete records. Unknown values are "—". A window whose reset has passed since the reading drops its numbers. Tooltips have every fact in full. A narrower card leaves out Of allowance and Requests, then Tokens and the bars.
-
-## Rows in display order
+## Routes in display order
 
 | Route | Measured locally | Estimated or inferred |
 | --- | --- | --- |
@@ -33,7 +28,7 @@ The routes can be shown in four places, each with its own choice of routes (`App
 
 `Measured` holds local counts. `Estimate` holds derived usage, allowance and percentage. `TimingEstimated` flags reconstructed timing. The dl.new schedule is contractual. Last hits are recorded times. `UntilEstimated` distinguishes tracker guesses from reported retry times. A recorded active block takes precedence over any percentage. Suppress expired blocks even between reads and retain the last hit. Never infer availability from the absence of a hit.
 
-If a source is unavailable, omit its figures and preserve any independent limit information. Distinguish missing limit data from an empty tracker. Mark partial counts and their estimates as incomplete. Avoid presenting missing values as zero. Hide the card when all routes lack both usage and hit records.
+If a source is unavailable, omit its figures and preserve any independent limit information. Distinguish missing limit data from an empty tracker. Mark partial counts and their estimates as incomplete. Avoid presenting missing values as zero. Show no route when all of them lack both usage and hit records.
 
 ## Local sources and limitations
 

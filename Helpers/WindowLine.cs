@@ -37,6 +37,9 @@ public sealed record WindowLine(string Title, string Percent, string Reset, Pace
     /// <summary>What the percentage is of, beside the name where there is room ("$42.10 of $100.00"); empty for a usage window.</summary>
     public string Note { get; init; } = string.Empty;
 
+    /// <summary>False when the allowance is not known: there is nothing to measure against, so no bar.</summary>
+    public bool HasMeter { get; init; } = true;
+
     public const string NoValue = "—";
 
     public static readonly WindowLine Empty = new(string.Empty, string.Empty, string.Empty, PaceMark.None, string.Empty, 0, -1, string.Empty, false, string.Empty);
@@ -51,12 +54,14 @@ public sealed record WindowLine(string Title, string Percent, string Reset, Pace
     public static WindowLine For(string title, UsageWindow window, DateTime nowUtc, string earlyDetail = "", bool countdown = true, DateTime? oldReadingUtc = null,
         WindowLock? locked = null) =>
         Build(title, window.Percent, window.WindowMinutes, window.ResetAt, window.ResetIn,
-            PaceCalculator.Project(window.Percent, window.WindowMinutes, window.ResetAt, nowUtc), nowUtc, earlyDetail, null, countdown, oldReadingUtc, locked)
-            with { Accent = WindowAccents.FromTitle(title) };
+            window.NoMeter ? new PaceProjection(PaceKind.Unknown) : PaceCalculator.Project(window.Percent, window.WindowMinutes, window.ResetAt, nowUtc),
+            nowUtc, earlyDetail, null, countdown, oldReadingUtc, locked, !window.NoMeter, window.Detail)
+            with { Accent = WindowAccents.FromTitle(title), Note = window is { NoMeter: true, Counted: { } counted } ? $"{counted.RequestsText} requests" : string.Empty };
 
     public static WindowLine For(DashboardWindow window, DateTime nowUtc, DateTime? oldReadingUtc = null) =>
         Build(window.Title, window.UsedPercent, window.WindowMinutes, window.ResetsAtUtc, window.ResetText, window.Pace, nowUtc,
-            EarlyResetDisplay.Detail(window.EarlyResetAtUtc, window.EarlyResetFromPercent, window.EarlyResetToPercent, nowUtc), window.LastChangedAtUtc, true, oldReadingUtc, window.Lock) with { Accent = window.Accent };
+            EarlyResetDisplay.Detail(window.EarlyResetAtUtc, window.EarlyResetFromPercent, window.EarlyResetToPercent, nowUtc), window.LastChangedAtUtc, true, oldReadingUtc, window.Lock,
+            window.UsedPercentKnown, window.Detail) with { Accent = window.Accent };
 
     /// <summary>The Claude API credits as a window that runs over the billing cycle (whole UTC days), so their forecast is made and drawn like any other.</summary>
     public static WindowLine For(ApiCreditsInfo credits, DateTime nowUtc) => For("API credits", new UsageWindow
@@ -84,10 +89,12 @@ public sealed record WindowLine(string Title, string Percent, string Reset, Pace
     }
 
     private static WindowLine Build(string title, double usedPercent, int minutes, DateTime? resetsAt, string? resetWords, PaceProjection pace,
-        DateTime nowUtc, string earlyDetail, DateTime? movedAt, bool countdown, DateTime? oldReadingUtc, WindowLock? locked)
+        DateTime nowUtc, string earlyDetail, DateTime? movedAt, bool countdown, DateTime? oldReadingUtc, WindowLock? locked, bool metered = true, string detail = "")
     {
         var used = double.IsFinite(usedPercent) ? Math.Max(0, usedPercent) : 0;
-        var percent = $"{used:F0}%";
+        var percent = metered ? $"{used:F0}%" : NoValue;
+        // Of a window that is not measured only its reset matters
+        if (!metered) minutes = 0;
         var read = oldReadingUtc is { } readAt ? $"Read: {StaleCaption.Age(readAt, nowUtc)}" : null;
         var beforeReset = IsFromBeforeReset(resetsAt, minutes, nowUtc, oldReadingUtc);
         if (beforeReset && locked == null)
@@ -126,12 +133,14 @@ public sealed record WindowLine(string Title, string Percent, string Reset, Pace
         };
         string Tip(string? paceOrMarker) => string.Join('\n', new[]
         {
-            $"{title}: {(beforeReset ? "reset since the last reading" : percent + " used")}{(mark switch { PaceMark.AtLimit => ", at limit", PaceMark.Locked => ", locked (weekly limit used up)", _ => string.Empty })}",
+            !metered && !beforeReset ? $"{title}: {(mark switch { PaceMark.AtLimit => "at limit", PaceMark.Locked => "locked (weekly limit used up)", _ => "size of the limit not known" })}"
+                : $"{title}: {(beforeReset ? "reset since the last reading" : percent + " used")}{(mark switch { PaceMark.AtLimit => ", at limit", PaceMark.Locked => ", locked (weekly limit used up)", _ => string.Empty })}",
             resetsAt is { } at ? $"{(locked != null ? "Unlocks" : "Resets")}: {(countdown ? $"{(reset == "now" ? reset : "in " + reset)} · " : string.Empty)}{When(at, TimeZoneInfo.Local)}"
                 : reset.Length > 0 ? $"Resets: {reset}" : null,
             paceOrMarker,
             minutes <= 0 ? null : elapsed is { } gone ? $"Time: {gone:F0}% of {Length(minutes)} gone" : $"Window: {Length(minutes)}",
             movedAt is { } moved ? $"Last change: {StaleCaption.Age(moved, nowUtc)}" : null,
+            detail,
             read,
             earlyDetail
         }.Where(l => !string.IsNullOrEmpty(l)));
@@ -139,7 +148,7 @@ public sealed record WindowLine(string Title, string Percent, string Reset, Pace
         return new WindowLine(title, percent, shortReset.Length > 0 ? shortReset : NoValue, mark, atReset, used,
             mark switch { PaceMark.RunsOut => 100, PaceMark.Forecast => Math.Round(forecast.ProjectedUsedAtReset), _ => -1 },
             elapsed is { } share ? $"{share:F0}%" : NoValue, earlyDetail.Length > 0,
-            Tip(paceLine), TimePercent: elapsed is { } passed ? Math.Round(passed, 1) : -1) { BarTip = Tip(markerLine), Emphasis = ChipRule.For(mark, forecast.MinutesToLimit),
+            Tip(paceLine), TimePercent: elapsed is { } passed ? Math.Round(passed, 1) : -1) { BarTip = Tip(markerLine), HasMeter = metered, Emphasis = ChipRule.For(mark, forecast.MinutesToLimit),
             LimitPercent = mark == PaceMark.RunsOut ? Math.Round(100 - forecast.MinutesBeforeReset / minutes * 100, 1) : -1 };
     }
 

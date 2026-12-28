@@ -10,7 +10,6 @@ namespace AgentsWinBar.Models;
 /// </summary>
 public sealed record DashboardSnapshot
 {
-    public DeepSeekUsage? DeepSeek { get; init; }
     public DateTime GeneratedAtUtc { get; init; }
     public DashboardSummary Summary { get; init; } = new();
     public IReadOnlyList<DashboardProvider> Providers { get; init; } = [];
@@ -114,6 +113,8 @@ public sealed record DashboardProvider
     public DateTime? LastSuccessfulStatusFetchUtc { get; init; }
     public TimeSpan? StaleAge { get; init; }
     public string? Error { get; init; }
+    /// <summary>The percentages are worked out from local records, not reported by the provider.</summary>
+    public bool IsEstimate { get; init; }
     public bool AuthRequired { get; init; }
     public string? AuthHint { get; init; }
     /// <summary>The stored sign-in expired; the provider's own tool can renew it, or a new sign-in replaces it.</summary>
@@ -167,10 +168,15 @@ public sealed record DashboardWindow
     public double UsedPercent { get; init; }
 
     /// <summary>
-    /// False when the provider reported no finite percent (<see cref="UsedPercent"/> is then shown as 0): the pace
+    /// False when the provider reported no finite percent or the allowance is not known: there is no bar, and the pace
     /// stays unknown, also when the clock tick recomputes it.
     /// </summary>
     public bool UsedPercentKnown { get; init; } = true;
+
+    /// <summary>The use counted in this window, when it was counted on this PC.</summary>
+    public CountedUse? Counted { get; init; }
+    /// <summary>Further facts for the window's tooltip, one a line.</summary>
+    public string Detail { get; init; } = string.Empty;
 
     /// <summary>How far through the window we are (0-100), or null when unknown.</summary>
     public double? ElapsedPercent { get; init; }

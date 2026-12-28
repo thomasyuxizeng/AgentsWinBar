@@ -21,12 +21,12 @@ public sealed partial class DeepSeekSettingsCard : UserControl
     public DeepSeekSettingsCard()
     {
         InitializeComponent();
-        Logo.Data = ProviderIcons.GetGeometry(DeepSeekMini.Id);
+        Logo.Data = ProviderIcons.GetGeometry(DeepSeekReadings.Id);
         foreach (var route in Enum.GetValues<DeepSeekRoute>())
         {
             var row = Matrix.RowDefinitions.Count;
             Matrix.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            Add(new TextBlock { Text = DeepSeekLine.RouteName(route), FontSize = 13, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis }, row, 0);
+            Add(new TextBlock { Text = DeepSeekReadings.RouteName(route), FontSize = 13, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis }, row, 0);
             for (var i = 0; i < Places.Length; i++)
             {
                 var place = Places[i];
@@ -37,7 +37,7 @@ public sealed partial class DeepSeekSettingsCard : UserControl
                 }
                 // Without content, so only the box itself: it sits in the middle under its caption
                 var box = new CheckBox { MinWidth = 0, Width = 20, Padding = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Center };
-                AutomationProperties.SetName(box, $"{DeepSeekLine.RouteName(route)} on the {Name(place)}");
+                AutomationProperties.SetName(box, $"{DeepSeekReadings.RouteName(route)} on the {Name(place)}");
                 box.Checked += (_, _) => OnToggled(place, route, true);
                 box.Unchecked += (_, _) => OnToggled(place, route, false);
                 _boxes.Add((box, place, route));

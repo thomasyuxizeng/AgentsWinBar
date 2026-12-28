@@ -72,7 +72,9 @@ public sealed class DashboardService : IDashboardService
         catch (Exception ex) { _logger.LogDebug(ex, "History file size unavailable"); }
         return DashboardSnapshotBuilder.Build(new DashboardInputs
         {
-            Providers = providers, Settings = _settings.Settings, HistorySamples = historySamples,
+            Providers = DeepSeek is { } deepSeek
+                ? [.. providers, .. DeepSeekReadings.For(deepSeek, _settings.Settings.DeepSeek.Dashboard, _clock.GetUtcNow())] : providers,
+            Settings = _settings.Settings, HistorySamples = historySamples,
             HistoryFileBytes = bytes, NowUtc = _clock.GetUtcNow().UtcDateTime, LastRefreshUtc = lastRefreshUtc,
             NextRefreshUtc = nextRefreshUtc, EffectiveRefreshInterval = effectiveRefreshInterval,
             RefreshCadence = refreshCadence ?? RefreshCadence.None,
@@ -82,7 +84,6 @@ public sealed class DashboardService : IDashboardService
             CostLedger = _costLedger,
             EarlyResetStore = _earlyResetStore,
             ApiCredits = CurrentApiCredits(),
-            DeepSeek = DeepSeek?.Only(_settings.Settings.DeepSeek.Dashboard),
             GeminiApi = CurrentGeminiSpend()
         });
     }

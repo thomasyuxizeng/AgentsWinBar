@@ -26,7 +26,4 @@ public sealed record DeepSeekMeter(DeepSeekRoute Route, DeepSeekSourceState Usag
     bool LimitSourceAvailable, DeepSeekLimit? LastLimit, DateTimeOffset? BlockedUntilUtc,
     IReadOnlyList<DeepSeekWindow> Windows);
 
-public sealed record DeepSeekUsage(DateTimeOffset AsOfUtc, IReadOnlyList<DeepSeekMeter> Routes)
-{
-    public DeepSeekUsage Only(IReadOnlyCollection<DeepSeekRoute> routes) => this with { Routes = Routes.Where(r => routes.Contains(r.Route)).ToList() };
-}
+public sealed record DeepSeekUsage(DateTimeOffset AsOfUtc, IReadOnlyList<DeepSeekMeter> Routes);

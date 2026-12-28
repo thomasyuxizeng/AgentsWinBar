@@ -9,7 +9,6 @@ public sealed record DashboardInputs
     public IReadOnlyList<UsageData> Providers { get; init; } = [];
     public AppSettings Settings { get; init; } = new();
     public ApiCreditsInfo? ApiCredits { get; init; }
-    public DeepSeekUsage? DeepSeek { get; init; }
     public GeminiApiSpendInfo? GeminiApi { get; init; }
     public IReadOnlyList<UsageHistorySample> HistorySamples { get; init; } = [];
     public long HistoryFileBytes { get; init; }
@@ -110,7 +109,8 @@ public static class DashboardSnapshotBuilder
                 var suffix = 2;
                 while (!keys.Add(key)) key = $"{historyKey}#{suffix++}";
                 var percent = double.IsFinite(window.Percent) ? Math.Max(0, window.Percent) : 0;
-                var pace = double.IsFinite(window.Percent)
+                var known = double.IsFinite(window.Percent) && !window.NoMeter;
+                var pace = known
                     ? PaceCalculator.Project(percent, window.WindowMinutes, window.ResetAt, now)
                     : new PaceProjection(PaceKind.Unknown);
                 var windowReset = resetsByWindow[historyKey].OrderByDescending(r => r.DetectedAtUtc).FirstOrDefault();
@@ -119,7 +119,7 @@ public static class DashboardSnapshotBuilder
                     Key = key, Kind = kind, Title = title,
                     Accent = kind is DashboardWindowKind.Session or DashboardWindowKind.Weekly
                         ? WindowAccent.None : WindowAccents.FromTitle(title),
-                    UsedPercent = percent, UsedPercentKnown = double.IsFinite(window.Percent),
+                    UsedPercent = percent, UsedPercentKnown = known, Counted = window.Counted, Detail = window.Detail,
                     ElapsedPercent = ResetTimeFormatter.ElapsedPercent(window.ResetAt, window.WindowMinutes, now),
                     WindowMinutes = window.WindowMinutes, ResetsAtUtc = Utc(window.ResetAt),
                     ResetText = ResetTimeFormatter.Format(window.ResetAt, now) ?? window.ResetIn?.Trim() ?? string.Empty,
@@ -170,11 +170,11 @@ public static class DashboardSnapshotBuilder
             {
                 // An additional account's id is its key ("gemini:<id>"): named after its provider plus the user's label
                 Id = id, DisplayName = WithAccount(baseId switch
-                { "claude" => "Claude", "codex" => "Codex", "gemini" => "Gemini", _ => id }, data.AccountLabel),
+                { "claude" => "Claude", "codex" => "Codex", "gemini" => "Gemini", _ => DeepSeekReadings.IsDeepSeek(id) ? "DeepSeek" : id }, data.AccountLabel),
                 Plan = PlanNameFormatter.Display(data.Plan), Source = data.Status, ServiceStatus = data.ServiceStatus,
                 IncidentTitle = incidentTitle, IncidentUpdateText = incidentUpdateText,
                 IncidentUpdateAtUtc = incidentUpdateAtUtc,
-                IsLoading = data.IsLoading,
+                IsLoading = data.IsLoading, IsEstimate = data.IsEstimate,
                 AuthRequired = data.AuthRequired,
                 AuthHint = AccountKey.IsValidProvider(id) ? data.AuthRequired ? AuthFailureDetector.GetSignInHint(id)
                     : data.SignInExpired ? SignInStatus.Text(id, SignInState.Expired) : null : null,
@@ -212,7 +212,6 @@ public static class DashboardSnapshotBuilder
             : settings.RefreshIntervalSeconds;
         return new DashboardSnapshot
         {
-            DeepSeek = inputs.DeepSeek,
             GeneratedAtUtc = now, Providers = providers,
             Summary = new DashboardSummary
             {

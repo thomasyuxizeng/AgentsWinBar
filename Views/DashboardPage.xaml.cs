@@ -115,7 +115,6 @@ public sealed partial class DashboardPage : Page
         CloseArrangeView();
         Allowances.Cleanup();
         Spend.Cleanup();
-        DeepSeek.Cleanup();
         TopGrid.Children.Clear();
 
         SetBusy(false);
@@ -190,7 +189,6 @@ public sealed partial class DashboardPage : Page
         _snapshot = snapshot;
         UpdateSubtitle(snapshot.Summary);
         UpdateSummary(snapshot);
-        DeepSeek.Update(snapshot.DeepSeek);
         if (DiagnosticsExpander.IsExpanded)
         {
             _pendingDiagnostics = null;
@@ -214,7 +212,6 @@ public sealed partial class DashboardPage : Page
         _snapshot = updated;
         UpdateSubtitle(updated.Summary);
         UpdateSummary(updated);
-        DeepSeek.Update(updated.DeepSeek);
         foreach (var provider in updated.Providers)
         {
             if (_panels.TryGetValue(provider.Id, out var panel))
@@ -272,7 +269,6 @@ public sealed partial class DashboardPage : Page
     {
         if (_disposed || _snapshot == null) return;
         UpdateSubtitle(_snapshot.Summary);
-        DeepSeek.RefreshTimes();
         foreach (var panel in _panels.Values) panel.RefreshTimes();
         if (DiagnosticsExpander.IsExpanded) Diagnostics.RefreshTimes();
     }
@@ -440,13 +436,13 @@ public sealed partial class DashboardPage : Page
         catch (Exception ex) { App.LogHandled("Dashboard layout update failed", ex); }
     }
 
-    /// <summary>One toggle per card in the section header, one chart card for each whose graphs are on. A hidden card has neither.</summary>
+    /// <summary>One toggle per card in the section header, one chart card for each whose graphs are on. A hidden card has neither, nor has a DeepSeek route: no history is kept of its estimates.</summary>
     private void UpdateGraphs(IReadOnlyList<DashboardProvider> all)
     {
         var hidden = HiddenCards();
         // In the order the cards are on screen
         var order = _drawn.SelectMany(c => c).ToList();
-        var providers = !_view.ShowGraphs ? [] : all.Where(p => !hidden.Contains(p.Id)).OrderBy(p => order.IndexOf(p.Id)).ToList();
+        var providers = !_view.ShowGraphs ? [] : all.Where(p => !hidden.Contains(p.Id) && !DeepSeekReadings.IsDeepSeek(p.Id)).OrderBy(p => order.IndexOf(p.Id)).ToList();
         var ids = providers.Select(p => p.Id).ToList();
         foreach (var stale in _graphCards.Keys.Where(k => !ids.Contains(k)).ToList())
         {
@@ -608,7 +604,7 @@ public sealed partial class DashboardPage : Page
     /// <summary>A rough collapsed height for balancing columns (real heights aren't known before layout).</summary>
     private static double EstimateHeight(DashboardProvider? provider) =>
         provider == null ? 0
-            : 115 + provider.Windows.Count * 40
+            : 115 + provider.Windows.Count * 40 + (provider.Windows.Any(w => w.Counted != null && !w.UsedPercentKnown) ? 20 : 0)
               + (DashboardGlance.IsSignedOut(provider) || !string.IsNullOrWhiteSpace(provider.Error) ? 56 : 0)
               + (DashboardFormat.HasIncident(provider) ? 64 : 0)
               + (provider.Credits != null ? 30 : 0)

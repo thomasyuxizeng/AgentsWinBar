@@ -29,16 +29,16 @@ public class DashboardServiceDeepSeekTests
     public async Task GetSnapshot_AfterARead_HasOnlyTheDashboardsRoutes()
     {
         Reads(Now);
-        _dashboard.GetSnapshot([], null).DeepSeek.Should().BeNull();
+        _dashboard.GetSnapshot([], null).Providers.Should().BeEmpty();
 
         await _dashboard.RefreshDeepSeekAsync();
 
         _dashboard.DeepSeek!.Routes.Should().HaveCount(4);
-        Shown().Should().Equal(DeepSeekRoute.Vercel);
+        Shown().Should().Equal("DeepSeek · Vercel");
         _values.DeepSeek.Set(DeepSeekPlace.Dashboard, DeepSeekRoute.OpenCode, true);
-        Shown().Should().Equal(DeepSeekRoute.OpenCode, DeepSeekRoute.Vercel);
+        Shown().Should().Equal("DeepSeek · OpenCode", "DeepSeek · Vercel");
 
-        IEnumerable<DeepSeekRoute> Shown() => _dashboard.GetSnapshot([], null).DeepSeek!.Routes.Select(r => r.Route);
+        IEnumerable<string> Shown() => _dashboard.GetSnapshot([], null).Providers.Select(p => p.DisplayName);
     }
 
     [TestMethod]
@@ -80,5 +80,5 @@ public class DashboardServiceDeepSeekTests
     private void Reads(DateTimeOffset at) => _reader.Setup(r => r.GetAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Usage(at));
 
     private static DeepSeekUsage Usage(DateTimeOffset at) => new(at, Enum.GetValues<DeepSeekRoute>()
-        .Select(route => new DeepSeekMeter(route, DeepSeekSourceState.Available, true, null, null, [])).ToList());
+        .Select(route => new DeepSeekMeter(route, DeepSeekSourceState.Available, true, new(at, null, false), null, [])).ToList());
 }

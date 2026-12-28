@@ -80,9 +80,11 @@ public sealed partial class ProviderCard : UserControl
         // Provider name
         // An additional account carries its label: "Gemini · Work"
         var name = Helpers.ProviderIcons.WithAccount(FormatProviderName(Helpers.ProviderIcons.BaseProvider(Data.Provider)), Data.AccountLabel);
-        if (!string.Equals(ProviderName.Text, name, StringComparison.Ordinal))
+        // No room for "DeepSeek · Vercel" beside the headings, and the logo already says DeepSeek
+        var shown = Helpers.DeepSeekReadings.IsDeepSeek(Data.Provider) && Data.AccountLabel is { Length: > 0 } route ? route : name;
+        if (!string.Equals(ProviderName.Text, shown, StringComparison.Ordinal))
         {
-            ProviderName.Text = name;
+            ProviderName.Text = shown;
             // Only a label can be too long for the header
             ToolTipService.SetToolTip(ProviderName, string.IsNullOrWhiteSpace(Data.AccountLabel) ? null : name);
         }
@@ -212,6 +214,7 @@ public sealed partial class ProviderCard : UserControl
         "gemini" => "Gemini",
         "cursor" => "Cursor",
         "copilot" => "Copilot",
+        Helpers.DeepSeekReadings.Id => "DeepSeek",
         _ => provider
     };
 }

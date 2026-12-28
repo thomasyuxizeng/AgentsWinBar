@@ -31,11 +31,11 @@ public static class WindowAccents
 
     /// <summary>
     /// Works out the accent from a window's title ("Fable only", "Claude and GPT weekly", ...).
-    /// No title, or a plain length ("5-hour", "Weekly"), means a main window.
+    /// No title, or a plain length ("5-hour", "Weekly", "Monthly"), means a main window.
     /// </summary>
     public static WindowAccent FromTitle(string? title)
     {
-        if (string.IsNullOrWhiteSpace(title) || title == WindowTitles.Weekly || title.EndsWith(WindowTitles.Estimated, StringComparison.Ordinal) || title.EndsWith("-hour", StringComparison.Ordinal) && !title.Contains(' '))
+        if (string.IsNullOrWhiteSpace(title) || title == WindowTitles.Weekly || title == WindowTitles.Monthly || title.EndsWith("-hour", StringComparison.Ordinal) && !title.Contains(' '))
         {
             return WindowAccent.None;
         }

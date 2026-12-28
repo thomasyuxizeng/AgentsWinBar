@@ -799,11 +799,11 @@ public sealed partial class TaskbarWindow : Window
                 WeeklyAccent = second?.Accent ?? WindowAccent.None,
                 SessionText = firstText,
                 WeeklyText = secondText,
-                SecondVisibility = DeepSeekMini.HasOneBar(data) ? Visibility.Collapsed : Visibility.Visible,
+                SecondVisibility = DeepSeekReadings.HasOneBar(data, second) ? Visibility.Collapsed : Visibility.Visible,
                 SessionBrush = WarningBrush(first?.Window) ?? primary,
                 WeeklyBrush = WarningBrush(second?.Window) ?? primary,
                 ToolTip = $"{name}\n{BarLabel(data, first)}: {firstText}"
-                    + (DeepSeekMini.HasOneBar(data) ? string.Empty : $"\n{BarLabel(data, second)}: {secondText}")
+                    + (DeepSeekReadings.HasOneBar(data, second) ? string.Empty : $"\n{BarLabel(data, second)}: {secondText}")
                     + (staleCaption.Length > 0 ? $"\n{staleCaption}" : string.Empty),
                 NumbersOpacity = staleCaption.Length > 0 ? StaleNumbersOpacity : 1,
                 NumberColumn = numberColumn
