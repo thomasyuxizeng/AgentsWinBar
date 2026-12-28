@@ -104,7 +104,7 @@ public sealed partial class SpendCard : UserControl
         DashboardFormat.SetText(ValueMultiple, value is { } v ? DashboardInsights.MultipleText(v.Multiple) : string.Empty);
         DashboardFormat.SetText(ValueNote, value is { } w ? $" plan price  {CostFormatter.Money(w.MonthlyTotal, s.CostCurrency).Replace(".00", string.Empty)}/mo" : string.Empty);
         var worth = value is { } x ? $"Worth {DashboardInsights.MultipleText(x.Multiple)} what you pay ({DashboardFormat.Money(x.MonthlyTotal, s.CostCurrency)} a month)\n" +
-            string.Concat(snapshot.Providers.Select(p => AccountPricing.For(p, _view) is { Excluded: true } ? $"{p.DisplayName}: not counted\n"
+            string.Concat(AccountPricing.Priced(snapshot.Providers).Select(p => AccountPricing.For(p, _view) is { Excluded: true } ? $"{p.DisplayName}: not counted\n"
                 : AccountPricing.For(p, _view) is { Price: { } paid } account
                 ? $"{p.DisplayName}: {account.Description}, {DashboardFormat.Money(paid, s.CostCurrency)}\n" : $"{p.DisplayName}: not set\n")) +
             "This period's use at list prices against your plans' prices for the same days.\nUse of accounts without logs on this PC is not included." : null;
@@ -292,7 +292,7 @@ public sealed partial class SpendCard : UserControl
         {
             if (_snapshot is not { } snapshot) return;
             // The flyout stays inside the window: less its own padding and a little distance from the window's edges
-            var editor = new PlanPricesEditor(snapshot.Providers, _view, XamlRoot.Size.Width - 60);
+            var editor = new PlanPricesEditor(AccountPricing.Priced(snapshot.Providers), _view, XamlRoot.Size.Width - 60);
             editor.PriceChanged += OnPriceChanged;
             var flyout = new Flyout
             {

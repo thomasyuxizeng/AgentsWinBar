@@ -67,6 +67,17 @@ public class AccountPricingTests
     }
 
     [TestMethod]
+    public void Prices_WithADeepSeekRoute_LeaveItOut()
+    {
+        DashboardProvider[] accounts = [Account("claude", "Claude Pro"), .. Enum.GetValues<DeepSeekRoute>().Select(r => Account(DeepSeekReadings.Key(r), "Free"))];
+        var view = new DashboardViewSettings();
+
+        AccountPricing.Priced(accounts).Should().ContainSingle().Which.Id.Should().Be("claude");
+        AccountPricing.Counted(accounts, view).Should().ContainSingle().Which.Id.Should().Be("claude");
+        AccountPricing.Prices(accounts, view).Keys.Should().Equal("claude");
+    }
+
+    [TestMethod]
     public void Excluded_KeepsThePriceAndSurvivesEveryChange()
     {
         var account = Account("codex", "Plus");

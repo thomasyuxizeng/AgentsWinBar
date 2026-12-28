@@ -50,6 +50,19 @@ public class DashboardViewSettingsTests
     }
 
     [TestMethod]
+    public void Normalize_KeepsTheCardsOfDeepSeekRoutes()
+    {
+        var view = new DashboardViewSettings
+        {
+            Columns = 2, Cards = [new() { Id = " DeepSeek:Vercel ", Column = 1, Hidden = true }, new() { Id = "deepseek:unknown" }, new() { Id = "codex" }]
+        };
+
+        view.Normalize();
+
+        view.Cards.Select(c => (c.Id, c.Column, c.Hidden)).Should().Equal(("deepseek:vercel", 1, true), ("codex", 0, false));
+    }
+
+    [TestMethod]
     public void Load_WhenTheDashboardWasSavedBeforeTheseChoicesExisted_KeepsItsCardsAndShowsEverySection()
     {
         var settings = JsonSerializer.Deserialize(

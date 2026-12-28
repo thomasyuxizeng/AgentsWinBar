@@ -1,3 +1,5 @@
+using AgentsWinBar.Helpers;
+
 namespace AgentsWinBar.Models;
 
 /// <summary>What the dashboard's spend card splits the period's cost by.</summary>
@@ -70,10 +72,11 @@ public sealed class DashboardViewSettings
             .Select(p => (Key: p.Key.Trim(), Plan: p.Value?.Normalized())).Where(p => p.Plan != null && AccountKey.IsValidProvider(p.Key))
             .GroupBy(p => AccountKey.ValidateAndNormalize(p.Key)).Take(MaxCards).ToDictionary(g => g.Key, g => g.First().Plan!);
         PlanPrices = null;
-        Cards = (Cards ?? []).Where(c => c != null && !string.IsNullOrWhiteSpace(c.Id) && AccountKey.IsValidProvider(c.Id.Trim()))
+        Cards = (Cards ?? []).Where(c => c != null && !string.IsNullOrWhiteSpace(c.Id) &&
+                (AccountKey.IsValidProvider(c.Id.Trim()) || DeepSeekReadings.IsRoute(c.Id.Trim())))
             .Select(c => new DashboardCardPlacement
             {
-                Id = AccountKey.ValidateAndNormalize(c.Id.Trim()),
+                Id = DeepSeekReadings.RouteKey(c.Id.Trim()) ?? AccountKey.ValidateAndNormalize(c.Id.Trim()),
                 Column = Math.Clamp(c.Column, 0, MaxColumns - 1),
                 Hidden = c.Hidden
             })
@@ -117,7 +120,7 @@ public sealed record AccountPlan
 /// <summary>One dashboard card's place: its column, and whether the owner hid it. Its order is its place in the list.</summary>
 public sealed class DashboardCardPlacement
 {
-    /// <summary>The card's provider or account key: "claude", "codex", "gemini", "claude:&lt;id&gt;" or "gemini:&lt;id&gt;".</summary>
+    /// <summary>The card's provider or account key: "claude", "codex", "gemini", "claude:&lt;id&gt;", "gemini:&lt;id&gt;" or "deepseek:&lt;route&gt;".</summary>
     public string Id { get; set; } = string.Empty;
     public int Column { get; set; }
     public bool Hidden { get; set; }

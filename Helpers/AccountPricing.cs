@@ -79,9 +79,13 @@ public static class AccountPricing
         };
     }
 
-    /// <summary>The accounts that count towards the plans' value: all but those the owner left out.</summary>
+    /// <summary>The accounts that can have a plan price: all but the DeepSeek routes, whose cost is not known.</summary>
+    public static IReadOnlyList<DashboardProvider> Priced(IReadOnlyList<DashboardProvider> providers) =>
+        providers.Where(p => !DeepSeekReadings.IsDeepSeek(p.Id)).ToList();
+
+    /// <summary>The accounts that count towards the plans' value: all that can have a price but those the owner left out.</summary>
     public static IReadOnlyList<DashboardProvider> Counted(IReadOnlyList<DashboardProvider> providers, DashboardViewSettings view) =>
-        providers.Where(p => !For(p, view).Excluded).ToList();
+        Priced(providers).Where(p => !For(p, view).Excluded).ToList();
 
     /// <summary>Every counted account whose price is known, by card key.</summary>
     public static IReadOnlyDictionary<string, decimal> Prices(IReadOnlyList<DashboardProvider> providers, DashboardViewSettings view)
