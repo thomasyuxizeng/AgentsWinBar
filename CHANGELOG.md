@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.11.1] - 2026-12-29
+
+### Fixed
+- The dashboard no longer stays almost empty (no account cards or graphs) when it has both a DeepSeek route, as it does by default for Vercel once there is usage, and the **At list prices** spend card. DeepSeek routes do not appear under Plan prices, as their cost is not known.
+- Moving or hiding a DeepSeek card in Arrange is now remembered; it was dropped when settings were saved or loaded.
+
 ## [1.11.0] - 2026-12-29
 
 ### Added
@@ -472,7 +478,8 @@ Early-reset detection cannot tell an account switch from a reset; if saving earl
 - Window slide-in animation from system tray
 - Setup wizard for first-time configuration
 
-[Unreleased]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.11.0...HEAD
+[Unreleased]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.11.1...HEAD
+[1.11.1]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.11.0...v1.11.1
 [1.11.0]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.10.0...v1.11.0
 [1.10.0]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.9.2...v1.10.0
 [1.9.2]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.9.1...v1.9.2
