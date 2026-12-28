@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="AgentsWinBar.Controls.DeepSeekRow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:AgentsWinBar.Controls"
+    IsTabStop="False" HorizontalContentAlignment="Stretch">
+
+    <!-- Transparent, so the tooltip works between the values too. The columns are set in code (DeepSeekCard.SetColumns) -->
+    <Grid x:Name="Root" Background="Transparent" Height="24">
+        <TextBlock x:Name="NameText" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+            <Run x:Name="NameRun" FontWeight="SemiBold"/><Run x:Name="PlanRun" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+        </TextBlock>
+        <TextBlock x:Name="WindowText" FontSize="12" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+        <controls:UsageMeter x:Name="Meter" Height="6" VerticalAlignment="Center"/>
+        <TextBlock x:Name="UsedText" FontSize="13" FontWeight="SemiBold" TextAlignment="Right" VerticalAlignment="Center"
+                   Typography.NumeralAlignment="Tabular"/>
+        <TextBlock x:Name="AllowanceText" FontSize="12" TextAlignment="Right" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular"
+                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+        <TextBlock x:Name="RequestsText" FontSize="12" TextAlignment="Right" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular"
+                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+        <TextBlock x:Name="TokensText" FontSize="12" TextAlignment="Right" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular"
+                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+        <TextBlock x:Name="ResetText" FontSize="12" TextAlignment="Right" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular"
+                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+        <TextBlock x:Name="BlockedText" FontSize="12" TextAlignment="Right" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular"/>
+    </Grid>
+</UserControl>

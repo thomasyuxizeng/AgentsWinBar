@@ -1,6 +1,18 @@
 # DeepSeek dashboard card
 
-Use `DashboardSnapshot.DeepSeek` once on the dashboard, independent of which providers are signed in. Leave the flyout and taskbar strip unchanged. The snapshot comes from the existing dashboard billing refresh. A null snapshot means no reading yet or developer mode. Use `AsOfUtc` for freshness and convert UTC times to local time for display.
+`Controls/DeepSeekCard` shows `DashboardSnapshot.DeepSeek` once on the dashboard, full width between the top cards and the provider cards, independent of which providers are signed in. The flyout and taskbar strip do not show it. The snapshot comes from the existing dashboard billing refresh. A null snapshot means no reading yet or developer mode.
+
+`Helpers/DeepSeekLine` turns the snapshot into the card's rows, one per window, judged against the current time instead of `AsOfUtc`. The route's name and block are on its first row only.
+
+| Column | Shows |
+| --- | --- |
+| Bar and Used | The estimated percentage. "At limit" and a full bar during an active recorded block, for a route with one window. No bar when the allowance is unknown. |
+| Of allowance | The estimated use of the allowance. |
+| Counted on this PC: Requests, Tokens | Measured counts. |
+| Resets in | Time to the window's reset. |
+| Blocked until | Local time in red, "—" with no active block on record, "Unknown" when the block records could not be read. |
+
+`~` comes before every estimated figure or time, and `+` after a count from incomplete records. Unknown values are "—". A window whose reset has passed since the reading drops its numbers. Tooltips have every fact in full. A narrower card leaves out Of allowance and Requests, then Tokens and the bars.
 
 ## Rows in display order
 

@@ -143,6 +143,9 @@
                     <controls:SpendCard x:Name="Spend" Visibility="Collapsed"/>
                 </Grid>
 
+                <!-- The DeepSeek routes, whichever providers are on; gone when none of them has anything on record -->
+                <controls:DeepSeekCard x:Name="DeepSeek" Visibility="Collapsed"/>
+
                 <Grid x:Name="ProvidersGrid" ColumnSpacing="16"/>
 
                 <!-- Graphs: usage history and daily cost per provider, below the panels; each provider can be switched off -->

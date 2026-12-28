@@ -115,6 +115,7 @@ public sealed partial class DashboardPage : Page
         CloseArrangeView();
         Allowances.Cleanup();
         Spend.Cleanup();
+        DeepSeek.Cleanup();
         TopGrid.Children.Clear();
 
         SetBusy(false);
@@ -189,6 +190,7 @@ public sealed partial class DashboardPage : Page
         _snapshot = snapshot;
         UpdateSubtitle(snapshot.Summary);
         UpdateSummary(snapshot);
+        DeepSeek.Update(snapshot.DeepSeek);
         if (DiagnosticsExpander.IsExpanded)
         {
             _pendingDiagnostics = null;
@@ -212,6 +214,7 @@ public sealed partial class DashboardPage : Page
         _snapshot = updated;
         UpdateSubtitle(updated.Summary);
         UpdateSummary(updated);
+        DeepSeek.Update(updated.DeepSeek);
         foreach (var provider in updated.Providers)
         {
             if (_panels.TryGetValue(provider.Id, out var panel))
@@ -269,6 +272,7 @@ public sealed partial class DashboardPage : Page
     {
         if (_disposed || _snapshot == null) return;
         UpdateSubtitle(_snapshot.Summary);
+        DeepSeek.RefreshTimes();
         foreach (var panel in _panels.Values) panel.RefreshTimes();
         if (DiagnosticsExpander.IsExpanded) Diagnostics.RefreshTimes();
     }
