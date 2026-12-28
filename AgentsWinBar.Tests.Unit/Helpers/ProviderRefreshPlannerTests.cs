@@ -564,6 +564,18 @@ public class ProviderRefreshPlannerTests
     }
 
     [TestMethod]
+    [DataRow(1, 50, true, true, 10)]
+    [DataRow(30, 0, true, false, 10)]
+    [DataRow(30, 1, true, false, 10)]
+    [DataRow(30, 2, true, false, 15)]
+    [DataRow(30, 50, true, false, 15)]
+    [DataRow(30, 50, false, false, 10)]
+    [DataRow(30, 0, true, true, 20)]
+    public void DeepSeekDelay_BacksOffOnlyWithoutAToolInUse(int activityMinutesAgo, int streak, bool adaptive, bool batterySaver, int minutes) =>
+        ProviderRefreshPlanner.DeepSeekDelay([null, Now.AddMinutes(-activityMinutesAgo)], streak, adaptive, batterySaver, Now)
+            .Should().Be(TimeSpan.FromMinutes(minutes));
+
+    [TestMethod]
     public void IsNearLimit_NaNPercent_IsNotNearLimit()
     {
         ProviderRefreshPlanner.IsNearLimit(double.NaN, false).Should().BeFalse();

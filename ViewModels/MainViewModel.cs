@@ -531,6 +531,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private void ResetAdaptiveRefresh()
     {
         _unchangedRefreshes = 0;
+        _deepSeekStreak = 0;
         _providerStreaks.Clear();
         _adaptiveResetVersion++;
         _adaptiveResetPending = true;
@@ -1103,31 +1104,50 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     private bool _deepSeekRefreshing;
     private DateTime _deepSeekReadUtc;
+    // Reads in a row that changed no figure (the adaptive back-off of the background reads)
+    private int _deepSeekStreak;
 
     /// <summary>
-    /// Reads the DeepSeek routes again while a place on screen shows them, and otherwise every ten minutes for the graphs, which is as often as they
-    /// keep an unchanged reading. A PC without any DeepSeek use is asked once. Runs beside every other refresh and shares no failure with it.
+    /// Reads the DeepSeek routes again while a place on screen shows them, and otherwise for the graphs, as often as
+    /// <see cref="ProviderRefreshPlanner.DeepSeekDelay"/> says. A PC without any DeepSeek use is asked once. Runs beside every other refresh and shares no
+    /// failure with it.
     /// </summary>
     private void RefreshDeepSeek()
     {
         if (_dashboardService == null || _deepSeekRefreshing || _disposed || _stopped || _exiting || IsSessionLocked) return;
         var settings = _settingsService.Settings;
         var shown = settings.DeepSeek;
-        var forGraphs = shown.Dashboard.Count + shown.Flyout.Count > 0 && DateTime.UtcNow - _deepSeekReadUtc >= TimeSpan.FromMinutes(10) &&
+        var forGraphs = shown.Dashboard.Count + shown.Flyout.Count > 0 && DeepSeekGraphsDue() &&
             (_dashboardService.DeepSeek is not { } last || DeepSeekReadings.For(last, [.. shown.Dashboard, .. shown.Flyout], DateTimeOffset.UtcNow).Count > 0);
         if (!(forGraphs || shown.Dashboard.Count > 0 && Volatile.Read(ref _dashboardVisibility) > 0 || shown.Flyout.Count > 0 && _flyoutVisible ||
             shown.Strip.Count > 0 && settings.TaskbarDisplayEnabled || shown.Overlay.Count > 0 && settings.AlwaysOnOverlayEnabled)) return;
         RefreshDeepSeekCoreAsync().SafeFireAndForget(onError: ex => _logger.LogDebug("DeepSeek refresh failed ({Type})", ex.GetType().Name));
     }
 
+    private bool DeepSeekGraphsDue()
+    {
+        var now = DateTime.UtcNow;
+        var settings = _settingsService.Settings;
+        var delay = ProviderRefreshPlanner.DeepSeekDelay(EnabledProviderIds().Select(id => _toolActivity?.LastActivityUtc(id)), _deepSeekStreak,
+            settings.AdaptiveRefreshEnabled, _batterySaverMonitor?.BatterySaverActive ?? false, now);
+        // The refreshes that call this are backed off to about the same times: one that comes a moment early still takes it
+        if (delay > ProviderRefreshPlanner.DeepSeekInterval) delay -= ProviderRefreshPlanner.CoalesceWindow;
+        return now - _deepSeekReadUtc >= delay;
+    }
+
     private async Task RefreshDeepSeekCoreAsync()
     {
         _deepSeekRefreshing = true;
         _deepSeekReadUtc = DateTime.UtcNow;
-        try { await _dashboardService!.RefreshDeepSeekAsync(); }
+        var before = Use(_dashboardService!.DeepSeek);
+        try { await _dashboardService.RefreshDeepSeekAsync(); }
         finally { _deepSeekRefreshing = false; }
+        _deepSeekStreak = before.SequenceEqual(Use(_dashboardService.DeepSeek)) ? _deepSeekStreak + 1 : 0;
         if (!_disposed) NotifyDeepSeek();
     }
+
+    private static List<(DeepSeekCounts?, DeepSeekAllowance?)> Use(DeepSeekUsage? usage) =>
+        usage?.Routes.SelectMany(r => r.Windows).Select(w => (w.Measured, w.Reported)).ToList() ?? [];
 
     private void NotifyDeepSeek()
     {

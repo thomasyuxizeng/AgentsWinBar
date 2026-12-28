@@ -10,7 +10,7 @@ Each route is shown as an account of a provider named DeepSeek ("DeepSeek · Ver
 | Flyout | A provider card per route, headed by the route's name alone, and its detail page. |
 | Taskbar strip and overlay | Only dl.new and Vercel (`Models/DeepSeekDisplay.CanShow`), as these displays are only bars. The initial of the route is beside the logo when a display has two. |
 
-`MainViewModel.RefreshDeepSeek` reads the routes with each usage refresh and when the dashboard or flyout opens, while a place on screen shows one. Otherwise it reads them every ten minutes for the graphs, if the dashboard or flyout has a route and any use is on record. A null reading means none yet or developer mode.
+`MainViewModel.RefreshDeepSeek` reads the routes with each usage refresh and when the dashboard or flyout opens, while a place on screen shows one. Otherwise it reads them for the graphs, if the dashboard or flyout has a route and any use is on record: every ten minutes while a tool is in use, and with the adaptive back-off (`ProviderRefreshPlanner.DeepSeekDelay`) when none is and the figures stay the same. Nothing is read while the PC is locked. A null reading means none yet or developer mode.
 
 - An estimated percentage puts "estimated" on the card's freshness line. The tooltip of each window has the amounts, the counts and whether the reset time is estimated.
 - A window without a known allowance (`UsageWindow.NoMeter`) has "—", no bar and no chart, with its requests and tokens under the row. The detail page's Source row says "remote" for a provider's own figures and "records on this PC" otherwise.

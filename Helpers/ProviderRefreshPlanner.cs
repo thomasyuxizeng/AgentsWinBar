@@ -99,6 +99,8 @@ public static class ProviderRefreshPlanner
     public static readonly TimeSpan ClaudeActiveFloor = TimeSpan.FromMinutes(2);
     /// <summary>A provider near a limit is read at least this often, even when idle.</summary>
     public static readonly TimeSpan NearLimitInterval = TimeSpan.FromMinutes(5);
+    /// <summary>How often the DeepSeek records are read for the graphs alone.</summary>
+    public static readonly TimeSpan DeepSeekInterval = TimeSpan.FromMinutes(10);
     /// <summary>A window used this much (percent) or more counts as near its limit.</summary>
     public const double NearLimitPercent = 85;
     /// <summary>A provider due within this long after the one that wakes the timer is fetched with it (one wake-up, one redraw).</summary>
@@ -220,6 +222,15 @@ public static class ProviderRefreshPlanner
             return value < floor ? floor : value;
         }
     }
+
+    /// <summary>
+    /// How often the DeepSeek records are read when only the graphs need them: every <see cref="DeepSeekInterval"/>, which is as often as they keep an
+    /// unchanged reading. With no tool in use and nothing new in the last <paramref name="unchangedStreak"/> of these reads, the adaptive back-off applies,
+    /// also when an account near its limit is still refreshed more often.
+    /// </summary>
+    public static TimeSpan DeepSeekDelay(IEnumerable<DateTime?> toolActivityUtc, int unchangedStreak, bool adaptiveEnabled, bool batterySaver, DateTime nowUtc) =>
+        toolActivityUtc.Any(at => IsActive(at, nowUtc)) ? DeepSeekInterval
+            : AdaptiveRefreshPolicy.GetDelay(DeepSeekInterval, unchangedStreak, adaptiveEnabled, batterySaver);
 
     /// <summary>
     /// Whether <paramref name="due"/>'s provider may be read at <paramref name="nowUtc"/> by any trigger (a window
