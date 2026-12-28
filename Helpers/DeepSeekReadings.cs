@@ -37,7 +37,7 @@ public static class DeepSeekReadings
         return routes.Select(route =>
         {
             var meter = usage?.Routes.FirstOrDefault(r => r.Route == route);
-            var windows = meter == null ? [] : meter.Windows.Select(w => (w.Kind, Window: Window(meter, w, now))).Where(w => w.Window != null).ToList();
+            var windows = meter == null ? [] : meter.Windows.Select(w => (w.Kind, Window: Window(meter, w, now), Blocked: IsBlocked(meter, w, now))).Where(w => w.Window != null).ToList();
             UsageWindow? Of(params DeepSeekWindowKind[] kinds) => windows.FirstOrDefault(w => kinds.Contains(w.Kind)).Window;
             return new UsageData
             {
@@ -48,7 +48,7 @@ public static class DeepSeekReadings
                 Plan = route == DeepSeekRoute.Vercel ? "Token Pass" : "Free",
                 Status = "records on this PC",
                 // At a recorded limit the use is known
-                IsEstimate = windows.Any(w => w.Window is { NoMeter: false, Percent: < 100 }),
+                IsEstimate = windows.Any(w => !w.Blocked && w.Window is { NoMeter: false }),
                 IsLoading = usage == null,
                 FetchedAt = (usage?.AsOfUtc ?? now).UtcDateTime,
                 UsageFetchOutcome = windows.Count > 0 ? FetchOutcome.Success : FetchOutcome.Unavailable,

@@ -70,6 +70,13 @@ public class DeepSeekReadingsTests
     }
 
     [TestMethod]
+    public void For_WhenOnlyTheEstimateIsAtTheAllowance_IsStillAnEstimate()
+    {
+        var reading = Reading(Meter(DeepSeekRoute.Dlnew, Window(DeepSeekWindowKind.UtcWeek, -24, 144, Counts, new(DeepSeekUnit.CountedTokens, 700_000, 641_000))));
+        (reading.Weekly!.Percent, reading.Weekly.ResetAt, reading.IsEstimate).Should().Be((100, Now.AddHours(144).UtcDateTime, true));
+    }
+
+    [TestMethod]
     public void For_WhenAllowanceIsNotKnown_HasNoBarButItsCounts()
     {
         var until = Now.AddHours(26);
@@ -116,6 +123,10 @@ public class DeepSeekReadingsTests
         var reading = Reading(Meter(DeepSeekRoute.Vercel, Window(DeepSeekWindowKind.FiveHours, -1, 4)) with
             { UsageState = DeepSeekSourceState.Unavailable, LastLimit = new(Now.AddDays(-2), null, true) });
         reading.HasUsage.Should().BeFalse();
+        // Nothing to sign in to or to retry
+        var card = DashboardSnapshotBuilder.Build(new DashboardInputs { Providers = [reading], NowUtc = Now.UtcDateTime }).Providers.Single();
+        (DashboardGlance.IsSignedOut(card), card.Error, card.AuthHint).Should().Be((false, null, null));
+        DashboardGlance.Attention([card], Now.UtcDateTime).Should().BeEmpty();
     }
 
     [TestMethod]
