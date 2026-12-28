@@ -1,3 +1,4 @@
+using AgentsWinBar.Helpers;
 using AgentsWinBar.Models;
 
 namespace AgentsWinBar.Services;
@@ -7,6 +8,9 @@ public sealed class UsageHistoryStore
 {
     private const long TenMinutesTicks = TimeSpan.TicksPerMinute * 10;
     private const int MaxWindowKeyPoolSize = 256;
+    private const long KeptTicks = TimeSpan.TicksPerDay * 14;
+    /// <summary>A sample of a window that has not reset is kept longer, so a monthly chart has its whole month. Bounded in case a reset time is wrong.</summary>
+    private const long KeptUntilResetTicks = TimeSpan.TicksPerDay * 32;
 
     private readonly record struct StoredSample(
         long TimestampTicks,
@@ -101,11 +105,21 @@ public sealed class UsageHistoryStore
     public static string ExtraWindowKey(ExtraUsageWindow extra) =>
         "extra:" + (string.IsNullOrWhiteSpace(extra.Key) ? (extra.Title ?? string.Empty).Trim().ToLowerInvariant() : extra.Key);
 
+    /// <summary>The history of <paramref name="window"/>: the window's key, and its source when it has one.</summary>
+    public static string WindowKey(string key, UsageWindow window) => SourceKey(key, window.HistorySource);
+
+    public static string SourceKey(string key, string source) => source.Length == 0 ? key : $"{key}@{source}";
+
+    private static bool IsKnownProvider(string provider) => AccountKey.IsValidProvider(provider) || DeepSeekReadings.IsRoute(provider);
+
+    private static string Normalize(string provider) =>
+        InternProvider(DeepSeekReadings.IsRoute(provider) ? provider.ToLowerInvariant() : AccountKey.ValidateAndNormalize(provider));
+
     public bool Add(UsageHistorySample sample, DateTime nowUtc)
     {
-        if (!AccountKey.IsValidProvider(sample.Provider) || string.IsNullOrWhiteSpace(sample.WindowKey) ||
+        if (!IsKnownProvider(sample.Provider) || string.IsNullOrWhiteSpace(sample.WindowKey) ||
             !double.IsFinite(sample.UsedPercent) || sample.UsedPercent < 0) return false;
-        var provider = InternProvider(AccountKey.ValidateAndNormalize(sample.Provider));
+        var provider = Normalize(sample.Provider);
         var timestampUtc = Utc(sample.Timestamp);
         DateTime? resetsAtUtc = sample.ResetsAt.HasValue ? Utc(sample.ResetsAt.Value) : null;
         var utcNow = Utc(nowUtc);
@@ -118,8 +132,8 @@ public sealed class UsageHistoryStore
     public int Record(UsageData data, DateTime nowUtc, bool prune = true)
     {
         if (data.IsLoading || data.HasError || data.UsageIsStale || data.UsageIsCached) return 0;
-        if (!AccountKey.IsValidProvider(data.Provider)) return 0;
-        var provider = InternProvider(AccountKey.ValidateAndNormalize(data.Provider));
+        if (!IsKnownProvider(data.Provider)) return 0;
+        var provider = Normalize(data.Provider);
         var utcNow = Utc(nowUtc);
 
         lock (_gate)
@@ -177,9 +191,9 @@ public sealed class UsageHistoryStore
             _revision++;
             foreach (var sample in samples.OfType<UsageHistorySample>().OrderBy(s => s.Timestamp))
             {
-                if (!AccountKey.IsValidProvider(sample.Provider) || string.IsNullOrWhiteSpace(sample.WindowKey) ||
+                if (!IsKnownProvider(sample.Provider) || string.IsNullOrWhiteSpace(sample.WindowKey) ||
                     !double.IsFinite(sample.UsedPercent) || sample.UsedPercent < 0) continue;
-                var provider = InternProvider(AccountKey.ValidateAndNormalize(sample.Provider));
+                var provider = Normalize(sample.Provider);
                 var timestampUtc = Utc(sample.Timestamp);
                 DateTime? resetsAtUtc = sample.ResetsAt.HasValue ? Utc(sample.ResetsAt.Value) : null;
                 TryAddLocked(provider, sample.WindowKey, timestampUtc, sample.UsedPercent, resetsAtUtc, utcNow);
@@ -200,21 +214,19 @@ public sealed class UsageHistoryStore
 
     private bool TryAddWindowLocked(string provider, string windowKey, UsageWindow window, DateTime utcNow)
     {
-        if (string.IsNullOrWhiteSpace(windowKey) || !double.IsFinite(window.Percent) || window.Percent < 0) return false;
+        if (string.IsNullOrWhiteSpace(windowKey) || window.NoMeter || !double.IsFinite(window.Percent) || window.Percent < 0) return false;
         DateTime? resetsAtUtc = window.ResetAt.HasValue ? Utc(window.ResetAt.Value) : null;
-        return TryAddLocked(provider, windowKey, utcNow, window.Percent, resetsAtUtc, utcNow);
+        return TryAddLocked(provider, WindowKey(windowKey, window), utcNow, window.Percent, resetsAtUtc, utcNow);
     }
 
     private bool TryAddLocked(string normalizedProvider, string windowKey, DateTime timestampUtc, double usedPercent,
         DateTime? resetsAtUtc, DateTime utcNow)
     {
         var tsTicks = timestampUtc.Ticks;
-        var minTicks = utcNow.AddDays(-14).Ticks;
-        var maxTicks = utcNow.Ticks;
-        if (tsTicks < minTicks || tsTicks > maxTicks) return false;
+        var resetsAtTicks = resetsAtUtc.HasValue ? resetsAtUtc.Value.Ticks : -1L;
+        if (!IsKept(tsTicks, resetsAtTicks, utcNow.Ticks)) return false;
 
         var pooledKey = PoolWindowKeyLocked(windowKey);
-        var resetsAtTicks = resetsAtUtc.HasValue ? resetsAtUtc.Value.Ticks : -1L;
         var lookupKey = (normalizedProvider, pooledKey);
 
         if (_lastByKey.TryGetValue(lookupKey, out var last))
@@ -237,11 +249,13 @@ public sealed class UsageHistoryStore
         return true;
     }
 
+    private static bool IsKept(long timestampTicks, long resetsAtTicks, long nowTicks) => timestampTicks <= nowTicks &&
+        nowTicks - timestampTicks <= (resetsAtTicks > nowTicks ? KeptUntilResetTicks : KeptTicks);
+
     private int PruneLocked(DateTime utcNow)
     {
-        var minTicks = utcNow.AddDays(-14).Ticks;
-        var maxTicks = utcNow.Ticks;
-        var removed = _samples.RemoveAll(s => s.TimestampTicks < minTicks || s.TimestampTicks > maxTicks);
+        var nowTicks = utcNow.Ticks;
+        var removed = _samples.RemoveAll(s => !IsKept(s.TimestampTicks, s.ResetsAtTicks, nowTicks));
         if (removed > 0)
         {
             _revision++;
@@ -254,7 +268,7 @@ public sealed class UsageHistoryStore
                 var needRebuild = false;
                 foreach (var kv in _lastByKey)
                 {
-                    if (kv.Value.TimestampTicks < minTicks || kv.Value.TimestampTicks > maxTicks)
+                    if (!IsKept(kv.Value.TimestampTicks, kv.Value.ResetsAtTicks, nowTicks))
                     {
                         needRebuild = true;
                         break;

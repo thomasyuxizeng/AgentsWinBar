@@ -54,7 +54,7 @@ public class UsageHistoryStoreTests
     public void Add_WhenOldFutureOutOfOrderOrInvalidIdentity_Rejects()
     {
         var store = new UsageHistoryStore();
-        store.Add(Sample() with { Timestamp = Now.AddDays(-15) }, Now).Should().BeFalse();
+        store.Add(Sample() with { Timestamp = Now.AddDays(-15), ResetsAt = Now.AddDays(-14) }, Now).Should().BeFalse();
         store.Add(Sample(minutes: 1), Now).Should().BeFalse();
         store.Add(Sample(provider: "invalid"), Now).Should().BeFalse();
         store.Add(Sample(key: ""), Now).Should().BeFalse();
@@ -75,10 +75,43 @@ public class UsageHistoryStoreTests
     }
 
     [TestMethod]
+    public void Prune_WhenTheWindowHasNotReset_KeepsItsSamplesUntilItDoes()
+    {
+        var store = new UsageHistoryStore();
+        store.Add(Sample(provider: "deepseek:vercel", key: "extra:monthly") with { ResetsAt = Now.AddDays(31) }, Now).Should().BeTrue();
+        // A reset time that cannot be right keeps nothing for good
+        store.Add(Sample(provider: "claude", key: "extra:wrong") with { ResetsAt = Now.AddYears(5) }, Now).Should().BeTrue();
+        store.Prune(Now.AddDays(30)).Should().Be(0);
+        store.Prune(Now.AddDays(31)).Should().Be(1);
+        store.Prune(Now.AddDays(33)).Should().Be(1);
+    }
+
+    [TestMethod]
+    [DataRow("deepseek:vercel", true)]
+    [DataRow("DeepSeek:TokenHarbor", true)]
+    [DataRow("deepseek:3", false)]
+    [DataRow("deepseek:other", false)]
+    [DataRow("deepseek", false)]
+    public void Add_WhenDeepSeek_TakesOnlyItsRoutes(string provider, bool added) =>
+        new UsageHistoryStore().Add(Sample(provider: provider), Now).Should().Be(added);
+
+    [TestMethod]
+    public void Record_WhenSourcesDiffer_KeepsAHistoryForEachAndNoneWithoutAPercentage()
+    {
+        var store = new UsageHistoryStore();
+        UsageData Reading(double percent, string source) => new() { Provider = "deepseek:vercel",
+            Session = new() { ReportedPercent = percent, HistorySource = source }, Weekly = new() { NoMeter = true } };
+        store.Record(Reading(20, "local"), Now).Should().Be(1);
+        store.Record(Reading(35, ""), Now.AddMinutes(1)).Should().Be(1);
+        store.Get("deepseek:vercel", "session").Single().UsedPercent.Should().Be(35);
+        store.Get("deepseek:vercel", "session@local").Single().UsedPercent.Should().Be(20);
+    }
+
+    [TestMethod]
     public void Restore_WhenUnsortedAndOld_SortsPrunesAndDoesNotExposeMutableCollection()
     {
         var store = new UsageHistoryStore();
-        store.Restore([Sample(30, -1), Sample(10, -10), Sample(1) with { Timestamp = Now.AddDays(-15) }], Now);
+        store.Restore([Sample(30, -1), Sample(10, -10), Sample(1) with { Timestamp = Now.AddDays(-15), ResetsAt = Now.AddDays(-14) }], Now);
         store.Get("claude", "session").Select(s => s.UsedPercent).Should().Equal(10, 30);
         var snapshot = store.Samples;
         store.Add(Sample(50), Now);

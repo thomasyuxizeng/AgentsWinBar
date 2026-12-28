@@ -149,7 +149,7 @@ public sealed partial class ProviderDetailPage : Page
         foreach (var (key, title, window, locked) in windows)
             _cards[key].Show(
                 Helpers.WindowLine.For(title, window, now, EarlyDetailFor(earlyResets, key), oldReadingUtc: oldReading, locked: locked) with { Title = Helpers.WindowTitles.InGroup(title) }, window,
-                Helpers.DeepSeekReadings.IsDeepSeek(data.Provider) ? null : Helpers.BurndownBuilder.Build(_history?.Get(data.Provider, key) ?? [], window, now, forecast: oldReading == null));
+                window.NoMeter ? null : Helpers.BurndownBuilder.Build(_history?.Get(data.Provider, Services.UsageHistoryStore.WindowKey(key, window)) ?? [], window, now, forecast: oldReading == null));
         DashboardFormat.SetVisible(LimitsSection, windows.Count > 0 && Limits.Show(data.SpendLimit, data.BankedResets, now, oldReading));
         LimitsSection.Opacity = WindowsHost.Opacity = oldReading != null ? DashboardFormat.OldNumbersOpacity : 1;
         DashboardFormat.SetVisible(WindowsHost, windows.Count > 0);

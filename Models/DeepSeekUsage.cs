@@ -23,9 +23,12 @@ public enum DeepSeekApiState { LocalOnly, MissingKey, Unavailable, Rejected, NoP
 public sealed record DeepSeekAllowance(decimal? Percent, decimal? UsedUsd = null,
     decimal? LimitUsd = null, decimal? RemainingUsd = null, bool? Exhausted = null);
 
+// What the estimate of a window stood at after one request.
+public sealed record DeepSeekPoint(DateTimeOffset At, decimal Percent, DateTimeOffset ResetUtc);
+
 public sealed record DeepSeekWindow(DeepSeekWindowKind Kind, DateTimeOffset? StartUtc,
     DateTimeOffset? ResetUtc, bool TimingEstimated, DeepSeekCounts? Measured, DeepSeekEstimate? Estimate,
-    DeepSeekAllowance? Reported = null);
+    DeepSeekAllowance? Reported = null, IReadOnlyList<DeepSeekPoint>? Course = null);
 
 public sealed record DeepSeekLimit(DateTimeOffset HitUtc, DateTimeOffset? UntilUtc, bool UntilEstimated);
 

@@ -436,13 +436,13 @@ public sealed partial class DashboardPage : Page
         catch (Exception ex) { App.LogHandled("Dashboard layout update failed", ex); }
     }
 
-    /// <summary>One toggle per card in the section header, one chart card for each whose graphs are on. A hidden card has neither, nor has a DeepSeek route: no history is kept of its estimates.</summary>
+    /// <summary>One toggle per card in the section header, one chart card for each whose graphs are on. A hidden card has neither, nor has one with nothing to measure.</summary>
     private void UpdateGraphs(IReadOnlyList<DashboardProvider> all)
     {
         var hidden = HiddenCards();
         // In the order the cards are on screen
         var order = _drawn.SelectMany(c => c).ToList();
-        var providers = !_view.ShowGraphs ? [] : all.Where(p => !hidden.Contains(p.Id) && !DeepSeekReadings.IsDeepSeek(p.Id)).OrderBy(p => order.IndexOf(p.Id)).ToList();
+        var providers = !_view.ShowGraphs ? [] : all.Where(p => !hidden.Contains(p.Id) && DashboardContent.HasGraphs(p)).OrderBy(p => order.IndexOf(p.Id)).ToList();
         var ids = providers.Select(p => p.Id).ToList();
         foreach (var stale in _graphCards.Keys.Where(k => !ids.Contains(k)).ToList())
         {

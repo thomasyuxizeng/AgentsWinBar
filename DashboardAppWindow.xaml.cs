@@ -243,7 +243,7 @@ public sealed partial class DashboardAppWindow : Window
             var snapshot = _dashboardService.GetSnapshot(_viewModel.AccountReadings.Select(a => a.Reading).ToList(), lastRefreshUtc,
                 _viewModel.NextRefreshUtc, _viewModel.EffectiveRefreshInterval, _viewModel.RefreshCadence);
             var snapshotEnd = timing ? Stopwatch.GetTimestamp() : 0;
-            _page.SetHiddenGraphs(GraphVisibility.HiddenIds(_settings.Settings.Providers));
+            _page.SetHiddenGraphs(GraphVisibility.HiddenIds(_settings.Settings));
             _page.SetView(_settings.Settings.Dashboard);
             _page.Update(snapshot);
             _redrawTracker.RedrawDone();
@@ -299,7 +299,7 @@ public sealed partial class DashboardAppWindow : Window
     /// <summary>A graphs toggle on the dashboard: kept in the provider's settings (quietly, nothing needs a data refresh).</summary>
     private void OnGraphVisibilityChanged(object? sender, GraphVisibilityChange change) => HandleEvent(() =>
     {
-        if (!GraphVisibility.TrySet(_settings.Settings.Providers, change.ProviderId, change.Visible)) return;
+        if (!GraphVisibility.TrySet(_settings.Settings, change.ProviderId, change.Visible)) return;
         _settings.SaveQuietAsync().SafeFireAndForget(onError: ex => _logger.LogWarning(ex, "Saving the graphs setting failed"));
     });
 

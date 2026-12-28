@@ -202,6 +202,8 @@ public partial class SettingsViewModel : ObservableObject
         settings.ApiCreditsMonthlyUsd = Helpers.ApiCreditsCalculator.NormalizeMonthlyUsd(ApiCreditsMonthlyUsd);
         settings.ApiCreditsCycleStartDay = ApiCreditsCycleStartDay is >= 1 and <= 28 ? ApiCreditsCycleStartDay : 1;
         settings.DeepSeek = DeepSeek.Copy();
+        // Chosen on the dashboard, possibly since Settings was opened
+        settings.DeepSeek.HiddenGraphs = previousDeepSeek.HiddenGraphs;
         settings.Theme = (AppTheme)SelectedThemeIndex;
         settings.ResetAnimationMode = Enum.IsDefined(SelectedResetAnimationMode)
             ? SelectedResetAnimationMode : ResetAnimationMode.WhenNotBatterySaver;

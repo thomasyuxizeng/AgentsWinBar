@@ -65,11 +65,17 @@ public static class DashboardContent
         string.Equals(a.Currency, b.Currency, StringComparison.Ordinal) &&
         SequenceEquals(a.Daily, b.Daily, DailyEquals);
 
+    /// <summary>The windows with a percentage to chart.</summary>
+    public static IReadOnlyList<DashboardWindow> GraphWindows(DashboardProvider provider) => provider.Windows.Where(w => w.UsedPercentKnown).ToList();
+
+    /// <summary>False for a DeepSeek route with nothing that can be measured. A signed-in provider keeps its place, as its windows come back.</summary>
+    public static bool HasGraphs(DashboardProvider provider) => !DeepSeekReadings.IsDeepSeek(provider.Id) || GraphWindows(provider).Count > 0;
+
     public static bool GraphProviderEquals(DashboardProvider? a, DashboardProvider? b) =>
         ReferenceEquals(a, b) || a != null && b != null &&
         string.Equals(a.Id, b.Id, StringComparison.Ordinal) &&
         string.Equals(a.DisplayName, b.DisplayName, StringComparison.Ordinal) &&
-        SequenceEquals(a.Windows, b.Windows, GraphWindowEquals) &&
+        SequenceEquals(GraphWindows(a), GraphWindows(b), GraphWindowEquals) &&
         GraphCostEquals(a.Cost, b.Cost);
 
     public static bool WindowStaticEquals(DashboardWindow? a, DashboardWindow? b) =>

@@ -113,6 +113,7 @@ public static class DashboardSnapshotBuilder
                 var pace = known
                     ? PaceCalculator.Project(percent, window.WindowMinutes, window.ResetAt, now)
                     : new PaceProjection(PaceKind.Unknown);
+                var seriesKey = UsageHistoryStore.WindowKey(historyKey, window);
                 var windowReset = resetsByWindow[historyKey].OrderByDescending(r => r.DetectedAtUtc).FirstOrDefault();
                 windows.Add(new DashboardWindow
                 {
@@ -127,9 +128,9 @@ public static class DashboardSnapshotBuilder
                     PaceSummary = PaceCalculator.Summarize(pace),
                     // Duplicate source keys cannot identify which window produced a sample.
                     History = BurndownBuilder.Build(ambiguousKeys.Contains(historyKey)
-                        ? [] : history.Where(s => s.WindowKey == historyKey), window, now, forecast: fresh),
+                        ? [] : history.Where(s => s.WindowKey == seriesKey), window, now, forecast: fresh),
                     DailyPeaks = settings.Dashboard is { GraphsByDay: true, ShowGraphs: true } && !ambiguousKeys.Contains(historyKey)
-                        ? DailyPeakBuilder.Build(history.Where(s => s.WindowKey == historyKey), today, DailyPeakBuilder.Days(rangeDays), TimeZoneInfo.Local) : [],
+                        ? DailyPeakBuilder.Build(history.Where(s => s.WindowKey == seriesKey), today, DailyPeakBuilder.Days(rangeDays), TimeZoneInfo.Local) : [],
                     EarlyResetAtUtc = windowReset != null ? Utc(windowReset.DetectedAtUtc) : null,
                     ResetDetectedAtUtc = Utc(window.ResetDetectedAtUtc),
                     ResetFromUsedPercent = window.ResetFromUsedPercent,

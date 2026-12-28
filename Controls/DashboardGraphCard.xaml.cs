@@ -37,7 +37,7 @@ public sealed partial class DashboardGraphCard : UserControl
     public bool HasCostChart => Data?.Cost is { Daily.Count: > 0 };
 
     /// <summary>True when the provider has neither a window to chart nor daily cost.</summary>
-    public bool IsEmpty => Data is { Windows.Count: 0 } && !HasCostChart;
+    public bool IsEmpty => Data is { } data && DashboardContent.GraphWindows(data).Count == 0 && !HasCostChart;
 
     public DashboardGraphCard()
     {
@@ -76,6 +76,7 @@ public sealed partial class DashboardGraphCard : UserControl
         if (Content is UIElement content)
             content.Visibility = data == null ? Visibility.Collapsed : Visibility.Visible;
         if (data == null) return;
+        var windows = DashboardContent.GraphWindows(data);
 
         if (!string.Equals(_iconProviderId, data.Id, StringComparison.Ordinal))
         {
@@ -85,8 +86,8 @@ public sealed partial class DashboardGraphCard : UserControl
         if (!string.Equals(HeaderTitle.Text, data.DisplayName, StringComparison.Ordinal))
             HeaderTitle.Text = data.DisplayName;
 
-        var activeKeys = new HashSet<string>(data.Windows.Count, StringComparer.Ordinal);
-        foreach (var w in data.Windows) activeKeys.Add(w.Key);
+        var activeKeys = new HashSet<string>(windows.Count, StringComparer.Ordinal);
+        foreach (var w in windows) activeKeys.Add(w.Key);
 
         foreach (var staleKey in _slots.Keys.Where(k => !activeKeys.Contains(k)).ToList())
         {
@@ -98,7 +99,7 @@ public sealed partial class DashboardGraphCard : UserControl
             }
         }
 
-        foreach (var window in data.Windows)
+        foreach (var window in windows)
         {
             if (!_slots.TryGetValue(window.Key, out var slot))
             {
@@ -136,19 +137,19 @@ public sealed partial class DashboardGraphCard : UserControl
             }
         }
 
-        var orderKey = string.Join('|', data.Windows.Select(w => $"{w.Key.Length}:{w.Key}"));
+        var orderKey = string.Join('|', windows.Select(w => $"{w.Key.Length}:{w.Key}"));
         if (!string.Equals(orderKey, _windowsOrder, StringComparison.Ordinal))
         {
             _windowsOrder = orderKey;
             WindowsChartsHost.Children.Clear();
-            foreach (var window in data.Windows.Where(w => !IsExternal(w))) WindowsChartsHost.Children.Add(_slots[window.Key].Root);
-            var external = data.Windows.Where(IsExternal).ToList();
+            foreach (var window in windows.Where(w => !IsExternal(w))) WindowsChartsHost.Children.Add(_slots[window.Key].Root);
+            var external = windows.Where(IsExternal).ToList();
             if (external.Count > 0) WindowsChartsHost.Children.Add(new TextBlock { Text = WindowTitles.ExternalGroup, Style = (Style)Resources["SubHeading"] });
             foreach (var window in external) WindowsChartsHost.Children.Add(_slots[window.Key].Root);
         }
 
         // An empty host would still take the card's spacing
-        DashboardFormat.SetVisible(WindowsChartsHost, data.Windows.Count > 0);
+        DashboardFormat.SetVisible(WindowsChartsHost, windows.Count > 0);
         var hasCost = HasCostChart;
         var costVis = DashboardFormat.Vis(hasCost);
         if (CostChartSection.Visibility != costVis)

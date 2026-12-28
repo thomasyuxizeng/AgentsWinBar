@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **DeepSeek usage** for four ways of using it: Token Harbor, OpenCode, dl.new and Vercel. Each has the same card, detail page and graphs as your other accounts. Choose where each one appears (dashboard, flyout, taskbar display or overlay) on the **DeepSeek** card in Settings. By default only Vercel appears, on the dashboard. The taskbar display and overlay can show dl.new and Vercel.
+- Token Harbor and Vercel usage comes from the provider when AgentsWinBar has a key: `TOKENHARBOR_API_KEY` or `AI_GATEWAY_API_KEY` in your environment variables. Without a key, or when the provider cannot be reached, Vercel is estimated from the records on your PC (Claude Code sessions run through T3 Code) and Token Harbor shows only its requests and tokens. dl.new is always estimated. Estimated cards say "estimated", with the amounts in the tooltip.
+- OpenCode does not publish its limit, so its card shows requests and tokens without a percentage, bar or graph.
+
+### Changed
+- Usage history for a limit that has not reset yet is kept for up to 32 days instead of 14, so graphs of monthly limits show the whole month.
+
 ## [1.10.0] - 2026-12-28
 
 ### Added

@@ -184,7 +184,7 @@ AgentsWinBar is designed to stay out of the way on laptops:
 - **Adaptive backoff:** On by default (`adaptiveRefreshEnabled`). After two unchanged refreshes the delay doubles; after four it triples, capped at 15 minutes.
 - **Battery saver:** Doubles the refresh delay (up to 30 minutes) and disables the reset animation under the default setting.
 - **Locked PC and minimized dashboard:** While locked, refreshes wait at least 30 minutes (`lockedRefreshIntervalMinutes`) and cost scans and API credit polls pause. Minimizing the dashboard stops its clock and cost demand.
-- **Offline resilience:** Last-known usage is kept in memory for transient errors, rate limits, or expired tokens, and restored as stale from `cache.json` on startup (dropped after 7 days). Usage history is kept for 14 days; cost caches and the daily ledger are kept indefinitely.
+- **Offline resilience:** Last-known usage is kept in memory for transient errors, rate limits, or expired tokens, and restored as stale from `cache.json` on startup (dropped after 7 days). Usage history is kept for 14 days, or for the whole month for a monthly limit; cost caches and the daily ledger are kept indefinitely.
 
 ## Configuration, data folder, and optional WSL fallback
 

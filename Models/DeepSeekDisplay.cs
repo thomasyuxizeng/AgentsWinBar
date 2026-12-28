@@ -12,6 +12,8 @@ public sealed class DeepSeekDisplaySettings
     public List<DeepSeekRoute> Flyout { get; set; } = [];
     public List<DeepSeekRoute> Strip { get; set; } = [];
     public List<DeepSeekRoute> Overlay { get; set; } = [];
+    /// <summary>The routes whose graphs are switched off on the dashboard.</summary>
+    public List<DeepSeekRoute> HiddenGraphs { get; set; } = [];
 
     /// <summary>The mini displays are only bars, so they take only the routes whose allowance is known.</summary>
     public static bool CanShow(DeepSeekPlace place, DeepSeekRoute route) =>
@@ -29,7 +31,7 @@ public sealed class DeepSeekDisplaySettings
         routes.Sort();
     }
 
-    public DeepSeekDisplaySettings Copy() => new() { Dashboard = [.. Dashboard], Flyout = [.. Flyout], Strip = [.. Strip], Overlay = [.. Overlay] };
+    public DeepSeekDisplaySettings Copy() => new() { Dashboard = [.. Dashboard], Flyout = [.. Flyout], Strip = [.. Strip], Overlay = [.. Overlay], HiddenGraphs = [.. HiddenGraphs] };
 
     /// <summary>Repairs hand-edited values: unknown, repeated and impossible routes are dropped. An empty list stays empty.</summary>
     public void Normalize()
@@ -38,6 +40,7 @@ public sealed class DeepSeekDisplaySettings
         Flyout = Clean(Flyout, DeepSeekPlace.Flyout);
         Strip = Clean(Strip, DeepSeekPlace.Strip);
         Overlay = Clean(Overlay, DeepSeekPlace.Overlay);
+        HiddenGraphs = Clean(HiddenGraphs, DeepSeekPlace.Dashboard);
 
         static List<DeepSeekRoute> Clean(List<DeepSeekRoute>? routes, DeepSeekPlace place) =>
             (routes ?? []).Where(r => Enum.IsDefined(r) && CanShow(place, r)).Distinct().Order().ToList();

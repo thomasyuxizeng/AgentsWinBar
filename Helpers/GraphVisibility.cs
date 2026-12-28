@@ -2,9 +2,24 @@ using AgentsWinBar.Models;
 
 namespace AgentsWinBar.Helpers;
 
-/// <summary>The per-provider "show graphs" choice on the dashboard, kept in <see cref="ProviderConfig.ShowGraphs"/>.</summary>
+/// <summary>The "show graphs" choice on the dashboard: per provider in <see cref="ProviderConfig.ShowGraphs"/>, per DeepSeek route in
+/// <see cref="DeepSeekDisplaySettings.HiddenGraphs"/>.</summary>
 public static class GraphVisibility
 {
+    public static IReadOnlyList<string> HiddenIds(AppSettings settings) =>
+        [.. HiddenIds(settings.Providers), .. settings.DeepSeek.HiddenGraphs.Select(DeepSeekReadings.Key)];
+
+    /// <summary>Sets the choice for one card; false when the card is unknown or the value is already that.</summary>
+    public static bool TrySet(AppSettings settings, string id, bool visible)
+    {
+        if (!DeepSeekReadings.IsRoute(id)) return TrySet(settings.Providers, id, visible);
+        var hidden = settings.DeepSeek.HiddenGraphs;
+        var route = Enum.GetValues<DeepSeekRoute>().First(r => string.Equals(DeepSeekReadings.Key(r), id, StringComparison.OrdinalIgnoreCase));
+        if (hidden.Contains(route) != visible) return false;
+        if (visible) hidden.Remove(route); else hidden.Add(route);
+        return true;
+    }
+
     /// <summary>Ids of the providers whose graphs are switched off.</summary>
     public static IReadOnlyList<string> HiddenIds(IEnumerable<ProviderConfig>? providers) =>
         providers?.Where(p => p != null).SelectMany(p =>

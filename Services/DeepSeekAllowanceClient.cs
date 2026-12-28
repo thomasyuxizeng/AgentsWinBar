@@ -117,7 +117,8 @@ internal sealed class DeepSeekAllowanceClient
         var balance = pass.GetProperty("remaining");
         decimal? remaining = balance.ValueKind == JsonValueKind.Null ? null : Amount(balance);
         var windows = new List<DeepSeekWindow>();
-        decimal? monthly = null;
+        decimal? monthly = pass.TryGetProperty("granted", out var grant) && grant.ValueKind != JsonValueKind.Null ? Amount(grant) : null;
+        if (monthly == 0) monthly = null;
         var window = pass.GetProperty("window");
         if (window.ValueKind != JsonValueKind.Null)
         {
@@ -129,8 +130,8 @@ internal sealed class DeepSeekAllowanceClient
                 throw new JsonException();
             windows.Add(new(DeepSeekWindowKind.FiveHours, start, end, false, null, null,
                 new(used * 100 / limit, used, limit, Math.Max(0, limit - used), used >= limit)));
-            // The standard pass's five-hour limit is 20% of its grant, in pass credit units.
-            monthly = limit * 5;
+            // Without the grant: the standard pass's five-hour limit is 20% of it, in pass credit units.
+            monthly ??= limit * 5;
         }
         var spent = remaining <= monthly ? monthly - remaining : null;
         windows.Add(new(DeepSeekWindowKind.BillingMonth, reset.AddMonths(-1), reset, false, null, null,

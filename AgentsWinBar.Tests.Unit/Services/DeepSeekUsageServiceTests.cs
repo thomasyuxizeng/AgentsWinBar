@@ -129,10 +129,24 @@ public class DeepSeekUsageServiceTests
         windows[0].StartUtc.Should().Be(now.AddHours(-3));
         windows[0].ResetUtc.Should().Be(now.AddHours(2));
         windows[0].Estimate!.Percent.Should().Be(3);
-        windows[1].Estimate!.Percent.Should().Be(1.2m);
-        windows[1].ResetUtc.Should().Be(now.AddHours(-12).AddMonths(1));
+        windows[1].Estimate!.Percent.Should().Be(.6m);
+        windows[1].ResetUtc.Should().Be(now.AddHours(-4).AddMonths(1));
+        windows[0].Course!.Select(p => (p.At, p.Percent, p.ResetUtc)).Should().Equal(
+            (now.AddHours(-3), 1.5m, now.AddHours(2)), (now.AddHours(-1), 3m, now.AddHours(2)));
+        windows[1].Course!.Select(p => (p.At, p.Percent)).Should().Equal(
+            (now.AddHours(-4), 0m), (now.AddHours(-3), .3m), (now.AddHours(-1), .6m));
         DeepSeekUsageCalculator.Build(DeepSeekRoute.Vercel, now.AddHours(2), requests,
             DeepSeekSourceState.Available, false, null).Windows[0].ResetUtc.Should().BeNull();
+    }
+
+    [TestMethod]
+    public void Build_Vercel_CourseHasEveryFiveHourWindowOfTheMonth()
+    {
+        var now = _clock.Now.AddDays(1);
+        DeepSeekRequest[] requests = new[] { -1, -26, -20, -25 }.Select(h => new DeepSeekRequest(now.AddHours(h), 1_000_000, 0, 0, 0)).ToArray();
+        var course = DeepSeekUsageCalculator.Build(DeepSeekRoute.Vercel, now, requests, DeepSeekSourceState.Available, false, null).Windows[0].Course!;
+        course.Select(p => (p.Percent, p.ResetUtc)).Should().Equal(
+            (1.5m, now.AddHours(-21)), (3m, now.AddHours(-21)), (1.5m, now.AddHours(-15)), (1.5m, now.AddHours(4)));
     }
 
     [TestMethod]

@@ -14,15 +14,21 @@ public class DashboardServiceDeepSeekTests
     private readonly AppSettings _values = new();
     private readonly Mock<IDeepSeekUsageService> _reader = new();
     private readonly DashboardService _dashboard;
+    private readonly UsageHistoryStore _history = new();
+    private readonly Clock _clock = new();
+
+    private sealed class Clock : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
 
     public DashboardServiceDeepSeekTests()
     {
         var settings = new Mock<ISettingsService>();
         settings.SetupGet(s => s.Settings).Returns(_values);
         settings.SetupGet(s => s.SettingsFilePath).Returns(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "settings.json"));
-        var history = new UsageHistoryStore();
-        _dashboard = new(settings.Object, history, new(history, settings.Object, NullLogger<UsageHistoryPersistence>.Instance), new ActivityLog(),
-            new Mock<ICodexBarService>().Object, NullLogger<DashboardService>.Instance, deepSeek: _reader.Object);
+        _dashboard = new(settings.Object, _history, new(_history, settings.Object, NullLogger<UsageHistoryPersistence>.Instance), new ActivityLog(),
+            new Mock<ICodexBarService>().Object, NullLogger<DashboardService>.Instance, _clock, deepSeek: _reader.Object);
     }
 
     [TestMethod]
@@ -39,6 +45,40 @@ public class DashboardServiceDeepSeekTests
         Shown().Should().Equal("DeepSeek · OpenCode", "DeepSeek · Vercel");
 
         IEnumerable<string> Shown() => _dashboard.GetSnapshot([], null).Providers.Select(p => p.DisplayName);
+    }
+
+    [TestMethod]
+    public async Task RefreshDeepSeekAsync_WhenTheSourceChanges_ChartsOnlyTheOneShown()
+    {
+        var reset = Now.AddHours(3);
+        DeepSeekUsage Usage(DateTimeOffset at, DeepSeekWindow window, DateTimeOffset? api = null) => new(at,
+            [new(DeepSeekRoute.Vercel, DeepSeekSourceState.Available, true, null, null, [window], ApiReadUtc: api)]);
+        var counts = new DeepSeekCounts(2, 1, 0, 0, 0, 0);
+        var estimated = new DeepSeekWindow(DeepSeekWindowKind.FiveHours, Now.AddHours(-2), reset, true, counts, new(DeepSeekUnit.Usd, 2, 10),
+            Course: [new(Now.AddHours(-2), 5, reset), new(Now.AddHours(-1), 12, reset)]);
+        var live = new DeepSeekWindow(DeepSeekWindowKind.FiveHours, Now.AddHours(-2), reset, false, counts, null, new(35));
+        _reader.SetupSequence(r => r.GetAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Usage(Now, estimated)).ReturnsAsync(Usage(Now, live, Now));
+
+        await _dashboard.RefreshDeepSeekAsync();
+        Charted().Should().Equal(5, 12, 20);
+        await _dashboard.RefreshDeepSeekAsync();
+        Charted().Should().Equal(35);
+
+        IEnumerable<double> Charted() => _dashboard.GetSnapshot([], null).Providers.Single().Windows.Single().History.Usage.Select(p => p.UsedPercent);
+    }
+
+    [TestMethod]
+    public async Task RefreshDeepSeekAsync_WhenNothingCanBeMeasured_KeepsNoHistory()
+    {
+        _values.DeepSeek.Set(DeepSeekPlace.Dashboard, DeepSeekRoute.Vercel, false);
+        _values.DeepSeek.Set(DeepSeekPlace.Dashboard, DeepSeekRoute.OpenCode, true);
+        _reader.Setup(r => r.GetAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new DeepSeekUsage(Now, [new(DeepSeekRoute.OpenCode,
+            DeepSeekSourceState.Available, true, null, null, [new(DeepSeekWindowKind.RecentTwoHours, Now.AddHours(-2), null, true, new(3, 1, 0, 0, 0, 0), null)])]));
+
+        await _dashboard.RefreshDeepSeekAsync();
+
+        _history.Count.Should().Be(0);
+        DashboardContent.HasGraphs(_dashboard.GetSnapshot([], null).Providers.Single()).Should().BeFalse();
     }
 
     [TestMethod]

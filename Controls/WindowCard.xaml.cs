@@ -9,7 +9,7 @@ public sealed partial class WindowCard : UserControl
 {
     public WindowCard() => InitializeComponent();
 
-    /// <param name="history">Null where no history is kept: the chart is left out.</param>
+    /// <param name="history">Null where nothing can be measured: the chart is left out.</param>
     public void Show(WindowLine line, UsageWindow window, BurndownSeries? history)
     {
         Header.Line = line;

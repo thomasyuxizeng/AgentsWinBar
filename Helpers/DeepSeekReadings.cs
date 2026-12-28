@@ -1,5 +1,6 @@
 using System.Globalization;
 using AgentsWinBar.Models;
+using AgentsWinBar.Services;
 
 namespace AgentsWinBar.Helpers;
 
@@ -11,6 +12,9 @@ public static class DeepSeekReadings
 {
     /// <summary>The logo and name. Not a provider the app signs in to or refreshes (<see cref="ProviderConstants"/>).</summary>
     public const string Id = "deepseek";
+    /// <summary><see cref="UsageWindow.HistorySource"/> of the figures from the records on this PC. The provider's own have none.</summary>
+    private const string Local = "local";
+    private const string MonthKey = "monthly";
     private const int FiveHours = 300, TwoHours = 120, Week = 7 * 1440;
 
     public static string RouteName(DeepSeekRoute route) => route switch
@@ -21,6 +25,11 @@ public static class DeepSeekReadings
         DeepSeekRoute.Vercel => "Vercel",
         _ => throw new ArgumentOutOfRangeException(nameof(route))
     };
+
+    public static string Key(DeepSeekRoute route) => $"{Id}:{route.ToString().ToLowerInvariant()}";
+
+    /// <summary>Exactly the key of a route, unlike <see cref="IsDeepSeek"/>: for keys that come from a file.</summary>
+    public static bool IsRoute(string? key) => Enum.GetValues<DeepSeekRoute>().Any(r => string.Equals(Key(r), key, StringComparison.OrdinalIgnoreCase));
 
     public static bool IsDeepSeek(string? key) => key != null && DashboardLayoutPlanner.BaseProvider(key) == Id;
 
@@ -41,7 +50,7 @@ public static class DeepSeekReadings
             UsageWindow? Of(params DeepSeekWindowKind[] kinds) => windows.FirstOrDefault(w => kinds.Contains(w.Kind)).Window;
             return new UsageData
             {
-                Provider = $"{Id}:{route.ToString().ToLowerInvariant()}",
+                Provider = Key(route),
                 AccountLabel = RouteName(route),
                 // Two of the same logo need telling apart in the strip and the overlay
                 AccountMark = routes.Count > 1 ? RouteName(route)[..1].ToUpperInvariant() : string.Empty,
@@ -55,10 +64,30 @@ public static class DeepSeekReadings
                 Session = Of(DeepSeekWindowKind.FiveHours, DeepSeekWindowKind.RecentTwoHours),
                 Weekly = Of(DeepSeekWindowKind.UtcWeek, DeepSeekWindowKind.SevenDays),
                 ExtraWindows = Of(DeepSeekWindowKind.BillingMonth) is { } month
-                    ? [new ExtraUsageWindow { Key = "monthly", Title = WindowTitles.Monthly, Window = month }] : []
+                    ? [new ExtraUsageWindow { Key = MonthKey, Title = WindowTitles.Monthly, Window = month }] : []
             };
         }).ToList();
     }
+
+    /// <summary>What the charts of the estimates have missed: how each grew, from the records. Oldest first within a window. The provider's own figures
+    /// cannot be told for a time that has passed.</summary>
+    public static IEnumerable<UsageHistorySample> Course(DeepSeekUsage usage) =>
+        from route in usage.Routes
+        from window in route.Windows
+        from point in window.Course ?? []
+        select new UsageHistorySample
+        {
+            Timestamp = point.At.UtcDateTime,
+            Provider = Key(route.Route),
+            WindowKey = UsageHistoryStore.SourceKey(window.Kind switch
+            {
+                DeepSeekWindowKind.FiveHours or DeepSeekWindowKind.RecentTwoHours => "session",
+                DeepSeekWindowKind.BillingMonth => UsageHistoryStore.ExtraWindowKey(new() { Key = MonthKey }),
+                _ => "weekly"
+            }, Local),
+            UsedPercent = Math.Min(100, (double)point.Percent),
+            ResetsAt = point.ResetUtc.UtcDateTime
+        };
 
     /// <summary>Null when nothing is known of the window: its records could not be read and no block is active.</summary>
     private static UsageWindow? Window(DeepSeekMeter route, DeepSeekWindow window, DateTimeOffset now)
@@ -74,6 +103,7 @@ public static class DeepSeekReadings
         return new UsageWindow
         {
             NoMeter = !metered,
+            HistorySource = window.Reported == null ? Local : string.Empty,
             ReportedPercent = window.Reported?.Percent is { } percent ? (double)percent :
                 blocked ? 100 : ended || window.Estimate == null ? 0 : Math.Min(100, (double)window.Estimate.Percent),
             ResetAt = reset?.UtcDateTime,

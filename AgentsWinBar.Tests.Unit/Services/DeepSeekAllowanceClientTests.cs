@@ -87,6 +87,14 @@ public class DeepSeekAllowanceClientTests
     }
 
     [TestMethod]
+    public async Task ReadAsync_WhenTheGrantIsReported_MeasuresTheMonthAgainstIt()
+    {
+        using var http = new HttpClient(new Handler("invalid", Vercel.Replace("\"remaining\"", "\"granted\":\"50\",\"remaining\"")));
+        var month = (await new DeepSeekAllowanceClient(http, route => route.ToString()).ReadAsync(Now, default))[1].Windows[1].Reported!;
+        (month.LimitUsd, month.UsedUsd, month.Percent).Should().Be((50m, 37.66m, 75.32m));
+    }
+
+    [TestMethod]
     public async Task ReadAsync_UnknownBalance_KeepsLiveShortWindowWithoutInventingMonthlyUse()
     {
         using var http = new HttpClient(new Handler("invalid", Vercel.Replace("\"12.34\"", "null")));

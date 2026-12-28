@@ -36,6 +36,19 @@ public class GraphVisibilityTests
         GraphVisibility.HiddenIds(providers).Should().BeEmpty();
     }
 
+    [TestMethod]
+    public void TrySet_WhenDeepSeekRoute_KeepsItWithTheRoutes()
+    {
+        var settings = new AppSettings();
+        GraphVisibility.TrySet(settings, "deepseek:vercel", false).Should().BeTrue();
+        GraphVisibility.TrySet(settings, "deepseek:vercel", false).Should().BeFalse();
+        GraphVisibility.HiddenIds(settings).Should().Equal("deepseek:vercel");
+        settings.DeepSeek.Copy().HiddenGraphs.Should().Equal(DeepSeekRoute.Vercel);
+        GraphVisibility.TrySet(settings, "deepseek:vercel", true).Should().BeTrue();
+        GraphVisibility.HiddenIds(settings).Should().BeEmpty();
+        GraphVisibility.TrySet(settings, "deepseek:other", false).Should().BeFalse();
+    }
+
     private static List<ProviderConfig> Providers() =>
         [new() { Id = "claude" }, new() { Id = "codex", ShowGraphs = false }, new() { Id = "gemini" }];
 
@@ -48,7 +61,7 @@ public class GraphVisibilityTests
     [TestMethod]
     public void HiddenIds_WhenNullOrAllOn_ReturnsEmpty()
     {
-        GraphVisibility.HiddenIds(null).Should().BeEmpty();
+        GraphVisibility.HiddenIds((List<ProviderConfig>?)null).Should().BeEmpty();
         GraphVisibility.HiddenIds(ProviderConfig.GetDefaults()).Should().BeEmpty();
     }
 
@@ -68,7 +81,7 @@ public class GraphVisibilityTests
         var providers = Providers();
         GraphVisibility.TrySet(providers, "claude", visible: true).Should().BeFalse();
         GraphVisibility.TrySet(providers, "unknown", visible: false).Should().BeFalse();
-        GraphVisibility.TrySet(null, "claude", visible: false).Should().BeFalse();
+        GraphVisibility.TrySet((List<ProviderConfig>?)null, "claude", visible: false).Should().BeFalse();
         GraphVisibility.HiddenIds(providers).Should().Equal("codex");
     }
 }

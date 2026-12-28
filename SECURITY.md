@@ -182,7 +182,7 @@ For the packaged MSIX app, AgentsWinBar stores its local data in:
 %LOCALAPPDATA%\Packages\AgentsWinBar_w05y65rx3mcz6\LocalCache\Local\AgentsWinBar\
 ```
 
-This folder contains settings (`settings.json`), usage and status caches (`cache.json`, expired after 7 days), 14 days of usage history (`usage-history.json`), early-reset records (`early-resets.json`), the usage alerts already shown (`alerts-sent.json`), the Claude 429 cooldown timestamp (`claude-cooldown.json`), the cost index (`cost-index\index.sqlite`) and permanent daily ledger (`cost-ledger.json`), cached model prices (`model-prices.json`), optional user-created `custom-pricing.json`, and the local logs `app.log` and `crash.log`. **No tokens or API keys are stored here.**
+This folder contains settings (`settings.json`), usage and status caches (`cache.json`, expired after 7 days), 14 days of usage history, or back to the start of a monthly limit (`usage-history.json`), early-reset records (`early-resets.json`), the usage alerts already shown (`alerts-sent.json`), the Claude 429 cooldown timestamp (`claude-cooldown.json`), the cost index (`cost-index\index.sqlite`) and permanent daily ledger (`cost-ledger.json`), cached model prices (`model-prices.json`), optional user-created `custom-pricing.json`, and the local logs `app.log` and `crash.log`. **No tokens or API keys are stored here.**
 
 **Note on the local logs:**
 

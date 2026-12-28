@@ -1102,14 +1102,20 @@ public partial class MainViewModel : ObservableObject, IDisposable
     }
 
     private bool _deepSeekRefreshing;
+    private DateTime _deepSeekReadUtc;
 
-    /// <summary>Reads the DeepSeek records again while a place on screen shows them. Runs beside every other refresh and shares no failure with it.</summary>
+    /// <summary>
+    /// Reads the DeepSeek routes again while a place on screen shows them, and otherwise every ten minutes for the graphs, which is as often as they
+    /// keep an unchanged reading. A PC without any DeepSeek use is asked once. Runs beside every other refresh and shares no failure with it.
+    /// </summary>
     private void RefreshDeepSeek()
     {
         if (_dashboardService == null || _deepSeekRefreshing || _disposed || _stopped || _exiting || IsSessionLocked) return;
         var settings = _settingsService.Settings;
         var shown = settings.DeepSeek;
-        if (!(shown.Dashboard.Count > 0 && Volatile.Read(ref _dashboardVisibility) > 0 || shown.Flyout.Count > 0 && _flyoutVisible ||
+        var forGraphs = shown.Dashboard.Count + shown.Flyout.Count > 0 && DateTime.UtcNow - _deepSeekReadUtc >= TimeSpan.FromMinutes(10) &&
+            (_dashboardService.DeepSeek is not { } last || DeepSeekReadings.For(last, [.. shown.Dashboard, .. shown.Flyout], DateTimeOffset.UtcNow).Count > 0);
+        if (!(forGraphs || shown.Dashboard.Count > 0 && Volatile.Read(ref _dashboardVisibility) > 0 || shown.Flyout.Count > 0 && _flyoutVisible ||
             shown.Strip.Count > 0 && settings.TaskbarDisplayEnabled || shown.Overlay.Count > 0 && settings.AlwaysOnOverlayEnabled)) return;
         RefreshDeepSeekCoreAsync().SafeFireAndForget(onError: ex => _logger.LogDebug("DeepSeek refresh failed ({Type})", ex.GetType().Name));
     }
@@ -1117,6 +1123,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private async Task RefreshDeepSeekCoreAsync()
     {
         _deepSeekRefreshing = true;
+        _deepSeekReadUtc = DateTime.UtcNow;
         try { await _dashboardService!.RefreshDeepSeekAsync(); }
         finally { _deepSeekRefreshing = false; }
         if (!_disposed) NotifyDeepSeek();

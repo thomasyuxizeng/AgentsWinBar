@@ -265,6 +265,8 @@ public class MainViewModelTests
     [TestMethod]
     public async Task AdminKeyChanged_NoDashboardVisible_CancelsOldReadAndForcesNewOne()
     {
+        // Its reads raise the same event
+        _values.DeepSeek.Dashboard.Clear();
         var first = Signal(); var done = Signal(); var calls = 0; var refreshed = 0;
         var firstToken = CancellationToken.None;
         var dashboard = new Mock<IDashboardService>();
@@ -308,7 +310,8 @@ public class MainViewModelTests
             _logger.Object, _history, _persistence, _activity, _session, _cache.Object, _memo.Object, dashboardService: dashboard.Object);
         _viewModel.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(MainViewModel.StripReadings) && dashboard.Object.DeepSeek != null) done.TrySetResult(); };
 
-        // Nothing on screen shows a route: nothing is read
+        // No place shows a route: nothing is read
+        _values.DeepSeek.Set(DeepSeekPlace.Dashboard, DeepSeekRoute.Vercel, false);
         _viewModel.SetFlyoutVisible(true);
         dashboard.Verify(s => s.RefreshDeepSeekAsync(It.IsAny<CancellationToken>()), Times.Never);
 
@@ -320,6 +323,21 @@ public class MainViewModelTests
         _viewModel.StripReadings.Single().Reading.ExtraWindows.Single().Window.Percent.Should().Be(10);
         _viewModel.OverlayReadings.Should().BeEmpty();
         _viewModel.FlyoutReadings.Should().BeEmpty();
+    }
+
+    [TestMethod]
+    public void SetFlyoutVisible_WhenOnlyTheDashboardHasARoute_ReadsItForTheGraphsButNotAtEveryRefresh()
+    {
+        var dashboard = new Mock<IDashboardService>();
+        dashboard.Setup(s => s.RefreshDeepSeekAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        _viewModel.Dispose();
+        _viewModel = new(_usage.Object, _settings.Object, new UsageAlertEvaluator(), _toast.Object,
+            _logger.Object, _history, _persistence, _activity, _session, _cache.Object, _memo.Object, dashboardService: dashboard.Object);
+
+        _viewModel.SetFlyoutVisible(true);
+        _viewModel.SetFlyoutVisible(true);
+
+        dashboard.Verify(s => s.RefreshDeepSeekAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [TestMethod]

@@ -190,7 +190,16 @@ public sealed class DashboardService : IDashboardService
         {
             var usage = await _deepSeek.GetAsync(ct).ConfigureAwait(false);
             // Reads run one at a time in the service: an older one can only finish late, never with newer numbers
-            lock (_gate) if (!ct.IsCancellationRequested && !(_usage?.AsOfUtc > usage.AsOfUtc)) _usage = usage;
+            lock (_gate)
+            {
+                if (ct.IsCancellationRequested || _usage?.AsOfUtc > usage.AsOfUtc) return;
+                _usage = usage;
+            }
+            // Every route, shown or not: one that is switched on later has its past
+            var now = _clock.GetUtcNow();
+            foreach (var sample in DeepSeekReadings.Course(usage)) _history.Add(sample, now.UtcDateTime);
+            foreach (var reading in DeepSeekReadings.For(usage, Enum.GetValues<DeepSeekRoute>(), now)) _history.Record(reading, now.UtcDateTime, prune: false);
+            await _persistence.SaveAsync(ct: ct).ConfigureAwait(false);
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)

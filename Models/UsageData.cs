@@ -176,6 +176,11 @@ public record UsageWindow
     [System.Text.Json.Serialization.JsonIgnore]
     public bool NoMeter { get; init; }
 
+    /// <summary>Session-only: which history this reading belongs to, when the same window can be read from sources that do not agree. Each has its own
+    /// line in the charts, so a change of source never looks like use.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string HistorySource { get; init; } = string.Empty;
+
     /// <summary>Session-only: the use counted in this window, when it was counted here.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public CountedUse? Counted { get; init; }
