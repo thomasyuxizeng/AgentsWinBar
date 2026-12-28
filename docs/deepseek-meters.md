@@ -22,7 +22,7 @@ Each route is shown as an account of a provider named DeepSeek ("DeepSeek · Ver
 `DashboardService.RefreshDeepSeekAsync` records all four routes in `usage-history.json`, shown or not, under `deepseek:<route>` and the window keys of every account (`session`, `weekly`, `extra:monthly`).
 
 - **Two sources, two series.** Live figures and local estimates differ by a few points and by reset time. Estimates and recorded blocks go under the window key with `@local` appended (`UsageWindow.HistorySource`). A chart draws only the series of the reading it stands beside, so a change of source never looks like use.
-- **Estimates are filled in.** `DeepSeekWindow.Course` replays the timestamped requests. The store takes the points newer than its last one, so the charts start complete and close gaps left while the app was off. Vercel gets every five-hour window since the month began.
+- **Estimates are filled in.** `DeepSeekWindow.Course` replays the timestamped requests. The store asks for the points newer than its last one, so the charts start complete and close gaps left while the app was off. Vercel gets every five-hour window since the month began.
 - **Live figures are not filled in.** The APIs report only the present, so a chart starts with the first two readings, up to ten minutes apart.
 - **A month is kept whole.** Samples are kept for 14 days, or until their window resets when it is at most 32 days long.
 - During a local block that ends at another time than the estimated window, the chart starts again at the block, as its reset time is a different one.
@@ -45,11 +45,17 @@ If a source is unavailable, omit its figures and preserve any independent limit 
 
 Paths are relative to the user profile. `CODEXBAR_DEEPSEEK_HOME` overrides the whole root. The local reader opens SQLite in read-only mode. The separate allowance client uses only the credential sources listed below.
 
-- `.t3/userdata/statev2.sqlite` maps `orchestration_v2_projection_provider_threads.provider_instance_id` to `payload_json.nativeThreadRef.nativeId`. Match that UUID to `.claude/projects/*/<uuid>.jsonl`. The three instances share the default Claude profile. Use `claudeTokenharbor`, `claudeDlnew` and `claudeVercel` for attribution, then check the model. dl.new and Vercel share a model ID. Skip ambiguous mappings. Keep the last cumulative usage per assistant message ID. Cache counts by file size and modification time and reread changed transcripts.
+- `.t3/userdata/statev2.sqlite` maps `orchestration_v2_projection_provider_threads.provider_instance_id` to `payload_json.nativeThreadRef.nativeId`. Match that UUID to `.claude/projects/*/<uuid>.jsonl`. The three instances share the default Claude profile. Use `claudeTokenharbor`, `claudeDlnew` and `claudeVercel` for attribution, then check the model. dl.new and Vercel share a model ID. Skip ambiguous mappings. Keep the last cumulative usage per assistant message ID.
 - `.local/share/opencode/opencode.db` supplies assistant token data and `provider.free-limit` errors in `session_message`. The first read checks seven days for errors. Later reads use the indexed creation time with a two-hour overlap to catch updates. The latest hit and longest retry deadline win.
 - `.claude/state/provider-limits.json` supplies the latest recorded hit and retry deadline per route. A newer OpenCode database hit supersedes the tracker entry.
 
-Only mapped, local top-level Claude transcripts and the selected OpenCode model contribute. Missing history, other devices, shared team activity, nested agents and provider-side accounting can change totals. The five-hour anchor uses response timestamps. Cache lifetime is the app process.
+Only mapped, local top-level Claude transcripts and the selected OpenCode model contribute. Missing history, other devices, shared team activity, nested agents and provider-side accounting can change totals. The five-hour anchor uses response timestamps.
+
+### What is read again
+
+- **Transcripts** (`Services/DeepSeekTranscript`): one with the same size and modification time is not opened. One that grew is read from where the last read stopped, if the 256 bytes before that place are the same. One that shrank, was replaced or ends within a line is read from its start. An edit further up in a file that also grew is not noticed, as Claude Code only appends.
+- **Databases:** not opened while the size and modification time of the file and its `-wal` are the same and at least a second old, as two writes within 16 ms can get the same time. The time limits still move on, on the rows already read.
+- **App start:** `deepseek-requests.bin` in the app's data folder keeps what was read from the transcripts: session IDs, hashed message IDs, times and token counts, no text or paths. It is written after 16 MB of new transcript text, so a start reads at most about that much again. A damaged file or one of another version is ignored. Raise `IndexVersion` when its layout or what counts as a request changes. A test profile has none.
 
 ## Live allowance readings
 

@@ -3,8 +3,15 @@ using AgentsWinBar.Services;
 
 namespace AgentsWinBar.Helpers;
 
-internal readonly record struct DeepSeekRequest(DateTimeOffset At, long Input, long Read, long Write,
-    long Output, long Reasoning = 0);
+/// <summary>One request. Kept small, as a month can have tens of thousands.</summary>
+internal readonly record struct DeepSeekRequest(long Ticks, int Input, int Read, int Write, int Output, int Reasoning)
+{
+    internal DeepSeekRequest(DateTimeOffset at, long input, long read, long write, long output, long reasoning = 0)
+        : this(at.UtcTicks, int.CreateSaturating(input), int.CreateSaturating(read), int.CreateSaturating(write),
+            int.CreateSaturating(output), int.CreateSaturating(reasoning)) { }
+
+    internal DateTimeOffset At => new(Ticks, TimeSpan.Zero);
+}
 
 internal static class DeepSeekUsageCalculator
 {
@@ -15,8 +22,9 @@ internal static class DeepSeekUsageCalculator
         return now < renewal ? renewal.AddMonths(-1) : renewal;
     }
 
+    /// <param name="requests">Oldest first.</param>
     internal static DeepSeekMeter Build(DeepSeekRoute route, DateTimeOffset now,
-        IEnumerable<DeepSeekRequest> requests, DeepSeekSourceState state, bool hasLimits, DeepSeekLimit? limit,
+        DeepSeekRequest[] requests, DeepSeekSourceState state, bool hasLimits, DeepSeekLimit? limit,
         DeepSeekReading? api = null)
     {
         var blocked = limit?.UntilUtc > now ? limit.UntilUtc : null;
@@ -31,7 +39,8 @@ internal static class DeepSeekUsageCalculator
             long count = 0, input = 0, read = 0, write = 0, output = 0, reasoning = 0;
             foreach (var row in requests)
             {
-                if (start == null || row.At < start || row.At > now) continue;
+                if (start == null || row.Ticks > now.UtcTicks) break;
+                if (row.Ticks < start.Value.UtcTicks) continue;
                 count++;
                 input += row.Input;
                 read += row.Read;
@@ -55,37 +64,40 @@ internal static class DeepSeekUsageCalculator
         };
 
         // How the estimate grew, request by request. A null start gives every five-hour window in the records.
-        DeepSeekPoint[] Course(DeepSeekWindowKind kind, DateTimeOffset? start, DateTimeOffset? reset)
+        IEnumerable<DeepSeekPoint> Course(DeepSeekWindowKind kind, DateTimeOffset? start, DateTimeOffset? reset, DateTimeOffset? after)
         {
-            var points = new List<DeepSeekPoint>();
+            var first = true;
             long input = 0, read = 0, write = 0, output = 0;
             var from = start ?? month;
-            foreach (var row in requests.Where(r => r.At >= from && r.At <= now).OrderBy(r => r.At))
+            foreach (var row in requests)
             {
+                if (row.Ticks < from.UtcTicks) continue;
+                if (row.Ticks > now.UtcTicks) break;
                 if (start == null && !(row.At < reset))
                 {
                     reset = row.At.AddHours(5);
                     input = read = write = output = 0;
                 }
-                else if (points.Count == 0 && row.At > start)
-                    points.Add(new(start.Value, 0, reset!.Value));
+                else if (first && row.At > start && !(start <= after))
+                    yield return new(start.Value, 0, reset!.Value);
+                first = false;
                 input += row.Input;
                 read += row.Read;
                 write += row.Write;
                 output += row.Output;
-                points.Add(new(row.At, Estimate(kind, input, read, write, output)!.Percent, reset!.Value));
+                if (row.At <= after) continue;
+                yield return new(row.At, Estimate(kind, input, read, write, output)!.Percent, reset!.Value);
             }
-            return [.. points];
         }
 
         DeepSeekWindow FiveHours()
         {
             // Each window starts with the first observed request after the preceding window expired.
             DateTimeOffset? start = null;
-            foreach (var row in requests.Where(r => r.At >= month && r.At <= now).OrderBy(r => r.At))
-                if (start == null || row.At >= start.Value.AddHours(5)) start = row.At;
+            foreach (var row in requests)
+                if (row.Ticks <= now.UtcTicks && row.At >= (start?.AddHours(5) ?? month)) start = row.At;
             if (start?.AddHours(5) <= now) start = null;
-            return Window(DeepSeekWindowKind.FiveHours, start, start?.AddHours(5), true) with { Course = Course(DeepSeekWindowKind.FiveHours, null, null) };
+            return Window(DeepSeekWindowKind.FiveHours, start, start?.AddHours(5), true) with { Course = after => Course(DeepSeekWindowKind.FiveHours, null, null, after) };
         }
 
         DeepSeekWindow Harbor()
@@ -121,9 +133,9 @@ internal static class DeepSeekUsageCalculator
             DeepSeekRoute.TokenHarbor => [Harbor()],
             DeepSeekRoute.OpenCode => [Window(DeepSeekWindowKind.RecentTwoHours, now.AddHours(-2),
                 blocked, blocked == null || limit!.UntilEstimated)],
-            DeepSeekRoute.Dlnew => [Window(DeepSeekWindowKind.UtcWeek, monday, monday.AddDays(7), false) with { Course = Course(DeepSeekWindowKind.UtcWeek, monday, monday.AddDays(7)) }],
+            DeepSeekRoute.Dlnew => [Window(DeepSeekWindowKind.UtcWeek, monday, monday.AddDays(7), false) with { Course = after => Course(DeepSeekWindowKind.UtcWeek, monday, monday.AddDays(7), after) }],
             DeepSeekRoute.Vercel => [FiveHours(), Window(DeepSeekWindowKind.BillingMonth, month, month.AddMonths(1), true)
-                with { Course = Course(DeepSeekWindowKind.BillingMonth, month, month.AddMonths(1)) }],
+                with { Course = after => Course(DeepSeekWindowKind.BillingMonth, month, month.AddMonths(1), after) }],
             _ => throw new ArgumentOutOfRangeException(nameof(route))
         };
         return new(route, state, hasLimits, limit, blocked, windows, api?.State ?? DeepSeekApiState.LocalOnly);

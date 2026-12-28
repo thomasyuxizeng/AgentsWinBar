@@ -13,28 +13,60 @@ public interface IDeepSeekUsageService
 public sealed class DeepSeekUsageService : IDeepSeekUsageService
 {
     public const string ProfileVariable = "CODEXBAR_DEEPSEEK_HOME";
+    internal const string IndexFileName = "deepseek-requests.bin";
+    // Changes with the layout of the file
+    private const int IndexVersion = 1;
     private readonly DeepSeekAllowanceClient? _api;
     private readonly string _home;
     private readonly TimeProvider _clock;
+    private readonly string? _index;
     private readonly object _gate = new();
-    private readonly Dictionary<Guid, Transcript> _cache = [];
+    private readonly Dictionary<Guid, DeepSeekTranscript> _cache = [];
+    // What the last app run knew of transcripts not looked for yet
+    private Dictionary<Guid, DeepSeekTranscript>? _saved;
+    // The requests of the transcripts of a route, oldest first, until one of them changes
+    private readonly Dictionary<DeepSeekRoute, DeepSeekRequest[]> _requests = [];
+    // The answers of the two databases, which are asked again only once they were written to
+    private DatabaseState? _openCodeState;
     private DateTimeOffset? _openCodeChecked;
     private DeepSeekLimit? _openCodeLimit;
+    private DeepSeekRequest[] _openCodeRows = [];
+    private (DatabaseState, string, string)? _sessionState;
+    private Dictionary<Guid, DeepSeekRoute> _sessions = [];
+    private HashSet<DeepSeekRoute> _incomplete = [];
 
-    private sealed record Transcript(string Path, long Length, DateTime Modified, DeepSeekRoute Route,
-        Dictionary<string, DeepSeekRequest> Rows, bool Partial);
+    /// <summary>Size and write time of a database and its write-ahead log: the same as long as nothing was written. Opening a database costs far
+    /// more, as SQLite reads its whole schema and statistics.</summary>
+    private readonly record struct DatabaseState(long Length, DateTime Modified, long LogLength, DateTime LogModified, Guid? Recent)
+    {
+        internal static DatabaseState Of(string path)
+        {
+            // The clock behind the write times moves in steps of up to 16 ms, so a write right after another can leave the same time.
+            // Just after a write, the state equals no other.
+            var settled = DateTime.UtcNow.AddSeconds(-1);
+            var file = new FileInfo(path);
+            var log = new FileInfo(path + "-wal");
+            return new(file.Length, file.LastWriteTimeUtc, log.Exists ? log.Length : -1, log.LastWriteTimeUtc,
+                file.LastWriteTimeUtc < settled && log.LastWriteTimeUtc < settled ? null : Guid.NewGuid());
+        }
+    }
 
     public DeepSeekUsageService(string? profile = null, TimeProvider? clock = null)
-        : this(profile, clock, profile == null ? new DeepSeekAllowanceClient() : null) { }
+        : this(profile, clock, profile == null ? new DeepSeekAllowanceClient() : null, profile == null ? AppPaths.DataFile(IndexFileName) : null) { }
 
-    internal DeepSeekUsageService(string? profile, TimeProvider? clock, DeepSeekAllowanceClient? api)
+    /// <param name="index">Keeps what was read from the transcripts for the next app start. Null reads them all again then.</param>
+    internal DeepSeekUsageService(string? profile, TimeProvider? clock, DeepSeekAllowanceClient? api, string? index = null)
     {
         _api = api;
+        _index = index;
         _home = profile ?? Environment.GetEnvironmentVariable(ProfileVariable)
             ?? Environment.GetEnvironmentVariable(ProfileVariable, EnvironmentVariableTarget.User)
             ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         _clock = clock ?? TimeProvider.System;
     }
+
+    /// <summary>How much new transcript text makes the index worth writing again. An app start reads up to this much once more.</summary>
+    internal long SaveAfterBytes { get; init; } = 16 * 1024 * 1024;
 
     public Task<DeepSeekUsage> GetAsync(CancellationToken ct) => Task.Run(async () =>
     {
@@ -51,44 +83,51 @@ public sealed class DeepSeekUsageService : IDeepSeekUsageService
             var hits = new Dictionary<DeepSeekRoute, DeepSeekLimit>();
             var tracker = TryRead(() => ReadTracker(hits));
             var results = new List<DeepSeekMeter>();
-            var sessions = new Dictionary<Guid, DeepSeekRoute>();
-            var incomplete = new HashSet<DeepSeekRoute>();
-            var mapped = TryRead(() => FindSessions(now, sessions, incomplete, ct));
+            var mapped = TryRead(() => { ReadSessions(now); RefreshTranscripts(ct); });
+            if (_index != null && _cache.Values.Sum(f => f.Unsaved) > SaveAfterBytes) TryRead(SaveIndex);
             foreach (var route in Enum.GetValues<DeepSeekRoute>())
             {
                 var hit = hits.GetValueOrDefault(route);
                 if (route == DeepSeekRoute.OpenCode)
                 {
-                    var rows = new List<DeepSeekRequest>();
-                    var ok = TryRead(() => ReadOpenCode(now, rows, ct));
+                    var ok = TryRead(() => ReadOpenCode(now, ct));
                     if (ok && _openCodeLimit != null && (hit == null || _openCodeLimit.HitUtc >= hit.HitUtc))
                         hit = _openCodeLimit;
-                    results.Add(DeepSeekUsageCalculator.Build(route, now, rows,
+                    results.Add(DeepSeekUsageCalculator.Build(route, now, _openCodeRows,
                         ok ? DeepSeekSourceState.Available : DeepSeekSourceState.Unavailable, tracker || ok, hit));
                     continue;
                 }
 
-                var unique = new Dictionary<string, DeepSeekRequest>();
                 var files = 0;
-                var partial = incomplete.Contains(route);
+                var partial = _incomplete.Contains(route);
                 if (mapped)
                 {
-                    foreach (var (id, owner) in sessions)
+                    foreach (var (id, owner) in _sessions)
                     {
                         if (owner != route) continue;
                         if (!_cache.TryGetValue(id, out var file)) { partial = true; continue; }
                         files++;
                         partial |= file.Partial;
-                        foreach (var row in file.Rows) unique[row.Key] = row.Value;
                     }
                 }
                 var state = files == 0 ? DeepSeekSourceState.Unavailable :
                     partial ? DeepSeekSourceState.Partial : DeepSeekSourceState.Available;
-                results.Add(DeepSeekUsageCalculator.Build(route, now, unique.Values, state, tracker, hit,
+                results.Add(DeepSeekUsageCalculator.Build(route, now, files == 0 ? [] : Requests(route), state, tracker, hit,
                     readings.FirstOrDefault(r => r.Route == route)));
             }
             return new DeepSeekUsage(now, results);
         }
+    }
+
+    private DeepSeekRequest[] Requests(DeepSeekRoute route)
+    {
+        if (_requests.TryGetValue(route, out var known)) return known;
+        var files = _sessions.Where(s => s.Value == route && _cache.ContainsKey(s.Key)).Select(s => _cache[s.Key].Rows).ToList();
+        // A resumed session repeats the messages of the one before
+        var unique = new Dictionary<long, DeepSeekRequest>(files.Sum(f => f.Count));
+        foreach (var rows in files)
+            foreach (var row in rows) unique[row.Key] = row.Value;
+        return _requests[route] = [.. unique.Values.OrderBy(r => r.Ticks)];
     }
 
     private static bool TryRead(Action read)
@@ -111,15 +150,25 @@ public sealed class DeepSeekUsageService : IDeepSeekUsageService
         }
     }
 
-    private void ReadOpenCode(DateTimeOffset now, List<DeepSeekRequest> rows, CancellationToken ct)
+    private void ReadOpenCode(DateTimeOffset now, CancellationToken ct)
     {
+        var path = Path.Combine(_home, ".local/share/opencode/opencode.db");
+        var state = DatabaseState.Of(path);
         // Revisit the measured two-hour interval for messages finalized in place. Older errors
         // only need scanning on first read or after a gap. time_created is indexed.
         var oldest = now.AddDays(-7);
         var since = _openCodeChecked is { } last && last <= now && last.AddHours(-2) > oldest
             ? last.AddHours(-2) : oldest;
         var hit = since > oldest && _openCodeLimit?.HitUtc >= oldest ? _openCodeLimit : null;
-        using var db = new CostIndexDatabase(Path.Combine(_home, ".local/share/opencode/opencode.db"), readOnly: true);
+        if (state == _openCodeState && since > oldest)
+        {
+            _openCodeRows = Array.FindAll(_openCodeRows, r => r.At >= now.AddHours(-2));
+            (_openCodeLimit, _openCodeChecked) = (hit, now);
+            return;
+        }
+        _openCodeState = null;
+        var rows = new List<DeepSeekRequest>();
+        using var db = new CostIndexDatabase(path, readOnly: true);
         using var q = db.Prepare("""
             SELECT time_created, json_extract(data,'$.error.type'), json_extract(data,'$.error.retryAfterMs'),
                    json_extract(data,'$.tokens.input'), json_extract(data,'$.tokens.cache.read'),
@@ -147,97 +196,120 @@ public sealed class DeepSeekUsageService : IDeepSeekUsageService
             else if (error.Length == 0 && at >= now.AddHours(-2) && q.Number(3) + q.Number(4) + q.Number(5) + q.Number(6) > 0)
                 rows.Add(new(at, q.Number(3), q.Number(4), q.Number(5), q.Number(6), q.Number(7)));
         }
-        _openCodeLimit = hit;
-        _openCodeChecked = now;
+        (_openCodeRows, _openCodeLimit, _openCodeChecked, _openCodeState) = ([.. rows], hit, now, state);
     }
 
-    private void FindSessions(DateTimeOffset now, Dictionary<Guid, DeepSeekRoute> sessions,
-        HashSet<DeepSeekRoute> incomplete, CancellationToken ct)
+    private void ReadSessions(DateTimeOffset now)
     {
+        var path = Path.Combine(_home, ".t3/userdata/statev2.sqlite");
+        static string Day(DateTimeOffset at) => at.UtcDateTime.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        var (week, month) = (Day(now.AddDays(-7)), Day(DeepSeekUsageCalculator.MonthStart(now)));
+        var state = (DatabaseState.Of(path), week, month);
+        if (state == _sessionState) return;
+        _sessionState = null;
+        var sessions = new Dictionary<Guid, DeepSeekRoute>();
+        var incomplete = new HashSet<DeepSeekRoute>();
         var conflicts = new HashSet<Guid>();
-        using (var db = new CostIndexDatabase(Path.Combine(_home, ".t3/userdata/statev2.sqlite"), readOnly: true))
-        using (var q = db.Prepare("""
+        using var db = new CostIndexDatabase(path, readOnly: true);
+        using var q = db.Prepare("""
             SELECT provider_instance_id, json_extract(payload_json,'$.nativeThreadRef.nativeId')
             FROM orchestration_v2_projection_provider_threads
             WHERE (provider_instance_id IN ('claudeTokenharbor','claudeDlnew') AND updated_at >= ?)
                OR (provider_instance_id = 'claudeVercel' AND updated_at >= ?)
-            """))
+            """);
+        q.Bind(1, week);
+        q.Bind(2, month);
+        while (q.Step())
         {
-            q.Bind(1, now.AddDays(-7).UtcDateTime.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
-            q.Bind(2, DeepSeekUsageCalculator.MonthStart(now).UtcDateTime.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
-            while (q.Step())
+            var route = q.Text(0) switch
             {
-                var route = q.Text(0) switch
-                {
-                    "claudeTokenharbor" => DeepSeekRoute.TokenHarbor,
-                    "claudeDlnew" => DeepSeekRoute.Dlnew,
-                    _ => DeepSeekRoute.Vercel
-                };
-                // A reused native session with conflicting owners cannot be attributed by model.
-                if (!Guid.TryParse(q.Text(1), out var id) || conflicts.Contains(id))
-                {
-                    incomplete.Add(route);
-                    continue;
-                }
-                if (!sessions.TryAdd(id, route) && sessions[id] != route)
-                {
-                    incomplete.Add(route);
-                    incomplete.Add(sessions[id]);
-                    conflicts.Add(id);
-                    sessions.Remove(id);
-                }
+                "claudeTokenharbor" => DeepSeekRoute.TokenHarbor,
+                "claudeDlnew" => DeepSeekRoute.Dlnew,
+                _ => DeepSeekRoute.Vercel
+            };
+            // A reused native session with conflicting owners cannot be attributed by model.
+            if (!Guid.TryParse(q.Text(1), out var id) || conflicts.Contains(id))
+            {
+                incomplete.Add(route);
+                continue;
+            }
+            if (!sessions.TryAdd(id, route) && sessions[id] != route)
+            {
+                incomplete.Add(route);
+                incomplete.Add(sessions[id]);
+                conflicts.Add(id);
+                sessions.Remove(id);
             }
         }
+        if (!sessions.SequenceEqual(_sessions)) _requests.Clear();
+        (_sessions, _incomplete, _sessionState) = (sessions, incomplete, state);
+    }
 
+    private void RefreshTranscripts(CancellationToken ct)
+    {
         foreach (var id in _cache.Keys.ToArray())
         {
             var file = _cache[id];
-            if (!sessions.TryGetValue(id, out var route) || route != file.Route ||
-                !TryRead(() => RefreshFile(id, route, file.Path, ct))) _cache.Remove(id);
+            var changed = true;
+            if (!_sessions.TryGetValue(id, out var route) || route != file.Route ||
+                !TryRead(() => changed = file.Refresh(ct))) _cache.Remove(id);
+            if (changed) _requests.Remove(file.Route);
         }
-        var missing = sessions.Keys.Where(id => !_cache.ContainsKey(id)).ToHashSet();
+        var missing = _sessions.Keys.Where(id => !_cache.ContainsKey(id)).ToHashSet();
         if (missing.Count == 0) return;
+        if (_saved == null)
+        {
+            _saved = [];
+            if (_index != null) TryRead(LoadIndex);
+        }
         var options = new EnumerationOptions { AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = true };
-        foreach (var dir in Directory.EnumerateDirectories(Path.Combine(_home, ".claude/projects"), "*", options))
+        foreach (var path in Directory.EnumerateDirectories(Path.Combine(_home, ".claude/projects"), "*", options)
+            .SelectMany(dir => Directory.EnumerateFiles(dir, "*.jsonl", options)))
         {
             ct.ThrowIfCancellationRequested();
-            foreach (var path in Directory.EnumerateFiles(dir, "*.jsonl", options))
+            if (!Guid.TryParse(Path.GetFileNameWithoutExtension(path), out var id) || !missing.Remove(id)) continue;
+            if (!_saved.Remove(id, out var file) || file.Route != _sessions[id]) file = new(_sessions[id]);
+            file.Path = path;
+            if (TryRead(() => file.Refresh(ct)))
             {
-                if (!Guid.TryParse(Path.GetFileNameWithoutExtension(path), out var id) || !missing.Remove(id)) continue;
-                TryRead(() => RefreshFile(id, sessions[id], path, ct));
-                if (missing.Count == 0) return;
+                _cache[id] = file;
+                _requests.Remove(file.Route);
             }
+            if (missing.Count == 0) break;
         }
+        // The rest is of sessions that no longer count
+        _saved.Clear();
     }
 
-    private void RefreshFile(Guid id, DeepSeekRoute route, string path, CancellationToken ct)
+    private void SaveIndex()
     {
-        var info = new FileInfo(path);
-        if (_cache.TryGetValue(id, out var prior) && prior.Length == info.Length && prior.Modified == info.LastWriteTimeUtc) return;
-        var file = new Transcript(path, info.Length, info.LastWriteTimeUtc, route, [], false);
-        var expected = route == DeepSeekRoute.TokenHarbor ? "deepseek-v4.1-flash:free" : "deepseek/deepseek-v4.1-flash-1214";
-        using var stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-        using var reader = new StreamReader(stream);
-        while (reader.ReadLine() is { } line)
+        using var content = new MemoryStream();
+        using var to = new BinaryWriter(content);
+        to.Write(IndexVersion);
+        to.Write(_cache.Count);
+        foreach (var (id, file) in _cache)
         {
-            ct.ThrowIfCancellationRequested();
-            if (!line.Contains(expected, StringComparison.Ordinal)) continue;
-            if (!TryRead(() =>
-            {
-                using var doc = JsonDocument.Parse(line);
-                var root = doc.RootElement;
-                if (!root.TryGetProperty("type", out var type) || !type.ValueEquals("assistant") ||
-                    !root.TryGetProperty("message", out var msg) || !msg.TryGetProperty("model", out var model) ||
-                    !model.ValueEquals(expected) || !msg.TryGetProperty("usage", out var usage)) return;
-                var at = root.GetProperty("timestamp").GetDateTimeOffset().ToUniversalTime();
-                var key = msg.GetProperty("id").GetString();
-                if (string.IsNullOrEmpty(key)) return;
-                long Tokens(string name) => usage.TryGetProperty(name, out var n) ? n.GetInt64() : 0;
-                // Claude emits multiple content blocks with the same message ID and cumulative usage.
-                file.Rows[key] = new(at, Tokens("input_tokens"), Tokens("cache_read_input_tokens"),
-                    Tokens("cache_creation_input_tokens"), Tokens("output_tokens"));
-            })) file = file with { Partial = true };
+            to.Write(id.ToByteArray());
+            file.Write(to);
         }
-        _cache[id] = file;
+        var bytes = content.GetBuffer().AsSpan(0, (int)content.Length);
+        var check = CostKey.Hash(bytes);
+        Directory.CreateDirectory(Path.GetDirectoryName(_index)!);
+        using (var stream = File.Create(_index + ".tmp"))
+        {
+            stream.Write(BitConverter.GetBytes(check.First));
+            stream.Write(bytes);
+        }
+        File.Move(_index + ".tmp", _index!, overwrite: true);
+    }
+
+    private void LoadIndex()
+    {
+        var bytes = File.ReadAllBytes(_index!);
+        // Cut off or damaged, as after a power loss: the transcripts are read again
+        if (bytes.Length < 16 || CostKey.Hash(bytes.AsSpan(8)).First != BitConverter.ToInt64(bytes)) return;
+        using var from = new BinaryReader(new MemoryStream(bytes, 8, bytes.Length - 8));
+        if (from.ReadInt32() != IndexVersion) return;
+        for (var count = from.ReadInt32(); count > 0; count--) _saved!.Add(new(from.ReadBytes(16)), DeepSeekTranscript.Read(from));
     }
 }

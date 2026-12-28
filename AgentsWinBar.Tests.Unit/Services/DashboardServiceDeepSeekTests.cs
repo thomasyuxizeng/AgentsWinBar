@@ -55,7 +55,7 @@ public class DashboardServiceDeepSeekTests
             [new(DeepSeekRoute.Vercel, DeepSeekSourceState.Available, true, null, null, [window], ApiReadUtc: api)]);
         var counts = new DeepSeekCounts(2, 1, 0, 0, 0, 0);
         var estimated = new DeepSeekWindow(DeepSeekWindowKind.FiveHours, Now.AddHours(-2), reset, true, counts, new(DeepSeekUnit.Usd, 2, 10),
-            Course: [new(Now.AddHours(-2), 5, reset), new(Now.AddHours(-1), 12, reset)]);
+            Course: _ => [new(Now.AddHours(-2), 5, reset), new(Now.AddHours(-1), 12, reset)]);
         var live = new DeepSeekWindow(DeepSeekWindowKind.FiveHours, Now.AddHours(-2), reset, false, counts, null, new(35));
         _reader.SetupSequence(r => r.GetAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Usage(Now, estimated)).ReturnsAsync(Usage(Now, live, Now));
 
@@ -65,6 +65,21 @@ public class DashboardServiceDeepSeekTests
         Charted().Should().Equal(35);
 
         IEnumerable<double> Charted() => _dashboard.GetSnapshot([], null).Providers.Single().Windows.Single().History.Usage.Select(p => p.UsedPercent);
+    }
+
+    [TestMethod]
+    public async Task RefreshDeepSeekAsync_WhenReadAgain_AsksForTheCourseSinceTheLastSample()
+    {
+        var asked = new List<DateTimeOffset?>();
+        var window = new DeepSeekWindow(DeepSeekWindowKind.UtcWeek, Now.AddDays(-1), Now.AddDays(6), false, new(1, 1, 0, 0, 0, 0),
+            new(DeepSeekUnit.CountedTokens, 2, 10), Course: after => { asked.Add(after); return [new(Now.AddHours(-1), 20, Now.AddDays(6))]; });
+        _reader.Setup(r => r.GetAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new DeepSeekUsage(Now,
+            [new(DeepSeekRoute.Dlnew, DeepSeekSourceState.Available, true, null, null, [window])]));
+
+        await _dashboard.RefreshDeepSeekAsync();
+        await _dashboard.RefreshDeepSeekAsync();
+
+        asked.Should().Equal(null, _history.Samples.Max(s => s.Timestamp));
     }
 
     [TestMethod]

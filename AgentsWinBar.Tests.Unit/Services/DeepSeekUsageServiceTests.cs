@@ -131,9 +131,9 @@ public class DeepSeekUsageServiceTests
         windows[0].Estimate!.Percent.Should().Be(3);
         windows[1].Estimate!.Percent.Should().Be(.6m);
         windows[1].ResetUtc.Should().Be(now.AddHours(-4).AddMonths(1));
-        windows[0].Course!.Select(p => (p.At, p.Percent, p.ResetUtc)).Should().Equal(
+        windows[0].Course!(null).Select(p => (p.At, p.Percent, p.ResetUtc)).Should().Equal(
             (now.AddHours(-3), 1.5m, now.AddHours(2)), (now.AddHours(-1), 3m, now.AddHours(2)));
-        windows[1].Course!.Select(p => (p.At, p.Percent)).Should().Equal(
+        windows[1].Course!(null).Select(p => (p.At, p.Percent)).Should().Equal(
             (now.AddHours(-4), 0m), (now.AddHours(-3), .3m), (now.AddHours(-1), .6m));
         DeepSeekUsageCalculator.Build(DeepSeekRoute.Vercel, now.AddHours(2), requests,
             DeepSeekSourceState.Available, false, null).Windows[0].ResetUtc.Should().BeNull();
@@ -143,10 +143,138 @@ public class DeepSeekUsageServiceTests
     public void Build_Vercel_CourseHasEveryFiveHourWindowOfTheMonth()
     {
         var now = _clock.Now.AddDays(1);
-        DeepSeekRequest[] requests = new[] { -1, -26, -20, -25 }.Select(h => new DeepSeekRequest(now.AddHours(h), 1_000_000, 0, 0, 0)).ToArray();
-        var course = DeepSeekUsageCalculator.Build(DeepSeekRoute.Vercel, now, requests, DeepSeekSourceState.Available, false, null).Windows[0].Course!;
+        DeepSeekRequest[] requests = new[] { -26, -25, -20, -1 }.Select(h => new DeepSeekRequest(now.AddHours(h), 1_000_000, 0, 0, 0)).ToArray();
+        var course = DeepSeekUsageCalculator.Build(DeepSeekRoute.Vercel, now, requests, DeepSeekSourceState.Available, false, null).Windows[0].Course!(null);
         course.Select(p => (p.Percent, p.ResetUtc)).Should().Equal(
             (1.5m, now.AddHours(-21)), (3m, now.AddHours(-21)), (1.5m, now.AddHours(-15)), (1.5m, now.AddHours(4)));
+    }
+
+    [TestMethod]
+    [DataRow(DeepSeekRoute.Dlnew)]
+    [DataRow(DeepSeekRoute.Vercel)]
+    public void Build_CourseAfterATime_IsTheRestOfTheWholeCourse(DeepSeekRoute route)
+    {
+        var now = _clock.Now.AddDays(1);
+        DeepSeekRequest[] requests = new[] { -30, -26, -25, -20, -1 }.Select(h => new DeepSeekRequest(now.AddHours(h), 1_000, 0, 0, 0)).ToArray();
+        foreach (var course in DeepSeekUsageCalculator.Build(route, now, requests, DeepSeekSourceState.Available, false, null).Windows.Select(w => w.Course!))
+        {
+            var whole = course(null).ToList();
+            whole.Should().HaveCountGreaterThan(3);
+            foreach (var after in whole.Select(p => p.At).Append(now.AddDays(-9)))
+                course(after).Should().Equal(whole.Where(p => p.At > after));
+        }
+    }
+
+    [TestMethod]
+    public async Task GetAsync_TranscriptChanges_ReadsTheSameAsTheFirstTime()
+    {
+        var path = Session("claudeDlnew");
+        var service = new DeepSeekUsageService(_home, _clock);
+        File.WriteAllLines(path, [Message("a", 1), Message("b", 2)]);
+        await Reads(2, 3);
+        File.AppendAllText(path, Message("c", 4)[..^20]);
+        await Reads(2, 3, DeepSeekSourceState.Partial);
+        File.AppendAllText(path, Message("c", 4)[^20..]);
+        await Reads(3, 7);
+        File.AppendAllText(path, "\n" + Message("a", 11) + "\n");
+        await Reads(3, 17);
+        File.WriteAllLines(path, Enumerable.Range(0, 9).Select(i => Message("new" + i, 1)));
+        await Reads(9, 9);
+        File.WriteAllLines(path, [Message("a", 1)]);
+        await Reads(1, 1);
+
+        async Task Reads(long requests, long input, DeepSeekSourceState state = DeepSeekSourceState.Available)
+        {
+            foreach (var reader in new[] { service, new DeepSeekUsageService(_home, _clock) })
+            {
+                var meter = (await reader.GetAsync(default)).Routes[2];
+                (meter.Windows.Single().Measured!.Requests, meter.Windows.Single().Measured!.Input, meter.UsageState).Should().Be((requests, input, state));
+            }
+        }
+    }
+
+    [TestMethod]
+    public async Task GetAsync_LineLongerThanABlock_IsReadWhole()
+    {
+        var path = Session("claudeDlnew");
+        File.WriteAllLines(path, [Message("a", 1), new string('x', 300_000) + Model, Message("b", 2)]);
+        var service = new DeepSeekUsageService(_home, _clock);
+        (await service.GetAsync(default)).Routes[2].UsageState.Should().Be(DeepSeekSourceState.Partial);
+        File.AppendAllLines(path, [Message("c", 4).Replace("\"type\"", $"\"text\":\"{new string('x', 300_000)}\",\"type\"")]);
+        (await service.GetAsync(default)).Routes[2].Windows.Single().Measured!.Input.Should().Be(7);
+    }
+
+    [TestMethod]
+    public async Task GetAsync_AfterARestart_KnowsUnchangedTranscriptsFromTheIndex()
+    {
+        var path = Session("claudeDlnew");
+        var index = Local("data/index.bin");
+        File.WriteAllLines(path, [Message("a", 10), Message("b", 20)]);
+        (await Input()).Should().Be(30);
+        // Same size and time: only a whole read could tell
+        var written = File.GetLastWriteTimeUtc(path);
+        File.WriteAllLines(path, [Message("a", 10), Message("b", 50)]);
+        File.SetLastWriteTimeUtc(path, written);
+        (await Input()).Should().Be(30);
+        File.AppendAllLines(path, [Message("c", 5)]);
+        (await Input()).Should().Be(65, "the end of what was known is not the same any more");
+        (await Input()).Should().Be(65);
+
+        File.WriteAllBytes(index, File.ReadAllBytes(index)[..^1]);
+        (await Input()).Should().Be(65);
+        File.WriteAllText(index, "damaged, and long enough to be one");
+        (await Input()).Should().Be(65);
+
+        async Task<long> Input() => (await new DeepSeekUsageService(_home, _clock, null, index) { SaveAfterBytes = 0 }.GetAsync(default))
+            .Routes[2].Windows.Single().Measured!.Input;
+    }
+
+    [TestMethod]
+    public async Task GetAsync_LittleNewText_LeavesTheIndex()
+    {
+        File.WriteAllLines(Session("claudeDlnew"), [Message("a", 10)]);
+        var index = Local("data/index.bin");
+        await new DeepSeekUsageService(_home, _clock, null, index).GetAsync(default);
+        File.Exists(index).Should().BeFalse();
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task GetAsync_DatabasesWrittenToOrTimePassed_FollowsThem(bool writtenLongAgo)
+    {
+        string[] databases = [Local(".t3/userdata/statev2.sqlite"), Local(".local/share/opencode/opencode.db")];
+        File.WriteAllLines(Session("claudeDlnew"), [Message("a", 1)]);
+        Execute(".local/share/opencode/opencode.db", "CREATE TABLE session_message (type TEXT, time_created INTEGER, data TEXT);");
+        if (writtenLongAgo) foreach (var path in databases) File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddHours(-1));
+        var service = new DeepSeekUsageService(_home, _clock);
+        await Reads(0, 1);
+        if (writtenLongAgo)
+        {
+            // Not opened again, so a lock does not matter
+            var locks = databases.Select(path => new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None)).ToList();
+            await Reads(0, 1);
+            locks.ForEach(l => l.Dispose());
+        }
+        File.WriteAllLines(Session("claudeDlnew"), [Message("b", 1)]);
+        Execute(".local/share/opencode/opencode.db", $$$"""
+            INSERT INTO session_message VALUES
+            ('assistant',{{{_clock.Now.ToUnixTimeMilliseconds()}}},'{"model":{"id":"deepseek-v4.1-flash-free"},"tokens":{"input":2}}');
+            """);
+        await Reads(1, 2);
+        _clock.Now = _clock.Now.AddHours(3);
+        await Reads(0, 2);
+        // The sessions were last used more than a week ago
+        _clock.Now = _clock.Now.AddDays(8);
+        await Reads(0, null);
+
+        async Task Reads(long openCode, long? dlnew)
+        {
+            var routes = (await service.GetAsync(default)).Routes;
+            routes[1].Windows.Single().Measured!.Requests.Should().Be(openCode);
+            routes[2].Windows.Single().Measured?.Requests.Should().Be(dlnew);
+            routes[2].UsageState.Should().Be(dlnew == null ? DeepSeekSourceState.Unavailable : DeepSeekSourceState.Available);
+        }
     }
 
     [TestMethod]

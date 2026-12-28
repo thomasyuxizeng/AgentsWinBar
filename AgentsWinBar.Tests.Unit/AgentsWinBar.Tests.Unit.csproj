@@ -65,6 +65,7 @@
     <Compile Include="..\Models\DeepSeekDisplay.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\Services\DeepSeekAllowanceClient.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\Services\DeepSeekUsageService.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\Services\DeepSeekTranscript.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\Models\GeminiApiSpend.cs" Link="Linked\GeminiApiSpend.cs" />
     <Compile Include="..\Helpers\ApiCreditsCalculator.cs" Link="Linked\ApiCreditsCalculator.cs" />
     <Compile Include="..\Helpers\GeminiSpendCalculator.cs" Link="Linked\GeminiSpendCalculator.cs" />

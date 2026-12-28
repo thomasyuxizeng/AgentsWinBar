@@ -198,6 +198,18 @@ public class UsageHistoryStoreTests
     }
 
     [TestMethod]
+    public void LastTimestamp_IsOfTheSeriesAlone()
+    {
+        var store = new UsageHistoryStore();
+        store.Add(Sample(), Now);
+        store.Add(Sample(20, 5), Now.AddMinutes(5));
+        store.Add(Sample(30, 9, key: "weekly"), Now.AddMinutes(9));
+
+        store.LastTimestamp("claude", "session").Should().Be(Now.AddMinutes(5)).And.BeIn(DateTimeKind.Utc);
+        store.LastTimestamp("codex", "session").Should().BeNull();
+    }
+
+    [TestMethod]
     public void GetSamplesSnapshot_WhenRevisionUnchanged_ReusesCachedArrayAndRefreshesOnMutation()
     {
         var store = new UsageHistoryStore();
