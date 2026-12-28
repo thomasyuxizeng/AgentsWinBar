@@ -1,4 +1,5 @@
 using AgentsWinBar.Models;
+using AgentsWinBar.Services;
 
 namespace AgentsWinBar.Helpers;
 
@@ -14,7 +15,8 @@ internal static class DeepSeekUsageCalculator
     }
 
     internal static DeepSeekMeter Build(DeepSeekRoute route, DateTimeOffset now,
-        IEnumerable<DeepSeekRequest> requests, DeepSeekSourceState state, bool hasLimits, DeepSeekLimit? limit)
+        IEnumerable<DeepSeekRequest> requests, DeepSeekSourceState state, bool hasLimits, DeepSeekLimit? limit,
+        DeepSeekReading? api = null)
     {
         var blocked = limit?.UntilUtc > now ? limit.UntilUtc : null;
         var monday = new DateTimeOffset(now.UtcDateTime.Date, TimeSpan.Zero).AddDays(-((int)now.DayOfWeek + 6) % 7);
@@ -71,6 +73,22 @@ internal static class DeepSeekUsageCalculator
             return Window(DeepSeekWindowKind.SevenDays, start, blocked, true);
         }
 
+        if (api?.State == DeepSeekApiState.NoPass)
+            return new(route, state, hasLimits, limit, null, [], api.State, api.ReadUtc);
+
+        if (api is { State: DeepSeekApiState.Live or DeepSeekApiState.FreeUnavailable })
+        {
+            var live = api.Windows.Select(w => w with
+            {
+                Measured = w.StartUtc == null ? null : Window(w.Kind, w.StartUtc, w.ResetUtc, false).Measured
+            }).ToArray();
+            // Keep historical hits, but a current provider reading supersedes a stale local lockout.
+            var exhausted = live.LastOrDefault(w => w.Reported?.Exhausted == true);
+            var until = exhausted?.ResetUtc;
+            if (exhausted == null && live.Any(w => w.Reported?.Exhausted == null)) until = blocked;
+            return new(route, state, true, limit, until, live, api.State, api.ReadUtc);
+        }
+
         DeepSeekWindow[] windows = route switch
         {
             DeepSeekRoute.TokenHarbor => [Harbor()],
@@ -80,6 +98,6 @@ internal static class DeepSeekUsageCalculator
             DeepSeekRoute.Vercel => [FiveHours(), Window(DeepSeekWindowKind.BillingMonth, month, month.AddMonths(1), true)],
             _ => throw new ArgumentOutOfRangeException(nameof(route))
         };
-        return new(route, state, hasLimits, limit, blocked, windows);
+        return new(route, state, hasLimits, limit, blocked, windows, api?.State ?? DeepSeekApiState.LocalOnly);
     }
 }

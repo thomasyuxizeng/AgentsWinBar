@@ -17,13 +17,21 @@ public sealed record DeepSeekEstimate(DeepSeekUnit Unit, decimal Used, decimal A
     public decimal Percent => Used * 100 / Allowance;
 }
 
+public enum DeepSeekApiState { LocalOnly, MissingKey, Unavailable, Rejected, NoPass, Live, FreeUnavailable }
+
+// Only fields supplied by the provider or calculated directly from its quota are populated.
+public sealed record DeepSeekAllowance(decimal? Percent, decimal? UsedUsd = null,
+    decimal? LimitUsd = null, decimal? RemainingUsd = null, bool? Exhausted = null);
+
 public sealed record DeepSeekWindow(DeepSeekWindowKind Kind, DateTimeOffset? StartUtc,
-    DateTimeOffset? ResetUtc, bool TimingEstimated, DeepSeekCounts? Measured, DeepSeekEstimate? Estimate);
+    DateTimeOffset? ResetUtc, bool TimingEstimated, DeepSeekCounts? Measured, DeepSeekEstimate? Estimate,
+    DeepSeekAllowance? Reported = null);
 
 public sealed record DeepSeekLimit(DateTimeOffset HitUtc, DateTimeOffset? UntilUtc, bool UntilEstimated);
 
 public sealed record DeepSeekMeter(DeepSeekRoute Route, DeepSeekSourceState UsageState,
     bool LimitSourceAvailable, DeepSeekLimit? LastLimit, DateTimeOffset? BlockedUntilUtc,
-    IReadOnlyList<DeepSeekWindow> Windows);
+    IReadOnlyList<DeepSeekWindow> Windows, DeepSeekApiState ApiState = DeepSeekApiState.LocalOnly,
+    DateTimeOffset? ApiReadUtc = null);
 
 public sealed record DeepSeekUsage(DateTimeOffset AsOfUtc, IReadOnlyList<DeepSeekMeter> Routes);

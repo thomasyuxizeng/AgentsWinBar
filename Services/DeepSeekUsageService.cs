@@ -13,6 +13,7 @@ public interface IDeepSeekUsageService
 public sealed class DeepSeekUsageService : IDeepSeekUsageService
 {
     public const string ProfileVariable = "CODEXBAR_DEEPSEEK_HOME";
+    private readonly DeepSeekAllowanceClient? _api;
     private readonly string _home;
     private readonly TimeProvider _clock;
     private readonly object _gate = new();
@@ -24,14 +25,24 @@ public sealed class DeepSeekUsageService : IDeepSeekUsageService
         Dictionary<string, DeepSeekRequest> Rows, bool Partial);
 
     public DeepSeekUsageService(string? profile = null, TimeProvider? clock = null)
+        : this(profile, clock, profile == null ? new DeepSeekAllowanceClient() : null) { }
+
+    internal DeepSeekUsageService(string? profile, TimeProvider? clock, DeepSeekAllowanceClient? api)
     {
+        _api = api;
         _home = profile ?? Environment.GetEnvironmentVariable(ProfileVariable)
             ?? Environment.GetEnvironmentVariable(ProfileVariable, EnvironmentVariableTarget.User)
             ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         _clock = clock ?? TimeProvider.System;
     }
 
-    public Task<DeepSeekUsage> GetAsync(CancellationToken ct) => Task.Run(() =>
+    public Task<DeepSeekUsage> GetAsync(CancellationToken ct) => Task.Run(async () =>
+    {
+        var readings = _api == null ? [] : await _api.ReadAsync(_clock.GetUtcNow(), ct).ConfigureAwait(false);
+        return ReadLocal(readings, ct);
+    }, ct);
+
+    private DeepSeekUsage ReadLocal(DeepSeekReading[] readings, CancellationToken ct)
     {
         lock (_gate)
         {
@@ -73,11 +84,12 @@ public sealed class DeepSeekUsageService : IDeepSeekUsageService
                 }
                 var state = files == 0 ? DeepSeekSourceState.Unavailable :
                     partial ? DeepSeekSourceState.Partial : DeepSeekSourceState.Available;
-                results.Add(DeepSeekUsageCalculator.Build(route, now, unique.Values, state, tracker, hit));
+                results.Add(DeepSeekUsageCalculator.Build(route, now, unique.Values, state, tracker, hit,
+                    readings.FirstOrDefault(r => r.Route == route)));
             }
             return new DeepSeekUsage(now, results);
         }
-    }, ct);
+    }
 
     private static bool TryRead(Action read)
     {

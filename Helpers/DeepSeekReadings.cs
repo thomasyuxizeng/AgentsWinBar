@@ -5,7 +5,7 @@ namespace AgentsWinBar.Helpers;
 
 /// <summary>
 /// The DeepSeek routes as account readings ("DeepSeek · Vercel"), so every screen draws them with the parts it has for the other accounts.
-/// Use is worked out from the records on this PC: an estimate where the route's allowance is known, else only a count.
+/// Provider allowances take precedence over local estimates and counts.
 /// </summary>
 public static class DeepSeekReadings
 {
@@ -33,7 +33,7 @@ public static class DeepSeekReadings
     /// </summary>
     public static IReadOnlyList<UsageData> For(DeepSeekUsage? usage, IReadOnlyList<DeepSeekRoute> routes, DateTimeOffset now)
     {
-        if (usage != null && !usage.Routes.Any(r => r.LastLimit != null || r.Windows.Any(w => w.Measured is { Requests: > 0 }))) return [];
+        if (usage != null && !usage.Routes.Any(r => r.LastLimit != null || r.Windows.Any(w => w.Reported != null || w.Measured is { Requests: > 0 }))) return [];
         return routes.Select(route =>
         {
             var meter = usage?.Routes.FirstOrDefault(r => r.Route == route);
@@ -46,11 +46,11 @@ public static class DeepSeekReadings
                 // Two of the same logo need telling apart in the strip and the overlay
                 AccountMark = routes.Count > 1 ? RouteName(route)[..1].ToUpperInvariant() : string.Empty,
                 Plan = route == DeepSeekRoute.Vercel ? "Token Pass" : "Free",
-                Status = "records on this PC",
+                Status = meter?.ApiReadUtc == null ? "records on this PC" : "remote",
                 // At a recorded limit the use is known
-                IsEstimate = windows.Any(w => !w.Blocked && w.Window is { NoMeter: false }),
+                IsEstimate = meter?.ApiReadUtc == null && windows.Any(w => !w.Blocked && w.Window is { NoMeter: false }),
                 IsLoading = usage == null,
-                FetchedAt = (usage?.AsOfUtc ?? now).UtcDateTime,
+                FetchedAt = (meter?.ApiReadUtc ?? usage?.AsOfUtc ?? now).UtcDateTime,
                 UsageFetchOutcome = windows.Count > 0 ? FetchOutcome.Success : FetchOutcome.Unavailable,
                 Session = Of(DeepSeekWindowKind.FiveHours, DeepSeekWindowKind.RecentTwoHours),
                 Weekly = Of(DeepSeekWindowKind.UtcWeek, DeepSeekWindowKind.SevenDays),
@@ -66,14 +66,16 @@ public static class DeepSeekReadings
         var blocked = IsBlocked(route, window, now);
         // The reading is older than the clock: a window that ended since starts empty
         var ended = window.ResetUtc <= now;
-        if (window.Measured == null && !blocked) return null;
-        var metered = window.Kind is DeepSeekWindowKind.UtcWeek or DeepSeekWindowKind.FiveHours or DeepSeekWindowKind.BillingMonth;
+        if (window.Reported != null && (ended || window.Reported.Percent == null)) return null;
+        if (window.Reported == null && window.Measured == null && !blocked) return null;
+        var metered = window.Reported != null || window.Kind is DeepSeekWindowKind.UtcWeek or DeepSeekWindowKind.FiveHours or DeepSeekWindowKind.BillingMonth;
         var more = route.UsageState == DeepSeekSourceState.Partial;
-        var reset = blocked ? route.BlockedUntilUtc : ended ? null : window.ResetUtc;
+        var reset = blocked && window.Reported == null ? route.BlockedUntilUtc : ended ? null : window.ResetUtc;
         return new UsageWindow
         {
             NoMeter = !metered,
-            ReportedPercent = blocked ? 100 : ended || window.Estimate == null ? 0 : Math.Min(100, (double)window.Estimate.Percent),
+            ReportedPercent = window.Reported?.Percent is { } percent ? (double)percent :
+                blocked ? 100 : ended || window.Estimate == null ? 0 : Math.Min(100, (double)window.Estimate.Percent),
             ResetAt = reset?.UtcDateTime,
             WindowMinutes = window.Kind switch
             {
@@ -92,7 +94,7 @@ public static class DeepSeekReadings
                 yield return $"Estimated: {(more ? "at least " : string.Empty)}{Amounts(estimate)}";
             if (!ended && window.Measured is { } counts)
                 yield return $"Counted on this PC: {new CountedUse(counts.Requests, counts.TotalTokens, more).Text}";
-            if (reset != null && (blocked ? route.LastLimit!.UntilEstimated : window.TimingEstimated)) yield return "Reset time: estimated";
+            if (reset != null && (blocked && window.Reported == null ? route.LastLimit?.UntilEstimated == true : window.TimingEstimated)) yield return "Reset time: estimated";
         }
     }
 
@@ -101,6 +103,7 @@ public static class DeepSeekReadings
     /// 5-hour window can last, it is the month.
     /// </summary>
     private static bool IsBlocked(DeepSeekMeter route, DeepSeekWindow window, DateTimeOffset now) =>
+        window.Reported != null ? window.Reported.Exhausted == true && window.ResetUtc > now :
         route.BlockedUntilUtc is { } until && until > now &&
         (route.Windows.Count == 1 || window.Kind == (until - (route.LastLimit?.HitUtc ?? now) <= TimeSpan.FromHours(5)
             ? DeepSeekWindowKind.FiveHours : DeepSeekWindowKind.BillingMonth));
