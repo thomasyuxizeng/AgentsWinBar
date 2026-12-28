@@ -75,22 +75,25 @@ public static class DeepSeekReadings
         }).ToList();
     }
 
-    /// <summary>What the charts of the estimates have missed: how each grew, from the records. Oldest first within a window. The provider's own figures
-    /// cannot be told for a time that has passed.</summary>
-    public static IEnumerable<UsageHistorySample> Course(DeepSeekUsage usage) =>
+    /// <summary>What the charts of the estimates have missed: how each grew since its last sample in <paramref name="history"/>, from the records. Oldest
+    /// first within a window. The provider's own figures cannot be told for a time that has passed.</summary>
+    public static IEnumerable<UsageHistorySample> Course(DeepSeekUsage usage, UsageHistoryStore history) =>
         from route in usage.Routes
         from window in route.Windows
-        from point in window.Course ?? []
+        where window.Course != null
+        let provider = Key(route.Route)
+        let key = UsageHistoryStore.SourceKey(window.Kind switch
+        {
+            DeepSeekWindowKind.FiveHours or DeepSeekWindowKind.RecentTwoHours => "session",
+            DeepSeekWindowKind.BillingMonth => UsageHistoryStore.ExtraWindowKey(new() { Key = MonthKey }),
+            _ => "weekly"
+        }, Local)
+        from point in window.Course!(history.LastTimestamp(provider, key))
         select new UsageHistorySample
         {
             Timestamp = point.At.UtcDateTime,
-            Provider = Key(route.Route),
-            WindowKey = UsageHistoryStore.SourceKey(window.Kind switch
-            {
-                DeepSeekWindowKind.FiveHours or DeepSeekWindowKind.RecentTwoHours => "session",
-                DeepSeekWindowKind.BillingMonth => UsageHistoryStore.ExtraWindowKey(new() { Key = MonthKey }),
-                _ => "weekly"
-            }, Local),
+            Provider = provider,
+            WindowKey = key,
             UsedPercent = Math.Min(100, (double)point.Percent),
             ResetsAt = point.ResetUtc.UtcDateTime
         };

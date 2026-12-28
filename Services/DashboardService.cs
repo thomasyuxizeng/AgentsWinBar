@@ -197,7 +197,7 @@ public sealed class DashboardService : IDashboardService
             }
             // Every route, shown or not: one that is switched on later has its past
             var now = _clock.GetUtcNow();
-            foreach (var sample in DeepSeekReadings.Course(usage)) _history.Add(sample, now.UtcDateTime);
+            foreach (var sample in DeepSeekReadings.Course(usage, _history)) _history.Add(sample, now.UtcDateTime);
             foreach (var reading in DeepSeekReadings.For(usage, Enum.GetValues<DeepSeekRoute>(), now)) _history.Record(reading, now.UtcDateTime, prune: false);
             await _persistence.SaveAsync(ct: ct).ConfigureAwait(false);
         }

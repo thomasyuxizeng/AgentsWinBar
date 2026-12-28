@@ -116,6 +116,12 @@ public sealed class UsageHistoryStore
     private static string Normalize(string provider) =>
         DeepSeekReadings.RouteKey(provider) ?? InternProvider(AccountKey.ValidateAndNormalize(provider));
 
+    /// <summary>When the last sample of a series was taken; null without one. An older one is not taken any more.</summary>
+    public DateTime? LastTimestamp(string provider, string windowKey)
+    {
+        lock (_gate) return _lastByKey.TryGetValue((provider, windowKey), out var last) ? new DateTime(last.TimestampTicks, DateTimeKind.Utc) : null;
+    }
+
     public bool Add(UsageHistorySample sample, DateTime nowUtc)
     {
         if (!IsKnownProvider(sample.Provider) || string.IsNullOrWhiteSpace(sample.WindowKey) ||

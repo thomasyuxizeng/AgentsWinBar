@@ -26,9 +26,12 @@ public sealed record DeepSeekAllowance(decimal? Percent, decimal? UsedUsd = null
 // What the estimate of a window stood at after one request.
 public sealed record DeepSeekPoint(DateTimeOffset At, decimal Percent, DateTimeOffset ResetUtc);
 
+// How the estimate grew after a time, from the start without one. Worked out when asked for, as nearly all of it is on record already.
+public delegate IEnumerable<DeepSeekPoint> DeepSeekCourse(DateTimeOffset? after);
+
 public sealed record DeepSeekWindow(DeepSeekWindowKind Kind, DateTimeOffset? StartUtc,
     DateTimeOffset? ResetUtc, bool TimingEstimated, DeepSeekCounts? Measured, DeepSeekEstimate? Estimate,
-    DeepSeekAllowance? Reported = null, IReadOnlyList<DeepSeekPoint>? Course = null);
+    DeepSeekAllowance? Reported = null, DeepSeekCourse? Course = null);
 
 public sealed record DeepSeekLimit(DateTimeOffset HitUtc, DateTimeOffset? UntilUtc, bool UntilEstimated);
 
