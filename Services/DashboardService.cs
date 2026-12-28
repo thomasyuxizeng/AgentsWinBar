@@ -58,13 +58,11 @@ public sealed class DashboardService : IDashboardService
     public DashboardSnapshot GetSnapshot(IReadOnlyList<UsageData> providers, DateTime? lastRefreshUtc,
         DateTime? nextRefreshUtc = null, TimeSpan? effectiveRefreshInterval = null, RefreshCadence? refreshCadence = null)
     {
-        DeepSeekUsage? usage;
         string? version;
         bool? available;
         IReadOnlyList<UsageHistorySample> historySamples;
         lock (_gate)
         {
-            usage = _settings.Settings.DeveloperModeEnabled ? null : _usage;
             version = _cliVersion;
             available = _cliAvailable;
             historySamples = _history.GetSamplesSnapshot(ref _cachedHistoryRevision, ref _cachedHistorySamples);
@@ -84,7 +82,7 @@ public sealed class DashboardService : IDashboardService
             CostLedger = _costLedger,
             EarlyResetStore = _earlyResetStore,
             ApiCredits = CurrentApiCredits(),
-            DeepSeek = usage,
+            DeepSeek = DeepSeek?.Only(_settings.Settings.DeepSeek.Dashboard),
             GeminiApi = CurrentGeminiSpend()
         });
     }
@@ -139,7 +137,7 @@ public sealed class DashboardService : IDashboardService
     /// <summary>Independent of usage/CLI cost scans; all billing work runs away from the UI context.</summary>
     public async Task RefreshApiCreditsAsync(bool force, CancellationToken ct = default)
     {
-        if (_apiBilling == null && _geminiSpend == null && _deepSeek == null) return;
+        if (_apiBilling == null && _geminiSpend == null) return;
         int generation;
         BillingScope scope;
         lock (_gate) { generation = ++_billingGeneration; scope = CurrentBillingScope(); }
@@ -177,22 +175,26 @@ public sealed class DashboardService : IDashboardService
                 _logger.LogDebug("Background Gemini spend refresh did not complete");
             }
         }
+    }
 
-        if (_deepSeek != null && !scope.Developer)
+    public DeepSeekUsage? DeepSeek
+    {
+        get { lock (_gate) return _settings.Settings.DeveloperModeEnabled ? null : _usage; }
+    }
+
+    public async Task RefreshDeepSeekAsync(CancellationToken ct = default)
+    {
+        if (_deepSeek == null || _settings.Settings.DeveloperModeEnabled) return;
+        try
         {
-            try
-            {
-                var usage = await _deepSeek.GetAsync(ct).ConfigureAwait(false);
-                lock (_gate)
-                {
-                    if (!ct.IsCancellationRequested && generation == _billingGeneration)
-                        _usage = usage;
-                }
-            }
-            catch (Exception)
-            {
-                _logger.LogDebug("Background DeepSeek usage refresh did not complete");
-            }
+            var usage = await _deepSeek.GetAsync(ct).ConfigureAwait(false);
+            // Reads run one at a time in the service: an older one can only finish late, never with newer numbers
+            lock (_gate) if (!ct.IsCancellationRequested && !(_usage?.AsOfUtc > usage.AsOfUtc)) _usage = usage;
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            _logger.LogDebug("DeepSeek usage refresh did not complete ({Type})", ex.GetType().Name);
         }
     }
 

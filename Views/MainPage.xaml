@@ -23,20 +23,22 @@
         <ScrollViewer x:Name="ProvidersScroll" Grid.Row="0">
             <!-- Top, not stretched to the viewport: its height is the cards' own, which the window fits to. A margin here rather
                  than padding on the scroller, which would cut the cards off short of its edges -->
-            <ItemsControl x:Name="ProvidersItemsControl" ItemsSource="{x:Bind Slots}" VerticalAlignment="Top" Margin="10,12" IsTabStop="False"
-                          SizeChanged="OnCardsSizeChanged">
-                <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-                        <StackPanel Spacing="8"/>
-                    </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="local:ProviderSlot">
-                        <controls:ProviderCard Data="{x:Bind Data, Mode=OneWay}"
-                                               Loaded="OnProviderCardLoaded"/>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
+            <StackPanel x:Name="Cards" VerticalAlignment="Top" Margin="10,12" SizeChanged="OnCardsSizeChanged">
+                <ItemsControl x:Name="ProvidersItemsControl" ItemsSource="{x:Bind Slots}" IsTabStop="False">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Spacing="8"/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="local:ProviderSlot">
+                            <controls:ProviderCard Data="{x:Bind Data, Mode=OneWay}"
+                                                   Loaded="OnProviderCardLoaded"/>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <controls:DeepSeekFlyoutCard x:Name="DeepSeek" DashboardRequested="OnDeepSeekClicked"/>
+            </StackPanel>
         </ScrollViewer>
 
         <!-- No provider is turned on -->

@@ -22,7 +22,7 @@ public sealed record DeepSeekLine
 
     /// <summary>"~20%", "At limit" while a recorded block is active.</summary>
     public string Used { get; init; } = WindowLine.NoValue;
-    /// <summary>What the bar fills; -1 without a bar, when the size of the allowance is not known.</summary>
+    /// <summary>What the bar fills; -1 without a bar, when the allowance is not known, so there is nothing to measure against.</summary>
     public double UsedPercent { get; init; } = -1;
     /// <summary>How much of the window's time has passed; -1 when unknown.</summary>
     public double TimePercent { get; init; } = -1;
@@ -34,6 +34,7 @@ public sealed record DeepSeekLine
     /// <summary>"Wed 30 Dec, 4:19 AM"; "Unknown" when the records of blocks could not be read.</summary>
     public string BlockedUntil { get; init; } = string.Empty;
     public bool IsBlocked { get; init; }
+    public bool IsAtLimit { get; init; }
     public string Tip { get; init; } = string.Empty;
 
     /// <summary>The card's rows in route order; none when no route has any use or limit on record, so the card stays away.</summary>
@@ -48,13 +49,13 @@ public sealed record DeepSeekLine
         var ended = window.ResetUtc <= now;
         var measured = ended ? null : window.Measured;
         var estimate = ended ? null : window.Estimate;
-        // Which of several windows a block belongs to is not recorded, so then it only shows as the route's block
-        var atLimit = blockedUntil != null && route.Windows.Count == 1;
+        var atLimit = AtLimit(route, now);
         // Records that could not all be read: at least this much
         var more = route.UsageState == DeepSeekSourceState.Partial ? "+" : string.Empty;
 
-        var (name, plan) = Names(route.Route);
-        var used = estimate == null ? null : estimate.Percent is > 0 and < 1 ? "<1%" : $"{About}{Math.Floor(estimate.Percent):0}%{more}";
+        var name = RouteName(route.Route);
+        var plan = route.Route == DeepSeekRoute.Vercel ? "Token Pass" : "Free";
+        var used = estimate == null ? null : estimate.Percent is > 0 and < 1 ? "<1%" : $"{About}{(double)estimate.Percent:F0}%{more}";
         var allowance = estimate == null ? null : Amounts(estimate, more);
         var reset = window.ResetUtc is { } at && !ended
             ? (window.TimingEstimated ? About : string.Empty) + PaceCalculator.FormatShort((at - now).TotalMinutes) : WindowLine.NoValue;
@@ -64,7 +65,8 @@ public sealed record DeepSeekLine
         {
             Name = name, Plan = plan, IsFirst = first, Window = WindowName(window),
             Used = atLimit ? "At limit" : used ?? WindowLine.NoValue,
-            UsedPercent = atLimit ? 100 : estimate != null ? Math.Round((double)estimate.Percent, 1) : -1,
+            IsAtLimit = atLimit,
+            UsedPercent = estimate == null ? -1 : atLimit ? 100 : Math.Round((double)estimate.Percent, 1),
             TimePercent = !ended && window is { StartUtc: { } start, ResetUtc: { } end } && end > start
                 ? Math.Round(Math.Clamp((now - start) / (end - start) * 100, 0, 100), 1) : -1,
             Allowance = allowance ?? WindowLine.NoValue,
@@ -95,23 +97,45 @@ public sealed record DeepSeekLine
         }
     }
 
-    private static (string Name, string Plan) Names(DeepSeekRoute route) => route switch
+    /// <summary>
+    /// The row for the flyout's narrow columns, with the state only when the route is blocked. Without a bar the window is in
+    /// <see cref="CountsText"/>, which takes the bar's place under the name.
+    /// </summary>
+    public WindowLine ToWindowLine() => new(UsedPercent < 0 ? Name : $"{Name} · {Window}",
+        // A column for "100%": what does not fit in it is in the tooltip
+        IsAtLimit && UsedPercent < 0 ? WindowLine.NoValue : IsAtLimit ? "100%" : UsedPercent >= 99.5 ? ">99%" : Used.TrimEnd('+'),
+        Reset, IsAtLimit ? PaceMark.AtLimit : PaceMark.None, IsAtLimit ? "At limit" : IsBlocked && IsFirst ? "Blocked" : string.Empty,
+        Math.Max(0, UsedPercent), -1, WindowLine.NoValue, false, Tip, TimePercent: TimePercent)
     {
-        DeepSeekRoute.TokenHarbor => ("Token Harbor", "Free"),
-        DeepSeekRoute.OpenCode => ("OpenCode", "Free"),
-        DeepSeekRoute.Dlnew => ("dl.new", "Free"),
-        DeepSeekRoute.Vercel => ("Vercel", "Token Pass"),
+        Emphasis = IsAtLimit || IsBlocked && IsFirst ? StateEmphasis.Critical : StateEmphasis.Plain
+    };
+
+    /// <summary>"7-day · 1,016 requests · 87.5M tokens".</summary>
+    public string CountsText => Requests == WindowLine.NoValue ? Window : $"{Window} · {Requests} requests · {Tokens} tokens";
+
+    /// <summary>
+    /// A recorded block is active on a route with one window, so that window is used up, whatever was estimated. With several windows the
+    /// record does not say which one it is.
+    /// </summary>
+    internal static bool AtLimit(DeepSeekMeter route, DateTimeOffset now) => route.BlockedUntilUtc > now && route.Windows.Count == 1;
+
+    public static string RouteName(DeepSeekRoute route) => route switch
+    {
+        DeepSeekRoute.TokenHarbor => "Token Harbor",
+        DeepSeekRoute.OpenCode => "OpenCode",
+        DeepSeekRoute.Dlnew => "dl.new",
+        DeepSeekRoute.Vercel => "Vercel",
         _ => throw new ArgumentOutOfRangeException(nameof(route))
     };
 
-    private static string WindowName(DeepSeekWindow window) => window.Kind switch
+    internal static string WindowName(DeepSeekWindow window) => window.Kind switch
     {
         // Without a reported reset the seven days are only the last ones, not the account's own
-        DeepSeekWindowKind.SevenDays => window.TimingEstimated ? "Last 7d" : "7 days",
+        DeepSeekWindowKind.SevenDays => window.TimingEstimated ? "Last 7d" : "7-day",
         DeepSeekWindowKind.RecentTwoHours => "Last 2h",
-        DeepSeekWindowKind.UtcWeek => "Week",
-        DeepSeekWindowKind.FiveHours => "5 hours",
-        _ => "Month"
+        DeepSeekWindowKind.UtcWeek => WindowTitles.Weekly,
+        DeepSeekWindowKind.FiveHours => WindowTitles.FiveHour,
+        _ => "Monthly"
     };
 
     private static string Period(DeepSeekWindow window) => window.Kind switch

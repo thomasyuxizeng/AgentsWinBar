@@ -56,6 +56,9 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     private int _apiCreditsCycleStartDay = 1;
 
+    /// <summary>A copy to edit: the live settings only change on Save.</summary>
+    public DeepSeekDisplaySettings DeepSeek { get; private set; } = new();
+
     [ObservableProperty]
     private int _selectedThemeIndex;
 
@@ -120,6 +123,7 @@ public partial class SettingsViewModel : ObservableObject
         ClassicProviderLogos = settings.ClassicProviderLogos;
         ApiCreditsMonthlyUsd = settings.ApiCreditsMonthlyUsd;
         ApiCreditsCycleStartDay = settings.ApiCreditsCycleStartDay;
+        DeepSeek = settings.DeepSeek.Copy();
         SelectedThemeIndex = (int)settings.Theme;
         SelectedResetAnimationMode = settings.ResetAnimationMode;
         DeveloperModeEnabled = settings.DeveloperModeEnabled;
@@ -167,6 +171,7 @@ public partial class SettingsViewModel : ObservableObject
         var previousTaskbarPosition = settings.TaskbarDisplayPosition;
         var previousActivityRefresh = settings.ActivityRefreshEnabled;
         var previousClassicLogos = settings.ClassicProviderLogos;
+        var previousDeepSeek = settings.DeepSeek;
 
         // Update providers (including order)
         foreach (var provider in Providers)
@@ -196,6 +201,7 @@ public partial class SettingsViewModel : ObservableObject
         settings.ClassicProviderLogos = ClassicProviderLogos;
         settings.ApiCreditsMonthlyUsd = Helpers.ApiCreditsCalculator.NormalizeMonthlyUsd(ApiCreditsMonthlyUsd);
         settings.ApiCreditsCycleStartDay = ApiCreditsCycleStartDay is >= 1 and <= 28 ? ApiCreditsCycleStartDay : 1;
+        settings.DeepSeek = DeepSeek.Copy();
         settings.Theme = (AppTheme)SelectedThemeIndex;
         settings.ResetAnimationMode = Enum.IsDefined(SelectedResetAnimationMode)
             ? SelectedResetAnimationMode : ResetAnimationMode.WhenNotBatterySaver;
@@ -213,6 +219,7 @@ public partial class SettingsViewModel : ObservableObject
             settings.TaskbarDisplayPosition = previousTaskbarPosition;
             settings.ActivityRefreshEnabled = previousActivityRefresh;
             settings.ClassicProviderLogos = previousClassicLogos;
+            settings.DeepSeek = previousDeepSeek;
             throw;
         }
 

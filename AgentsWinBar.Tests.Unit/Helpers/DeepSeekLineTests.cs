@@ -28,10 +28,10 @@ public class DeepSeekLineTests
             Window(DeepSeekWindowKind.BillingMonth, -24, 24 * 30, true, Counts, new(DeepSeekUnit.Usd, 1.957m, 50))));
 
         lines.Select(l => (l.IsFirst, l.Name, l.Plan, l.Window)).Should().Equal(
-            (true, "Vercel", "Token Pass", "5 hours"), (false, "Vercel", "Token Pass", "Month"));
+            (true, "Vercel", "Token Pass", "5-hour"), (false, "Vercel", "Token Pass", "Monthly"));
         lines[0].BlockedUntil.Should().Be("—");
         lines[1].BlockedUntil.Should().BeEmpty();
-        (lines[0].Used, lines[0].Allowance, lines[0].Reset).Should().Be(("~19%", "~$1.96 of $10", "~4h 0m"));
+        (lines[0].Used, lines[0].Allowance, lines[0].Reset).Should().Be(("~20%", "~$1.96 of $10", "~4h 0m"));
         (lines[0].UsedPercent, lines[0].TimePercent).Should().Be((19.6, 20));
         (lines[0].Requests, lines[0].Tokens).Should().Be(("1,016", "87.5M"));
     }
@@ -59,7 +59,7 @@ public class DeepSeekLineTests
             Window(DeepSeekWindowKind.BillingMonth, -24, 24 * 30, true, Counts, new(DeepSeekUnit.Usd, 9.9m, 50)))
             with { LastLimit = new(Now, until, false), BlockedUntilUtc = until });
 
-        lines.Select(l => l.Used).Should().Equal("~99%", "~19%");
+        lines.Select(l => l.Used).Should().Equal("~99%", "~20%");
         lines[0].IsBlocked.Should().BeTrue();
         lines[1].BlockedUntil.Should().BeEmpty();
     }
@@ -107,6 +107,31 @@ public class DeepSeekLineTests
     }
 
     [TestMethod]
+    public void For_WhenBlockedWithoutAnAllowance_SaysSoWithoutABar()
+    {
+        var until = Now.AddDays(1);
+        var line = Lines(Meter(DeepSeekRoute.TokenHarbor, Window(DeepSeekWindowKind.SevenDays, -24 * 6, 24, false, Counts))
+            with { LastLimit = new(Now, until, false), BlockedUntilUtc = until }).Single();
+
+        (line.Window, line.Used, line.IsAtLimit, line.UsedPercent).Should().Be(("7-day", "At limit", true, -1));
+        var row = line.ToWindowLine();
+        (row.Title, row.Percent, row.AtReset, line.CountsText).Should().Be(("Token Harbor", "—", "At limit", "7-day · 1,016 requests · 87.5M tokens"));
+    }
+
+    [TestMethod]
+    public void ToWindowLine_WhenRouteWithTwoWindowsIsBlocked_SaysSoOnce()
+    {
+        var until = Now.AddHours(3);
+        var rows = Lines(Meter(DeepSeekRoute.Vercel,
+            Window(DeepSeekWindowKind.FiveHours, -1, 4, true, Counts, new(DeepSeekUnit.Usd, 9.98m, 10)),
+            Window(DeepSeekWindowKind.BillingMonth, -24, 24 * 30, true, Counts, new(DeepSeekUnit.Usd, 9.98m, 50)))
+            with { LastLimit = new(Now, until, false), BlockedUntilUtc = until }).Select(l => l.ToWindowLine()).ToList();
+
+        rows.Select(r => (r.Title, r.Percent, r.AtReset)).Should().Equal(
+            ("Vercel · 5-hour", ">99%", "Blocked"), ("Vercel · Monthly", "~20%", ""));
+    }
+
+    [TestMethod]
     public void For_WhenRecordsCannotBeRead_ShowsNoZeros()
     {
         var lines = Lines(
@@ -116,6 +141,7 @@ public class DeepSeekLineTests
 
         (lines[0].Requests, lines[0].Tokens, lines[0].BlockedUntil).Should().Be(("—", "—", "Unknown"));
         lines[0].Tip.Should().Contain("no records on this PC could be read");
+        lines[0].CountsText.Should().Be("Last 7d");
     }
 
     [TestMethod]
@@ -124,7 +150,7 @@ public class DeepSeekLineTests
         var line = Lines(Meter(DeepSeekRoute.Dlnew, Window(DeepSeekWindowKind.UtcWeek, -24, 24 * 6, false, Counts,
             new(DeepSeekUnit.CountedTokens, 300_000, 641_000))) with { UsageState = DeepSeekSourceState.Partial }).Single();
 
-        (line.Used, line.Allowance, line.Requests, line.Tokens).Should().Be(("~46%+", "~300K+ of ~641K", "1,016+", "87.5M+"));
+        (line.Used, line.Allowance, line.Requests, line.Tokens).Should().Be(("~47%+", "~300K+ of ~641K", "1,016+", "87.5M+"));
         line.Tip.Should().Contain("at least this much");
     }
 
@@ -132,7 +158,7 @@ public class DeepSeekLineTests
     [DataRow(0.0, "~0%")]
     [DataRow(0.01, "<1%")]
     [DataRow(10.42, "~104%")]
-    public void For_WhenEstimateIsAtAnEdge_RoundsDown(double used, string expected) =>
+    public void For_WhenEstimateIsAtAnEdge_ShowsIt(double used, string expected) =>
         Lines(Meter(DeepSeekRoute.Vercel, Window(DeepSeekWindowKind.FiveHours, -1, 4, true, Counts, new(DeepSeekUnit.Usd, (decimal)used, 10))))
             .Single().Used.Should().Be(expected);
 

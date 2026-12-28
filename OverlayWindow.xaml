@@ -90,7 +90,7 @@
                             Height="5"
                             Margin="8,0,0,0"
                             VerticalAlignment="Center"
-                            Percent="{x:Bind WeeklyPercent}"
+                            Visibility="{x:Bind SecondVisibility}" Percent="{x:Bind WeeklyPercent}"
                             TimePercent="{x:Bind WeeklyTimePercent}"
                             Tip="{x:Bind WeeklyPace}"
                             Accent="{x:Bind WeeklyAccent}" StateFirst="True"
@@ -100,7 +100,7 @@
                             ResetDetectedAtUtc="{x:Bind WeeklyResetStamp}"/>
                         <TextBlock
                             Grid.Column="4"
-                            Text="{x:Bind WeeklyText}"
+                            Visibility="{x:Bind SecondVisibility}" Text="{x:Bind WeeklyText}"
                             FontSize="11"
                             TextAlignment="Right"
                             VerticalAlignment="Center"

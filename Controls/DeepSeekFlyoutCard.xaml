@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="AgentsWinBar.Controls.DeepSeekFlyoutCard"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:AgentsWinBar.Controls"
+    IsTabStop="False" HorizontalContentAlignment="Stretch" Visibility="Collapsed">
+
+    <UserControl.Resources>
+        <!-- Theme resources stay in XAML, so the rows follow the theme -->
+        <DataTemplate x:Key="CountsTemplate">
+            <TextBlock FontSize="11" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <!-- The look of ProviderCard, with a row for each window of the chosen routes -->
+    <Button x:Name="CardButton" Padding="10,10" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="OnCardClicked"
+            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+            BorderThickness="1" CornerRadius="6">
+        <StackPanel>
+            <Grid Margin="0,0,0,8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <Viewbox Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center">
+                    <PathIcon x:Name="Logo" Foreground="{ThemeResource TextFillColorPrimaryBrush}"/>
+                </Viewbox>
+                <TextBlock Grid.Column="1" Text="DeepSeek" FontWeight="SemiBold" FontSize="13" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                <local:WindowCaptions Grid.Column="2" VerticalAlignment="Bottom" IsHitTestVisible="False"/>
+            </Grid>
+            <StackPanel x:Name="Rows" Spacing="10"/>
+        </StackPanel>
+    </Button>
+</UserControl>

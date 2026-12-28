@@ -118,6 +118,7 @@ public class DeepSeekUsageServiceTests
         usage.Routes[3].Windows[1].Estimate.Should().BeNull();
         DashboardSnapshotBuilder.Build(new DashboardInputs { DeepSeek = usage, NowUtc = _clock.Now.UtcDateTime })
             .DeepSeek.Should().BeSameAs(usage);
+        usage.Only([DeepSeekRoute.Vercel]).Routes.Select(r => r.Route).Should().Equal(DeepSeekRoute.Vercel);
     }
 
     [TestMethod]

@@ -51,6 +51,8 @@ public sealed class OverlayRow : InPlaceRow
     public WindowAccent SessionAccent { get; set; }
     public WindowAccent WeeklyAccent { get; set; }
     public string WeeklyText { get; set; } = string.Empty;
+    /// <summary>Collapsed for a DeepSeek route with one window: there is nothing for a second bar to measure.</summary>
+    public Visibility SecondVisibility { get; set; }
     public Microsoft.UI.Xaml.GridLength SessionNumberColumn { get; set; }
     public Microsoft.UI.Xaml.GridLength WeeklyNumberColumn { get; set; }
     public double RowHeight => OverlayWindow.RowHeightDip;
@@ -88,6 +90,7 @@ public sealed class OverlayRow : InPlaceRow
         if (!string.Equals(WeeklyText, other.WeeklyText, StringComparison.Ordinal)) { WeeklyText = other.WeeklyText; changed++; RaisePropertyChanged(nameof(WeeklyText)); }
         if (!SessionNumberColumn.Equals(other.SessionNumberColumn)) { SessionNumberColumn = other.SessionNumberColumn; changed++; RaisePropertyChanged(nameof(SessionNumberColumn)); }
         if (!WeeklyNumberColumn.Equals(other.WeeklyNumberColumn)) { WeeklyNumberColumn = other.WeeklyNumberColumn; changed++; RaisePropertyChanged(nameof(WeeklyNumberColumn)); }
+        if (SecondVisibility != other.SecondVisibility) { SecondVisibility = other.SecondVisibility; changed++; RaisePropertyChanged(nameof(SecondVisibility)); }
         // [UpdateLast] properties copied after windows
         if (SessionResetStamp != other.SessionResetStamp) { SessionResetStamp = other.SessionResetStamp; changed++; RaisePropertyChanged(nameof(SessionResetStamp)); }
         if (WeeklyResetStamp != other.WeeklyResetStamp) { WeeklyResetStamp = other.WeeklyResetStamp; changed++; RaisePropertyChanged(nameof(WeeklyResetStamp)); }
@@ -710,7 +713,8 @@ public sealed partial class OverlayWindow : Window
             WeeklyPace = second?.TooltipText(data, nowUtc) ?? string.Empty,
             SessionAccent = first?.Accent ?? WindowAccent.None,
             WeeklyAccent = second?.Accent ?? WindowAccent.None,
-            WeeklyText = secondCell.Text
+            WeeklyText = secondCell.Text,
+            SecondVisibility = DeepSeekMini.HasOneBar(data) ? Visibility.Collapsed : Visibility.Visible
         };
     }
 

@@ -118,6 +118,8 @@ public class MiniDisplaySelectionTests
         settings.Providers[2].IsEnabled = false;
 
         MiniDisplaySelection.HasContent(settings, MiniDisplay.Strip).Should().BeFalse();
+        settings.DeepSeek.Set(DeepSeekPlace.Strip, DeepSeekRoute.Vercel, true);
+        MiniDisplaySelection.HasContent(settings, MiniDisplay.Strip).Should().BeTrue();
         MiniDisplaySelection.HasContent(settings, MiniDisplay.Overlay).Should().BeTrue();
     }
 }

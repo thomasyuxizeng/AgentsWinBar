@@ -116,6 +116,9 @@ public class AppSettings
     /// <summary>The dashboard's card arrangement and cost period (set from the dashboard itself).</summary>
     public DashboardViewSettings Dashboard { get; set; } = new();
 
+    /// <summary>Which DeepSeek routes the dashboard, the flyout and the mini displays show.</summary>
+    public DeepSeekDisplaySettings DeepSeek { get; set; } = new();
+
     /// <summary>
     /// Saved overlay position in screen pixels (null = default corner).
     /// </summary>
@@ -198,6 +201,8 @@ public class AppSettings
         if (ApiCreditsCycleStartDay < 1 || ApiCreditsCycleStartDay > 28) ApiCreditsCycleStartDay = 1;
         Dashboard ??= new();
         Dashboard.Normalize();
+        DeepSeek ??= new();
+        DeepSeek.Normalize();
         Timeouts ??= new();
         Timeouts.WslCommandTimeoutSeconds = ValidRange(Timeouts.WslCommandTimeoutSeconds, 3600, 30);
         Timeouts.WslStatusCheckTimeoutSeconds = ValidRange(Timeouts.WslStatusCheckTimeoutSeconds, 3600, 10);

@@ -66,6 +66,7 @@ public sealed partial class SettingsPage : Page
     {
         InitializeComponent();
         MiniDisplays.ContentChanged += (_, _) => UpdateHiddenNotes();
+        DeepSeek.Changed += (_, _) => MiniDisplays.SetDeepSeek(ViewModel?.DeepSeek);
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
     }
@@ -86,6 +87,7 @@ public sealed partial class SettingsPage : Page
         ClaudeAccounts.SetProvider(null);
         GeminiAccounts.SetProvider(null);
         MiniDisplays.SetProviders(null);
+        DeepSeek.SetSettings(null);
         SignInsItemsControl.ItemsSource = null;
         SaveErrorBar.IsOpen = false;
         // An in-flight save or removal still completes (the variable must not be left half written); its result is not shown.
@@ -178,6 +180,8 @@ public sealed partial class SettingsPage : Page
         ClaudeAccounts.SetProvider(ViewModel.Providers.FirstOrDefault(p => p.Id == "claude"));
         GeminiAccounts.SetProvider(ViewModel.Providers.FirstOrDefault(p => p.Id == "gemini"));
         MiniDisplays.SetProviders(ViewModel.Providers);
+        DeepSeek.SetSettings(ViewModel.DeepSeek);
+        MiniDisplays.SetDeepSeek(ViewModel.DeepSeek);
 
         // Set theme
         ThemeComboBox.SelectedIndex = ViewModel.SelectedThemeIndex;

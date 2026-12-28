@@ -21,6 +21,7 @@ public sealed partial class DeepSeekCard : UserControl
     public DeepSeekCard()
     {
         InitializeComponent();
+        Logo.Data = ProviderIcons.GetGeometry(DeepSeekMini.Id);
         SetCaptionColumns();
     }
 
@@ -48,7 +49,7 @@ public sealed partial class DeepSeekCard : UserControl
         if (usage != null)
         {
             var tip = $"Read {DashboardFormat.Ago(usage.AsOfUtc.UtcDateTime)} from the records on this PC";
-            if (!string.Equals(ToolTipService.GetToolTip(TitleText) as string, tip, StringComparison.Ordinal)) ToolTipService.SetToolTip(TitleText, tip);
+            if (!string.Equals(ToolTipService.GetToolTip(Title) as string, tip, StringComparison.Ordinal)) ToolTipService.SetToolTip(Title, tip);
         }
         DashboardFormat.SetVisible(this, lines.Count > 0);
     }
@@ -92,13 +93,13 @@ public sealed partial class DeepSeekCard : UserControl
 
     private void SetCaptionColumns()
     {
-        SetColumns(Captions, _columns, TitleText, WindowCaption, MeterCaption, UsedCaption, AllowanceCaption, RequestsCaption, TokensCaption,
+        SetColumns(Captions, _columns, Title, WindowCaption, MeterCaption, UsedCaption, AllowanceCaption, RequestsCaption, TokensCaption,
             ResetCaption, BlockedCaption);
         Grid.SetColumn(CountedGroup, Grid.GetColumn(RequestsCaption));
         var grouped = _columns == DeepSeekColumns.Wide;
         DashboardFormat.SetVisible(CountedGroup, grouped);
         // The title is always on the card's first line
-        Grid.SetRow(TitleText, grouped ? 0 : 1);
+        Grid.SetRow(Title, grouped ? 0 : 1);
     }
 
     private void OnSizeChanged(object sender, SizeChangedEventArgs e)

@@ -198,6 +198,7 @@
                 <local:AccountsCard x:Name="ClaudeAccounts"/>
                 <local:AccountsCard x:Name="GeminiAccounts"/>
                 <local:MiniDisplaysCard x:Name="MiniDisplays"/>
+                <local:DeepSeekSettingsCard x:Name="DeepSeek"/>
 
                 <!-- Behavior Section -->
                 <Grid Padding="16,12" Margin="0,8,0,0" CornerRadius="8"

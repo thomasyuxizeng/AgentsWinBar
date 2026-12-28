@@ -29,7 +29,12 @@
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
-                <TextBlock x:Name="TitleText" Text="DEEPSEEK" Style="{StaticResource SectionCaption}" VerticalAlignment="Top"/>
+                <StackPanel x:Name="Title" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top" Background="Transparent">
+                    <Viewbox Width="16" Height="16" VerticalAlignment="Center">
+                        <PathIcon x:Name="Logo" Foreground="{ThemeResource TextFillColorPrimaryBrush}"/>
+                    </Viewbox>
+                    <TextBlock Text="DEEPSEEK" Style="{StaticResource SectionCaption}" VerticalAlignment="Center"/>
+                </StackPanel>
                 <TextBlock x:Name="WindowCaption" Grid.Row="1" Style="{StaticResource ColumnCaption}"/>
                 <TextBlock x:Name="MeterCaption" Grid.Row="1" Style="{StaticResource ColumnCaption}"/>
                 <TextBlock x:Name="UsedCaption" Grid.Row="1" Text="Used" Style="{StaticResource ColumnCaption}"/>

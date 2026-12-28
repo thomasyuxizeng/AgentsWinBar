@@ -22,6 +22,7 @@ public sealed partial class MiniDisplaysCard : UserControl
     private ObservableCollection<ProviderConfigViewModel>? _providers;
     private readonly List<ProviderConfigViewModel> _watched = [];
     private readonly List<Row> _rows = [];
+    private DeepSeekDisplaySettings? _deepSeek;
     private bool _stripOn;
     private bool _overlayOn;
     private bool _loading;
@@ -31,8 +32,16 @@ public sealed partial class MiniDisplaysCard : UserControl
     /// <summary>What a display has to show may have changed (see <see cref="HasContent"/>).</summary>
     internal event EventHandler? ContentChanged;
 
-    /// <summary>Whether an enabled provider is picked for <paramref name="display"/>; without one it stays hidden.</summary>
-    internal bool HasContent(MiniDisplay display) => _watched.Any(p => p.IsEnabled && p.GetChoice(display).Shown);
+    /// <summary>Whether an enabled provider or a DeepSeek route is picked for <paramref name="display"/>; without one it stays hidden.</summary>
+    internal bool HasContent(MiniDisplay display) => _watched.Any(p => p.IsEnabled && p.GetChoice(display).Shown) ||
+        _deepSeek?.Routes(DeepSeekDisplaySettings.PlaceOf(display)).Count > 0;
+
+    /// <summary>The DeepSeek routes, which have a card of their own but count as something to show here.</summary>
+    internal void SetDeepSeek(DeepSeekDisplaySettings? settings)
+    {
+        _deepSeek = settings;
+        UpdateNotes();
+    }
 
     /// <summary>Shows the choices of <paramref name="providers"/>, or detaches from them when null.</summary>
     internal void SetProviders(ObservableCollection<ProviderConfigViewModel>? providers)

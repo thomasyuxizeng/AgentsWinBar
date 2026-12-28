@@ -25,6 +25,7 @@ public class WindowAccentTests
     [DataRow("External 5h", WindowAccent.ClaudeAndOpenAi)]
     [DataRow("External 7d", WindowAccent.ClaudeAndOpenAi)]
     [DataRow("Additional", WindowAccent.Other)]
+    [DataRow("Monthly (estimated)", WindowAccent.None)]
     [DataRow("Gemini Pro", WindowAccent.Other)]
     public void FromTitle_ClassifiesByTheModelsNamed(string? title, WindowAccent expected)
     {

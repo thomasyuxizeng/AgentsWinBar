@@ -40,7 +40,7 @@ public sealed partial class DeepSeekRow : UserControl
         Meter.TimePercent = line.TimePercent;
         ShowMeter();
         DashboardFormat.SetText(UsedText, line.Used);
-        BarColours.Emphasise(UsedText, line is { IsBlocked: true, UsedPercent: 100 } ? StateEmphasis.Critical : StateEmphasis.Plain,
+        BarColours.Emphasise(UsedText, line.IsAtLimit ? StateEmphasis.Critical : StateEmphasis.Plain,
             quiet: line.Used == WindowLine.NoValue);
         DashboardFormat.SetText(AllowanceText, line.Allowance);
         DashboardFormat.SetText(RequestsText, line.Requests);

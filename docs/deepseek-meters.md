@@ -1,12 +1,20 @@
-# DeepSeek dashboard card
+# DeepSeek meters
 
-`Controls/DeepSeekCard` shows `DashboardSnapshot.DeepSeek` once on the dashboard, full width between the top cards and the provider cards, independent of which providers are signed in. The flyout and taskbar strip do not show it. The snapshot comes from the existing dashboard billing refresh. A null snapshot means no reading yet or developer mode.
+The routes can be shown in four places, each with its own choice of routes (`AppSettings.DeepSeek`, the DeepSeek card in Settings). By default the dashboard shows Vercel and the other places nothing.
+
+| Place | Shows |
+| --- | --- |
+| Dashboard | `Controls/DeepSeekCard`, full width between the top cards and the provider cards, independent of which providers are signed in. |
+| Flyout | `Controls/DeepSeekFlyoutCard`, under the provider cards. It opens the dashboard. |
+| Taskbar strip and overlay | A reading per route (`Helpers/DeepSeekMini`), drawn like any provider's. Only dl.new and Vercel, as these displays are only bars. The initial of the route is beside the logo when a display has two. |
+
+`MainViewModel.RefreshDeepSeek` reads the records with each usage refresh and when the dashboard or flyout opens, and only while a place on screen shows a route. A null reading means none yet or developer mode.
 
 `Helpers/DeepSeekLine` turns the snapshot into the card's rows, one per window, judged against the current time instead of `AsOfUtc`. The route's name and block are on its first row only.
 
 | Column | Shows |
 | --- | --- |
-| Bar and Used | The estimated percentage. "At limit" and a full bar during an active recorded block, for a route with one window. No bar when the allowance is unknown. |
+| Bar and Used | The estimated percentage. "At limit" and a full bar during an active recorded block, for a route with one window. No bar when the allowance is unknown, also at the limit. |
 | Of allowance | The estimated use of the allowance. |
 | Counted on this PC: Requests, Tokens | Measured counts. |
 | Resets in | Time to the window's reset. |

@@ -295,6 +295,34 @@ public class MainViewModelTests
     }
 
     [TestMethod]
+    public async Task SettingsChanged_WhenDeepSeekIsOnTheStrip_ReadsItAndShowsItThereOnly()
+    {
+        var usage = new DeepSeekUsage(DateTimeOffset.UtcNow, [new(DeepSeekRoute.Vercel, DeepSeekSourceState.Available, true, null, null,
+            [new(DeepSeekWindowKind.BillingMonth, null, null, true, null, new(DeepSeekUnit.Usd, 5, 50))])]);
+        var done = Signal();
+        var dashboard = new Mock<IDashboardService>();
+        dashboard.Setup(s => s.RefreshDeepSeekAsync(It.IsAny<CancellationToken>()))
+            .Callback(() => dashboard.SetupGet(s => s.DeepSeek).Returns(usage)).Returns(Task.CompletedTask);
+        _viewModel.Dispose();
+        _viewModel = new(_usage.Object, _settings.Object, new UsageAlertEvaluator(), _toast.Object,
+            _logger.Object, _history, _persistence, _activity, _session, _cache.Object, _memo.Object, dashboardService: dashboard.Object);
+        _viewModel.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(MainViewModel.StripReadings) && dashboard.Object.DeepSeek != null) done.TrySetResult(); };
+
+        // Nothing on screen shows a route: nothing is read
+        _viewModel.SetFlyoutVisible(true);
+        dashboard.Verify(s => s.RefreshDeepSeekAsync(It.IsAny<CancellationToken>()), Times.Never);
+
+        _values.TaskbarDisplayEnabled = true;
+        _values.DeepSeek.Set(DeepSeekPlace.Strip, DeepSeekRoute.Vercel, true);
+        _viewModel.SetFlyoutVisible(true);
+        await done.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        _viewModel.StripReadings.Single().Reading.ExtraWindows.Single().Window.Percent.Should().Be(10);
+        _viewModel.OverlayReadings.Should().BeEmpty();
+        _viewModel.DeepSeekFlyout!.Routes.Should().BeEmpty();
+    }
+
+    [TestMethod]
     public void Dispose_AdminKeyChangedLater_DoesNotReadApiCredits()
     {
         var dashboard = new Mock<IDashboardService>();

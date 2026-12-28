@@ -103,7 +103,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public event EventHandler? ExitRequested;
 
-    /// <summary>Raised on the UI thread when an API credits read finished, so a visible dashboard can show it at once.</summary>
+    /// <summary>Raised on the UI thread when an API credits or DeepSeek read finished, so a visible dashboard can show it at once.</summary>
     public event EventHandler? ApiCreditsRefreshed;
 
     [ObservableProperty]
@@ -116,14 +116,23 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>Provider order, main first. Key identifies the history series, Reading.Provider the provider.</summary>
     public IReadOnlyList<AccountReading> AccountReadings => ReadAccounts().ToList();
 
-    /// <summary>What the taskbar strip shows: at most one account per provider, as chosen in Settings.</summary>
+    /// <summary>What the taskbar strip shows: at most one account per provider and the DeepSeek routes, as chosen in Settings.</summary>
     public IReadOnlyList<AccountReading> StripReadings => MiniDisplayReadings(MiniDisplay.Strip);
 
-    /// <summary>What the overlay shows: at most one account per provider, as chosen in Settings.</summary>
+    /// <summary>What the overlay shows: at most one account per provider and the DeepSeek routes, as chosen in Settings.</summary>
     public IReadOnlyList<AccountReading> OverlayReadings => MiniDisplayReadings(MiniDisplay.Overlay);
 
     private IReadOnlyList<AccountReading> MiniDisplayReadings(MiniDisplay display) => MiniDisplaySelection.Pick(
-        ReadAccounts(), a => AccountKey.Provider(a.Key), a => a.AccountId, _settingsService.Settings.Providers, display);
+        ReadAccounts(), a => AccountKey.Provider(a.Key), a => a.AccountId, _settingsService.Settings.Providers, display)
+        .Concat(DeepSeekReadings(display)).ToList();
+
+    private IEnumerable<AccountReading> DeepSeekReadings(MiniDisplay display) =>
+        _dashboardService == null || _settingsService.Settings.DeveloperModeEnabled ? []
+            : DeepSeekMini.Readings(_dashboardService.DeepSeek, _settingsService.Settings.DeepSeek.Routes(DeepSeekDisplaySettings.PlaceOf(display)), DateTimeOffset.UtcNow)
+                .Select(r => new AccountReading($"{r.Provider}:{r.AccountLabel}", null, r.AccountLabel ?? string.Empty, r));
+
+    /// <summary>The DeepSeek routes the flyout shows, as chosen in Settings; null before the first reading.</summary>
+    public DeepSeekUsage? DeepSeekFlyout => _dashboardService?.DeepSeek?.Only(_settingsService.Settings.DeepSeek.Flyout);
 
     private IEnumerable<AccountReading> ReadAccounts()
     {
@@ -485,7 +494,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public void SetFlyoutVisible(bool visible)
     {
         _flyoutVisible = visible;
-        if (!visible) ScheduleWorkingSetTrim();
+        if (visible) RefreshDeepSeek();
+        else ScheduleWorkingSetTrim();
     }
 
     /// <summary>Tracks visible dashboards independently of their cost-demand lifetime.</summary>
@@ -1091,8 +1101,38 @@ public partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
+    private bool _deepSeekRefreshing;
+
+    /// <summary>Reads the DeepSeek records again while a place on screen shows them. Runs beside every other refresh and shares no failure with it.</summary>
+    private void RefreshDeepSeek()
+    {
+        if (_dashboardService == null || _deepSeekRefreshing || _disposed || _stopped || _exiting || IsSessionLocked) return;
+        var settings = _settingsService.Settings;
+        var shown = settings.DeepSeek;
+        if (!(shown.Dashboard.Count > 0 && Volatile.Read(ref _dashboardVisibility) > 0 || shown.Flyout.Count > 0 && _flyoutVisible ||
+            shown.Strip.Count > 0 && settings.TaskbarDisplayEnabled || shown.Overlay.Count > 0 && settings.AlwaysOnOverlayEnabled)) return;
+        RefreshDeepSeekCoreAsync().SafeFireAndForget(onError: ex => _logger.LogDebug("DeepSeek refresh failed ({Type})", ex.GetType().Name));
+    }
+
+    private async Task RefreshDeepSeekCoreAsync()
+    {
+        _deepSeekRefreshing = true;
+        try { await _dashboardService!.RefreshDeepSeekAsync(); }
+        finally { _deepSeekRefreshing = false; }
+        if (!_disposed) NotifyDeepSeek();
+    }
+
+    private void NotifyDeepSeek()
+    {
+        OnPropertyChanged(nameof(StripReadings));
+        OnPropertyChanged(nameof(OverlayReadings));
+        OnPropertyChanged(nameof(DeepSeekFlyout));
+        ApiCreditsRefreshed?.Invoke(this, EventArgs.Empty);
+    }
+
     private void RefreshApiCredits(bool force)
     {
+        RefreshDeepSeek();
         // Only the dashboard shows the API credits: without a visible one (or on a locked screen) a background poll is
         // wasted network wake-ups. The dashboard asks again when it becomes visible; a manual refresh (force) always goes through.
         if (_dashboardService == null || _disposed || _stopped || _exiting ||
@@ -1297,6 +1337,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
                     Helpers.ProviderLogoPaths.Classic = classicLogos;
                     NotifyAccounts();
                 }
+                // A route switched on or off shows at once, before anything is read again
+                NotifyDeepSeek();
                 HandleSettingsChangeAsync().SafeFireAndForget(
                     onError: ex => _logger.LogError(ex, "Failed to handle settings change"));
             });

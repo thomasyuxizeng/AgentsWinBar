@@ -55,6 +55,10 @@ public sealed class TaskbarItem : InPlaceRow
     public WindowAccent WeeklyAccent { get; set; }
     public string SessionText { get; set; } = string.Empty;
     public string WeeklyText { get; set; } = string.Empty;
+    /// <summary>Collapsed for a DeepSeek route with one window: there is nothing for a second bar to measure.</summary>
+    public Visibility SecondVisibility { get; set; }
+    /// <summary>A bar on its own sits in the middle of the two rows.</summary>
+    public int FirstRowSpan => SecondVisibility == Visibility.Collapsed ? 2 : 1;
     public Brush SessionBrush { get; set; } = null!;
     public Brush WeeklyBrush { get; set; } = null!;
     public string ToolTip { get; set; } = string.Empty;
@@ -99,6 +103,7 @@ public sealed class TaskbarItem : InPlaceRow
         if (!string.Equals(ToolTip, other.ToolTip, StringComparison.Ordinal)) { ToolTip = other.ToolTip; changed++; RaisePropertyChanged(nameof(ToolTip)); }
         if (!EqualityComparer<double>.Default.Equals(NumbersOpacity, other.NumbersOpacity)) { NumbersOpacity = other.NumbersOpacity; changed++; RaisePropertyChanged(nameof(NumbersOpacity)); }
         if (!NumberColumn.Equals(other.NumberColumn)) { NumberColumn = other.NumberColumn; changed++; RaisePropertyChanged(nameof(NumberColumn)); }
+        if (SecondVisibility != other.SecondVisibility) { SecondVisibility = other.SecondVisibility; changed++; RaisePropertyChanged(nameof(SecondVisibility)); RaisePropertyChanged(nameof(FirstRowSpan)); }
         // [UpdateLast] properties copied after windows
         if (SessionResetStamp != other.SessionResetStamp) { SessionResetStamp = other.SessionResetStamp; changed++; RaisePropertyChanged(nameof(SessionResetStamp)); }
         if (WeeklyResetStamp != other.WeeklyResetStamp) { WeeklyResetStamp = other.WeeklyResetStamp; changed++; RaisePropertyChanged(nameof(WeeklyResetStamp)); }
@@ -794,9 +799,11 @@ public sealed partial class TaskbarWindow : Window
                 WeeklyAccent = second?.Accent ?? WindowAccent.None,
                 SessionText = firstText,
                 WeeklyText = secondText,
+                SecondVisibility = DeepSeekMini.HasOneBar(data) ? Visibility.Collapsed : Visibility.Visible,
                 SessionBrush = WarningBrush(first?.Window) ?? primary,
                 WeeklyBrush = WarningBrush(second?.Window) ?? primary,
-                ToolTip = $"{name}\n{BarLabel(data, first)}: {firstText}\n{BarLabel(data, second)}: {secondText}"
+                ToolTip = $"{name}\n{BarLabel(data, first)}: {firstText}"
+                    + (DeepSeekMini.HasOneBar(data) ? string.Empty : $"\n{BarLabel(data, second)}: {secondText}")
                     + (staleCaption.Length > 0 ? $"\n{staleCaption}" : string.Empty),
                 NumbersOpacity = staleCaption.Length > 0 ? StaleNumbersOpacity : 1,
                 NumberColumn = numberColumn

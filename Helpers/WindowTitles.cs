@@ -12,6 +12,8 @@ public static class WindowTitles
     /// <summary>The heading over the rows of the External pool.</summary>
     public const string ExternalGroup = "Claude and GPT models";
     private const string External = "External";
+    /// <summary>After the name of a window whose use is an estimate, where only the tooltip can say so (the mini displays).</summary>
+    public const string Estimated = " (estimated)";
 
     /// <summary>
     /// "Fable only" becomes "Fable"; "Claude and GPT 5-hour" and "Claude and GPT weekly", also in the short forms older readings were

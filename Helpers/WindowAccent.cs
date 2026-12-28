@@ -35,7 +35,7 @@ public static class WindowAccents
     /// </summary>
     public static WindowAccent FromTitle(string? title)
     {
-        if (string.IsNullOrWhiteSpace(title) || title == WindowTitles.Weekly || title.EndsWith("-hour", StringComparison.Ordinal) && !title.Contains(' '))
+        if (string.IsNullOrWhiteSpace(title) || title == WindowTitles.Weekly || title.EndsWith(WindowTitles.Estimated, StringComparison.Ordinal) || title.EndsWith("-hour", StringComparison.Ordinal) && !title.Contains(' '))
         {
             return WindowAccent.None;
         }

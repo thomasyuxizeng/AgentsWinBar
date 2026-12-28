@@ -64,7 +64,8 @@ public static class MiniDisplaySelection
     /// <summary>More than one visible character ("Ui"), counting an emoji as one.</summary>
     public static bool IsLongMark(string mark) => new StringInfo(mark).LengthInTextElements > 1;
 
-    /// <summary>Whether <paramref name="display"/> has a provider to show: an enabled provider not set to None.</summary>
+    /// <summary>Whether <paramref name="display"/> has something to show: an enabled provider not set to None, or a DeepSeek route.</summary>
     public static bool HasContent(AppSettings settings, MiniDisplay display) =>
+        settings.DeepSeek.Routes(DeepSeekDisplaySettings.PlaceOf(display)).Count > 0 ||
         settings.Providers.Any(p => p.IsEnabled && p.GetMiniDisplay(display).Shown);
 }
