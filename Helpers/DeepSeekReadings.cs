@@ -26,10 +26,16 @@ public static class DeepSeekReadings
         _ => throw new ArgumentOutOfRangeException(nameof(route))
     };
 
-    public static string Key(DeepSeekRoute route) => $"{Id}:{route.ToString().ToLowerInvariant()}";
+    private static readonly string[] Keys = Enum.GetValues<DeepSeekRoute>().Select(r => $"{Id}:{r.ToString().ToLowerInvariant()}").ToArray();
+
+    public static string Key(DeepSeekRoute route) => Keys[(int)route];
 
     /// <summary>Exactly the key of a route, unlike <see cref="IsDeepSeek"/>: for keys that come from a file.</summary>
-    public static bool IsRoute(string? key) => Enum.GetValues<DeepSeekRoute>().Any(r => string.Equals(Key(r), key, StringComparison.OrdinalIgnoreCase));
+    public static bool IsRoute(string? key) => RouteKey(key) != null;
+
+    /// <summary>The key as <see cref="Key"/> writes it; null when it is not a route's.</summary>
+    public static string? RouteKey(string? key) =>
+        key?.StartsWith(Id, StringComparison.OrdinalIgnoreCase) == true ? Keys.FirstOrDefault(k => k.Equals(key, StringComparison.OrdinalIgnoreCase)) : null;
 
     public static bool IsDeepSeek(string? key) => key != null && DashboardLayoutPlanner.BaseProvider(key) == Id;
 

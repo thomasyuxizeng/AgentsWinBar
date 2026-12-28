@@ -79,11 +79,12 @@ public class UsageHistoryStoreTests
     {
         var store = new UsageHistoryStore();
         store.Add(Sample(provider: "deepseek:vercel", key: "extra:monthly") with { ResetsAt = Now.AddDays(31) }, Now).Should().BeTrue();
-        // A reset time that cannot be right keeps nothing for good
-        store.Add(Sample(provider: "claude", key: "extra:wrong") with { ResetsAt = Now.AddYears(5) }, Now).Should().BeTrue();
-        store.Prune(Now.AddDays(30)).Should().Be(0);
+        // An idle window can report a reset a year away
+        store.Add(Sample(provider: "claude", key: "extra:wrong") with { ResetsAt = Now.AddYears(1) }, Now).Should().BeTrue();
+        store.Prune(Now.AddDays(14)).Should().Be(0);
+        store.Prune(Now.AddDays(30)).Should().Be(1);
+        store.Samples.Single().Provider.Should().Be("deepseek:vercel");
         store.Prune(Now.AddDays(31)).Should().Be(1);
-        store.Prune(Now.AddDays(33)).Should().Be(1);
     }
 
     [TestMethod]

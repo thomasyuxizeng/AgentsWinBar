@@ -31,7 +31,11 @@ public class UsageHistoryPersistenceTests
     [TestMethod]
     public async Task SaveAsync_WhenChanged_RoundTripsAtomicallyBesideSettings()
     {
-        var clock = new Clock(); var store = new UsageHistoryStore(); Add(store, clock, 10);
+        var clock = new Clock(); var store = new UsageHistoryStore();
+        foreach (var key in new[] { "extra:monthly", "extra:monthly@local" })
+            store.Add(new() { Timestamp = clock.Now.UtcDateTime.AddDays(-20), Provider = "deepseek:vercel", WindowKey = key, UsedPercent = 5,
+                ResetsAt = clock.Now.UtcDateTime.AddDays(10) }, clock.Now.UtcDateTime).Should().BeTrue();
+        Add(store, clock, 10);
         var persistence = Create(store, clock);
         await persistence.LoadAsync();
         await persistence.SaveAsync();

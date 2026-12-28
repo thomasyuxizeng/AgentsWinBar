@@ -9,8 +9,9 @@ public sealed class UsageHistoryStore
     private const long TenMinutesTicks = TimeSpan.TicksPerMinute * 10;
     private const int MaxWindowKeyPoolSize = 256;
     private const long KeptTicks = TimeSpan.TicksPerDay * 14;
-    /// <summary>A sample of a window that has not reset is kept longer, so a monthly chart has its whole month. Bounded in case a reset time is wrong.</summary>
-    private const long KeptUntilResetTicks = TimeSpan.TicksPerDay * 32;
+    /// <summary>A sample of a window up to this long is kept until the window resets, so a monthly chart has its whole month. An idle window can report a
+    /// reset a year away: that is no window to chart.</summary>
+    private const long LongestWindowTicks = TimeSpan.TicksPerDay * 32;
 
     private readonly record struct StoredSample(
         long TimestampTicks,
@@ -113,7 +114,7 @@ public sealed class UsageHistoryStore
     private static bool IsKnownProvider(string provider) => AccountKey.IsValidProvider(provider) || DeepSeekReadings.IsRoute(provider);
 
     private static string Normalize(string provider) =>
-        InternProvider(DeepSeekReadings.IsRoute(provider) ? provider.ToLowerInvariant() : AccountKey.ValidateAndNormalize(provider));
+        DeepSeekReadings.RouteKey(provider) ?? InternProvider(AccountKey.ValidateAndNormalize(provider));
 
     public bool Add(UsageHistorySample sample, DateTime nowUtc)
     {
@@ -250,7 +251,7 @@ public sealed class UsageHistoryStore
     }
 
     private static bool IsKept(long timestampTicks, long resetsAtTicks, long nowTicks) => timestampTicks <= nowTicks &&
-        nowTicks - timestampTicks <= (resetsAtTicks > nowTicks ? KeptUntilResetTicks : KeptTicks);
+        (nowTicks - timestampTicks <= KeptTicks || resetsAtTicks > nowTicks && resetsAtTicks - timestampTicks <= LongestWindowTicks);
 
     private int PruneLocked(DateTime utcNow)
     {

@@ -24,7 +24,8 @@ Each route is shown as an account of a provider named DeepSeek ("DeepSeek · Ver
 - **Two sources, two series.** Live figures and local estimates differ by a few points and by reset time. Estimates and recorded blocks go under the window key with `@local` appended (`UsageWindow.HistorySource`). A chart draws only the series of the reading it stands beside, so a change of source never looks like use.
 - **Estimates are filled in.** `DeepSeekWindow.Course` replays the timestamped requests. The store takes the points newer than its last one, so the charts start complete and close gaps left while the app was off. Vercel gets every five-hour window since the month began.
 - **Live figures are not filled in.** The APIs report only the present, so a chart starts with the first two readings, up to ten minutes apart.
-- **A month is kept whole.** Samples are kept for 14 days, or until their own window resets, up to 32 days.
+- **A month is kept whole.** Samples are kept for 14 days, or until their window resets when it is at most 32 days long.
+- During a local block that ends at another time than the estimated window, the chart starts again at the block, as its reset time is a different one.
 - The Graphs checkbox of a route is kept in `AppSettings.DeepSeek.HiddenGraphs`.
 
 ## Local readings and fallback estimates
