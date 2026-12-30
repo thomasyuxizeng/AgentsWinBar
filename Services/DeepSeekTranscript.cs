@@ -16,13 +16,15 @@ namespace AgentsWinBar.Services;
 internal sealed class DeepSeekTranscript(DeepSeekRoute route)
 {
     private const int BlockBytes = 64 * 1024, TailBytes = 256;
-    private readonly byte[] _model = Encoding.UTF8.GetBytes(
-        route == DeepSeekRoute.TokenHarbor ? "deepseek-v4.1-flash:free" : "deepseek/deepseek-v4.1-flash-1214");
+    private readonly byte[] _model = Encoding.UTF8.GetBytes(ModelOf(route));
     private long _length = -1;
     private DateTime _modified;
     // Where the next read goes on, and the bytes before it by which it knows the file again
     private long _offset;
     private CostKey _tail;
+
+    internal static string ModelOf(DeepSeekRoute route) =>
+        route == DeepSeekRoute.TokenHarbor ? "deepseek-v4.1-flash:free" : "deepseek/deepseek-v4.1-flash-1214";
 
     internal string Path { get; set; } = string.Empty;
     internal DeepSeekRoute Route => route;

@@ -16,6 +16,7 @@ public class DashboardServiceDeepSeekTests
     private readonly DashboardService _dashboard;
     private readonly UsageHistoryStore _history = new();
     private readonly Clock _clock = new();
+    private readonly Mock<ICostLedger> _ledger = new();
 
     private sealed class Clock : TimeProvider
     {
@@ -28,7 +29,8 @@ public class DashboardServiceDeepSeekTests
         settings.SetupGet(s => s.Settings).Returns(_values);
         settings.SetupGet(s => s.SettingsFilePath).Returns(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "settings.json"));
         _dashboard = new(settings.Object, _history, new(_history, settings.Object, NullLogger<UsageHistoryPersistence>.Instance), new ActivityLog(),
-            new Mock<ICodexBarService>().Object, NullLogger<DashboardService>.Instance, _clock, deepSeek: _reader.Object);
+            new Mock<ICodexBarService>().Object, NullLogger<DashboardService>.Instance, _clock, _ledger.Object, deepSeek: _reader.Object);
+        _ledger.Setup(l => l.GetLast30Days(It.IsAny<string?>(), It.IsAny<DateOnly?>())).Returns(new CostLedgerLast30DaysResult());
     }
 
     [TestMethod]
@@ -45,6 +47,26 @@ public class DashboardServiceDeepSeekTests
         Shown().Should().Equal("DeepSeek · OpenCode", "DeepSeek · Vercel");
 
         IEnumerable<string> Shown() => _dashboard.GetSnapshot([], null).Providers.Select(p => p.DisplayName);
+    }
+
+    [TestMethod]
+    public async Task RefreshDeepSeekAsync_WithACost_ShowsItAndRecordsItInTheLedger()
+    {
+        var today = DateOnly.FromDateTime(Now.ToLocalTime().DateTime);
+        var spend = new DeepSeekSpend([new() { Date = today, TotalCost = 2, TotalTokens = 20 }], today, 4, Now);
+        DeepSeekUsage Usage(DeepSeekSpend cost) => new(Now, [new(DeepSeekRoute.Vercel, DeepSeekSourceState.Available, true, new(Now, null, false), null, [], Spend: cost)]);
+        _reader.SetupSequence(r => r.GetAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Usage(spend)).ReturnsAsync(Usage(spend with { IsStale = true }));
+        _values.ShowCostTotals = true;
+        var recorded = new List<CostData>();
+        _ledger.Setup(l => l.RecordScansAsync(It.IsAny<IReadOnlyList<CostData>>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
+            .Callback((IReadOnlyList<CostData> scans, DateTime? _, CancellationToken _) => recorded.AddRange(scans)).Returns(Task.CompletedTask);
+
+        await _dashboard.RefreshDeepSeekAsync();
+
+        var summary = _dashboard.GetSnapshot([], null).Summary;
+        (summary.TotalCostRange, summary.TotalTokensRange).Should().Be((2m, 20L));
+        await _dashboard.RefreshDeepSeekAsync();
+        recorded.Should().ContainSingle("an old reading is not recorded").Which.Provider.Should().Be("deepseek:vercel");
     }
 
     [TestMethod]

@@ -62,6 +62,7 @@
     <Compile Include="..\Models\DeepSeekUsage.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\Helpers\DeepSeekUsageCalculator.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\Helpers\DeepSeekReadings.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\Helpers\SpendOverlap.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\Models\DeepSeekDisplay.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\Services\DeepSeekAllowanceClient.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\Services\DeepSeekUsageService.cs" Link="Linked\%(Filename)%(Extension)" />

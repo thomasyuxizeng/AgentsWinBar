@@ -67,7 +67,7 @@ public class AccountPricingTests
     }
 
     [TestMethod]
-    public void Prices_WithADeepSeekRoute_LeaveItOut()
+    public void Prices_WithADeepSeekRouteWithoutACost_LeaveItOut()
     {
         DashboardProvider[] accounts = [Account("claude", "Claude Pro"), .. Enum.GetValues<DeepSeekRoute>().Select(r => Account(DeepSeekReadings.Key(r), "Free"))];
         var view = new DashboardViewSettings();
@@ -75,6 +75,19 @@ public class AccountPricingTests
         AccountPricing.Priced(accounts).Should().ContainSingle().Which.Id.Should().Be("claude");
         AccountPricing.Counted(accounts, view).Should().ContainSingle().Which.Id.Should().Be("claude");
         AccountPricing.Prices(accounts, view).Keys.Should().Equal("claude");
+    }
+
+    [TestMethod]
+    public void Prices_WithTheVercelRoute_HaveItsListPriceOrTheOwners()
+    {
+        var vercel = Account("deepseek:vercel", "Token Pass") with { Cost = new DashboardCost { RangeCost = 3, RangeDays = 30 } };
+        var view = new DashboardViewSettings();
+        AccountPricing.Prices([vercel], view).Should().Equal(new Dictionary<string, decimal> { ["deepseek:vercel"] = 5 });
+
+        AccountPricing.Save(vercel, view, AccountPricing.For(vercel, view).WithPrice(7)).Should().BeTrue();
+        view.Normalize();
+
+        AccountPricing.Prices([vercel], view)["deepseek:vercel"].Should().Be(7);
     }
 
     [TestMethod]

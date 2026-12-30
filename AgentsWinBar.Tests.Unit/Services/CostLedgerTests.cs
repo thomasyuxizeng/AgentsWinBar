@@ -24,6 +24,19 @@ public class CostLedgerTests
     }
 
     [TestMethod]
+    public async Task RecordScanAsync_ADeepSeekRoute_IsKeptApartAndSurvivesAReload()
+    {
+        var day = new DateOnly(2026, 10, 1);
+        await CreateLedger().RecordScansAsync([SampleScan("claude", day, 10m, 1000), SampleScan("deepseek:vercel", day, 2m, 200), SampleScan("deepseek:unknown", day, 4m, 400)]);
+        var ledger = CreateLedger();
+        await ledger.LoadAsync();
+
+        ledger.GetLifetime().ByProvider.Keys.Should().BeEquivalentTo("claude", "deepseek:vercel");
+        ledger.GetLast30Days("deepseek:vercel", day).TotalCostUSD.Should().Be(2m);
+        ledger.GetLast30Days("claude", day).TotalCostUSD.Should().Be(10m);
+    }
+
+    [TestMethod]
     public async Task RecordScansAsync_MergeOverflows_RollsBackEntireBatch()
     {
         var ledger = CreateLedger();

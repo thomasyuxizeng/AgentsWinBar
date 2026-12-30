@@ -67,6 +67,11 @@ public static class DashboardSnapshotBuilder
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(now, TimeZoneInfo.Local));
         var rangeDays = settings.Dashboard is { } view && DashboardViewSettings.RangeChoices.Contains(view.CostRangeDays)
             ? view.CostRangeDays : DashboardViewSettings.DefaultRangeDays;
+        // What the DeepSeek routes count themselves, which the scan of Claude's logs has too
+        var routeDays = (inputs.Providers ?? []).OfType<UsageData>().Where(p => p.Cost != null && DeepSeekReadings.IsRoute(p.Provider)).SelectMany(p =>
+            WithLedger(p.Cost!, inputs.CostLedger, p.Provider, today).Daily.Where(d => d.Date > today.AddDays(-LiveDays))
+                .Concat(inputs.CostLedger == null || rangeDays * 2 <= LiveDays ? [] : LedgerDays(inputs.CostLedger, p.Provider,
+                    today.AddDays(1 - rangeDays * 2), today.AddDays(-LiveDays)).Values)).ToLookup(d => d.Date);
         var providers = (inputs.Providers ?? []).OfType<UsageData>().Select(original =>
         {
             var data = original;
@@ -148,13 +153,11 @@ public static class DashboardSnapshotBuilder
             var lockable = WindowLocks.Apply(windows, now, UsageStaleness.OldReadingUtc(data) ?? oldReading);
             var cost = CacheRetention.RetainedCost(data.Cost, now) is { } raw
                 ? raw with { Daily = (raw.Daily ?? []).OfType<DailyCost>().ToArray() } : null;
-            if (cost != null && inputs.CostLedger != null)
-            {
-                var ledger30 = inputs.CostLedger.GetLast30Days(id, today);
-                var readingDay = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(
-                    Utc(cost.LastSuccessfulFetch ?? cost.FetchedAt), TimeZoneInfo.Local));
-                cost = cost.WithLedgerLast30Days(ledger30, today, readingDay);
-            }
+            if (cost != null) cost = WithLedger(cost, inputs.CostLedger, id, today);
+            // Its sessions are listed, but none of their use was ever read
+            if (cost is { FirstSession: not null, Daily.Count: 0 } && inputs.CostLedger?.GetLifetime(id)?.ByProvider?.ContainsKey(id) != true) cost = null;
+            var overlap = string.Equals(id, "claude", StringComparison.OrdinalIgnoreCase);
+            if (cost != null && overlap) cost = SpendOverlap.Without(cost, routeDays, today);
             var usageAt = Utc(data.LastSuccessfulFetch) ?? (data.HasUsage ? Utc(data.FetchedAt) : (DateTime?)null);
             var staleTimes = new List<DateTime>();
             if (data.UsageIsStale && usageAt.HasValue) staleTimes.Add(usageAt.Value);
@@ -192,7 +195,8 @@ public static class DashboardSnapshotBuilder
                 GeminiApi = string.Equals(id, "gemini", StringComparison.OrdinalIgnoreCase) ? inputs.GeminiApi : null,
                 Windows = lockable, BankedResets = data.BankedResets, SpendLimit = data.SpendLimit,
                 Cost = settings.ShowCostTotals && cost?.HasData == true ? BuildCost(cost, today, now, rangeDays,
-                    ProviderConstants.IsValidProvider(id) ? inputs.CostLedger : null, id) : null,
+                    ProviderConstants.IsValidProvider(id) || DeepSeekReadings.IsRoute(id) ? inputs.CostLedger : null, id,
+                    overlap ? day => SpendOverlap.Without(day, routeDays) : null) : null,
                 Week = WeekOutlookCalculator.Build(history, data.Session, data.Weekly, now),
                 HistorySampleCount = history.Count, HistoryOldestUtc = providerOldestUtc,
                 EarlyResetAtUtc = mostRecentProviderReset != null ? Utc(mostRecentProviderReset.DetectedAtUtc) : null,
@@ -272,9 +276,11 @@ public static class DashboardSnapshotBuilder
     /// before it, for the comparison. The last 30 days come from the scan (already merged with the ledger); older days
     /// come only from the cost <paramref name="ledger"/>, which counts from its first record (a quiet day after it is a
     /// real zero): before that nothing is known, so a range reaching further back says from when it counts, and no
-    /// comparison is made.
+    /// comparison is made. When the source knows its first use (<see cref="CostData.FirstSession"/>) and that is on record, the days before
+    /// are real zeros too. <paramref name="adjust"/> is applied to the ledger's days.
     /// </summary>
-    private static DashboardCost BuildCost(CostData cost, DateOnly today, DateTime now, int rangeDays, ICostLedger? ledger, string provider)
+    private static DashboardCost BuildCost(CostData cost, DateOnly today, DateTime now, int rangeDays, ICostLedger? ledger, string provider,
+        Func<DailyCost, DailyCost>? adjust = null)
     {
         var series = CostSeriesBuilder.Daily(cost, today, LiveDays).ToList();
         // A reading with 30-day totals but no days (an older CLI answer) cannot say what a week cost: show its 30 days
@@ -284,17 +290,18 @@ public static class DashboardSnapshotBuilder
         var knownFrom = series[0].Date;
         decimal olderCost = 0;
         long olderTokens = 0;
-        if (rangeDays * 2 > LiveDays && ledger != null &&
-            ledger.GetLifetime(provider)?.ByProvider?.GetValueOrDefault(provider)?.FirstDayWithData is { } firstRecord &&
-            firstRecord < knownFrom)
+        DateOnly? firstRecord = rangeDays * 2 > LiveDays || cost.FirstSession != null
+            ? ledger?.GetLifetime(provider)?.ByProvider?.GetValueOrDefault(provider)?.FirstDayWithData : null;
+        DateOnly? firstUse = cost.FirstSession is { } session &&
+            cost.Daily.Select(d => (DateOnly?)d.Date).Append(firstRecord).Min() is { } first && first <= session ? first : null;
+        if (rangeDays * 2 > LiveDays && (firstRecord < knownFrom || firstUse != null))
         {
             var from = today.AddDays(1 - rangeDays * 2);
             var to = knownFrom.AddDays(-1);
-            var recorded = (ledger.GetRange(provider, from, to)?.Days ?? []).Where(d => d is { HasLedgerRecord: true } && d.Date >= from && d.Date <= to)
-                .GroupBy(d => d.Date).ToDictionary(g => g.Key, g => g.First());
-            knownFrom = firstRecord > from ? firstRecord : from;
+            var recorded = ledger == null ? [] : LedgerDays(ledger, provider, from, to);
+            knownFrom = firstUse == null && firstRecord > from ? firstRecord.Value : from;
             var older = Enumerable.Range(0, to.DayNumber - from.DayNumber + 1).Select(i => from.AddDays(i))
-                .Select(date => recorded.TryGetValue(date, out var d) ? FromLedger(d) : new DailyCost { Date = date }).ToList();
+                .Select(date => recorded.TryGetValue(date, out var d) ? adjust?.Invoke(d) ?? d : new DailyCost { Date = date }).ToList();
             var rangeStartOlder = today.AddDays(1 - rangeDays);
             olderCost = older.Where(d => d.Date >= rangeStartOlder).Sum(d => d.TotalCost);
             olderTokens = older.Where(d => d.Date >= rangeStartOlder).Sum(d => d.TotalTokens);
@@ -333,9 +340,20 @@ public static class DashboardSnapshotBuilder
             AverageDailyCost = active.Length == 0 ? null : active.Average(d => d.TotalCost),
             PeakDay = active.OrderByDescending(d => d.TotalCost).FirstOrDefault(),
             RangeDays = rangeDays, RangeCost = rangeCost, RangeTokens = rangeTokens, PreviousRangeCost = previous,
-            RangeCoveredFrom = knownFrom > rangeStart ? knownFrom : null
+            RangeCoveredFrom = knownFrom > rangeStart ? knownFrom : null, RangeFirstUse = firstUse > rangeStart ? firstUse : null
         };
     }
+
+    private static CostData WithLedger(CostData cost, ICostLedger? ledger, string provider, DateOnly today)
+    {
+        if (ledger == null) return cost;
+        var readingDay = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(Utc(cost.LastSuccessfulFetch ?? cost.FetchedAt), TimeZoneInfo.Local));
+        return cost.WithLedgerLast30Days(ledger.GetLast30Days(provider, today), today, readingDay);
+    }
+
+    private static Dictionary<DateOnly, DailyCost> LedgerDays(ICostLedger ledger, string provider, DateOnly from, DateOnly to) =>
+        (ledger.GetRange(provider, from, to)?.Days ?? []).Where(d => d is { HasLedgerRecord: true } && d.Date >= from && d.Date <= to)
+            .GroupBy(d => d.Date).ToDictionary(g => g.Key, g => FromLedger(g.First()));
 
     private static DailyCost FromLedger(CostLedgerDayStatus d) => new()
     {

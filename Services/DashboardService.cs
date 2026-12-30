@@ -70,10 +70,15 @@ public sealed class DashboardService : IDashboardService
         long bytes = 0;
         try { var file = new FileInfo(_persistence.FilePath); if (file.Exists) bytes = file.Length; }
         catch (Exception ex) { _logger.LogDebug(ex, "History file size unavailable"); }
+        if (DeepSeek is { } deepSeek)
+        {
+            var costs = deepSeek.Routes.ToDictionary(r => DeepSeekReadings.Key(r.Route), r => DeepSeekReadings.Cost(r, Today));
+            providers = [.. providers, .. DeepSeekReadings.For(deepSeek, _settings.Settings.DeepSeek.Dashboard, _clock.GetUtcNow())
+                .Select(r => r with { Cost = costs.GetValueOrDefault(r.Provider) })];
+        }
         return DashboardSnapshotBuilder.Build(new DashboardInputs
         {
-            Providers = DeepSeek is { } deepSeek
-                ? [.. providers, .. DeepSeekReadings.For(deepSeek, _settings.Settings.DeepSeek.Dashboard, _clock.GetUtcNow())] : providers,
+            Providers = providers,
             Settings = _settings.Settings, HistorySamples = historySamples,
             HistoryFileBytes = bytes, NowUtc = _clock.GetUtcNow().UtcDateTime, LastRefreshUtc = lastRefreshUtc,
             NextRefreshUtc = nextRefreshUtc, EffectiveRefreshInterval = effectiveRefreshInterval,
@@ -87,6 +92,8 @@ public sealed class DashboardService : IDashboardService
             GeminiApi = CurrentGeminiSpend()
         });
     }
+
+    private DateOnly Today => DateOnly.FromDateTime(_clock.GetLocalNow().DateTime);
 
     public void ReleaseHistory()
     {
@@ -200,6 +207,9 @@ public sealed class DashboardService : IDashboardService
             foreach (var sample in DeepSeekReadings.Course(usage, _history)) _history.Add(sample, now.UtcDateTime);
             foreach (var reading in DeepSeekReadings.For(usage, Enum.GetValues<DeepSeekRoute>(), now)) _history.Record(reading, now.UtcDateTime, prune: false);
             await _persistence.SaveAsync(ct: ct).ConfigureAwait(false);
+            if (_costLedger != null)
+                await _costLedger.RecordScansAsync(usage.Routes.Select(r => DeepSeekReadings.Cost(r, Today)).OfType<CostData>().Where(c => !c.IsStale).ToList(),
+                    now.UtcDateTime, ct).ConfigureAwait(false);
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)

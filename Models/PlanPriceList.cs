@@ -1,3 +1,5 @@
+using AgentsWinBar.Helpers;
+
 namespace AgentsWinBar.Models;
 
 /// <summary>
@@ -97,8 +99,17 @@ public static class PlanPriceList
         new("ultra-top", "AI Ultra top tier", 199.99m, null, [])
     ];
 
-    /// <summary>The plans of a provider or of one of its accounts ("claude:work"), cheapest kind first, then "Other".</summary>
-    public static IReadOnlyList<ListedPlan> For(string providerId) => AccountKey.Provider(providerId) switch
+    // Confirmed on vercel.com/docs/ai-gateway/token-pass on 30 December 2026. Per team; monthly only. The app cannot tell Plus from the standard pass
+    private static readonly ListedPlan[] Vercel =
+    [
+        new("token-pass", "Token Pass", 5, null, ["token pass"]),
+        new("token-pass-plus", "Token Pass Plus", 20, null, ["token pass plus"])
+    ];
+
+    /// <summary>The plans of a provider, of one of its accounts ("claude:work") or of a DeepSeek route, cheapest kind first, then "Other".</summary>
+    public static IReadOnlyList<ListedPlan> For(string providerId) => DeepSeekReadings.RouteKey(providerId) is { } route
+        ? route == DeepSeekReadings.Key(DeepSeekRoute.Vercel) ? [.. Vercel, Other] : [Other]
+        : AccountKey.Provider(providerId) switch
     {
         "claude" => [.. Claude, Other],
         "codex" => [.. Codex, Other],

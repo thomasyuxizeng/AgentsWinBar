@@ -45,6 +45,10 @@ public sealed class CostLedger : ICostLedger
         _tmpPath = FilePath + ".tmp";
     }
 
+    /// <summary>The key a provider or a DeepSeek route is stored under; null for anything else.</summary>
+    private static string? KeyOf(string? provider) => provider == null ? null
+        : ProviderConstants.IsValidProvider(provider) ? ProviderConstants.ValidateAndNormalize(provider) : DeepSeekReadings.RouteKey(provider);
+
     private bool DeveloperMode => _settings.Settings.DeveloperModeEnabled;
 
     public async Task LoadAsync(CancellationToken ct = default)
@@ -230,8 +234,7 @@ public sealed class CostLedger : ICostLedger
         foreach (var (provider, days) in file.Providers)
         {
             if (days == null) return false;
-            if (!ProviderConstants.IsValidProvider(provider)) continue;
-            var name = ProviderConstants.ValidateAndNormalize(provider);
+            if (KeyOf(provider) is not { } name) continue;
             if (!normalized.Providers.TryGetValue(name, out var target))
                 normalized.Providers[name] = target = new(StringComparer.OrdinalIgnoreCase);
             foreach (var (key, entry) in days)
@@ -311,8 +314,7 @@ public sealed class CostLedger : ICostLedger
             scan != null &&
             scan.HasData &&
             scan.FetchOutcome == FetchOutcome.Success &&
-            !string.IsNullOrWhiteSpace(scan.Provider) &&
-            ProviderConstants.IsValidProvider(scan.Provider)).ToList();
+            KeyOf(scan.Provider) != null).ToList();
 
         if (validScans.Count == 0) return;
 
@@ -390,7 +392,7 @@ public sealed class CostLedger : ICostLedger
 
     private void MergeScanUnlocked(CostData scan, DateTime nowUtc, IList<LedgerUndoEntry>? undo = null)
     {
-        var provider = ProviderConstants.ValidateAndNormalize(scan.Provider);
+        var provider = KeyOf(scan.Provider)!;
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DashboardValues.Utc(nowUtc), _clock.LocalTimeZone));
 
         lock (_stateLock)
@@ -642,8 +644,8 @@ public sealed class CostLedger : ICostLedger
         if (!EnsureLoadStarted()) return new CostLedgerLifetimeResult();
         lock (_stateLock)
         {
-            var providersToInclude = provider != null && ProviderConstants.IsValidProvider(provider)
-                ? [_file.Providers.FirstOrDefault(p => string.Equals(p.Key, ProviderConstants.ValidateAndNormalize(provider), StringComparison.OrdinalIgnoreCase))]
+            var providersToInclude = KeyOf(provider) is { } name
+                ? [_file.Providers.FirstOrDefault(p => string.Equals(p.Key, name, StringComparison.OrdinalIgnoreCase))]
                 : _file.Providers.ToArray();
 
             var byProvider = new Dictionary<string, CostLedgerProviderTotal>(StringComparer.OrdinalIgnoreCase);
@@ -727,9 +729,7 @@ public sealed class CostLedger : ICostLedger
                 return new CostLedgerRangeResult();
             }
 
-            var normalizedProvider = provider != null && ProviderConstants.IsValidProvider(provider)
-                ? ProviderConstants.ValidateAndNormalize(provider)
-                : null;
+            var normalizedProvider = KeyOf(provider);
 
             var dayStatuses = new List<CostLedgerDayStatus>();
             decimal totalCost = 0;

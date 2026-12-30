@@ -75,6 +75,26 @@ public static class DeepSeekReadings
         }).ToList();
     }
 
+    /// <summary>
+    /// The cost of a route as of <paramref name="today"/>, in the form of the other providers' log scans. Null for a route without a known price
+    /// and for one never used.
+    /// </summary>
+    public static CostData? Cost(DeepSeekMeter route, DateOnly today)
+    {
+        if (route.Spend is not { } spend) return null;
+        var read = spend.ReadUtc.UtcDateTime;
+        var last30 = spend.Days.Where(d => d.Date > today.AddDays(-30) && d.Date <= today).ToArray();
+        var now = last30.FirstOrDefault(d => d.Date == today);
+        return new CostData
+        {
+            Provider = Key(route.Route), TodayCostUSD = now?.TotalCost ?? 0, TodayTokens = now?.TotalTokens ?? 0,
+            Last30DaysCostUSD = last30.Sum(d => d.TotalCost), Last30DaysTokens = last30.Sum(d => d.TotalTokens),
+            Provenance = "native-jsonl", Coverage = new() { Priced = spend.Requests }, Daily = spend.Days, FirstSession = spend.FirstSession,
+            FetchedAt = read, LastSuccessfulFetch = read, FetchOutcome = FetchOutcome.Success,
+            IsStale = spend.IsStale, StaleReason = spend.IsStale ? "The records on this PC could not be read." : null
+        };
+    }
+
     /// <summary>What the charts of the estimates have missed: how each grew since its last sample in <paramref name="history"/>, from the records. Oldest
     /// first within a window. The provider's own figures cannot be told for a time that has passed.</summary>
     public static IEnumerable<UsageHistorySample> Course(DeepSeekUsage usage, UsageHistoryStore history) =>

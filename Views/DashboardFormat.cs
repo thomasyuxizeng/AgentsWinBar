@@ -99,7 +99,8 @@ internal static class DashboardFormat
     private static readonly Dictionary<string, SolidColorBrush> ProviderBrushes = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// Each provider's own colour in the spend charts, whatever its rank: Claude orange, Codex teal, Gemini blue, grey for anything else.
+    /// Each provider's own colour in the spend charts, whatever its rank: Claude orange, Codex teal, Gemini blue, DeepSeek violet (its own blue is too near
+    /// Gemini's), grey for anything else.
     /// Always beside a name: the orange and the teal are close for some colour-blind readers.
     /// </summary>
     public static SolidColorBrush ProviderBrush(string providerId)
@@ -111,6 +112,7 @@ internal static class DashboardFormat
             "claude" => Color.FromArgb(255, 0xD9, 0x77, 0x57),
             "codex" => GreenColor,
             "gemini" => Color.FromArgb(255, 0x42, 0x85, 0xF4),
+            DeepSeekReadings.Id => Color.FromArgb(255, 0x73, 0x50, 0xEE),
             _ => GreyColor
         });
     }
@@ -219,6 +221,7 @@ internal static class DashboardFormat
     {
         RangeTrendTip(cost),
         cost?.RangeCoveredFrom is { } from ? $"{DashboardInsights.RangeLabel(cost.RangeDays)} picked; cost data starts on {from:d MMM yyyy}, so this covers less" : null,
+        cost is { RangeDays: > 1, RangeFirstUse: { } first } ? $"First used on {first:d MMM yyyy}" : null,
         "Estimated from the session logs on this PC at list prices. Not your bill."
     }.Where(line => !string.IsNullOrEmpty(line)));
     /// <summary>"48%" beside its arrow, under "vs prior"; empty without a period to compare with, or for today.</summary>

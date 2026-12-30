@@ -5,8 +5,9 @@ namespace AgentsWinBar.Helpers;
 /// <summary>
 /// One row of the spend breakdown: a provider or a model, its cost in the period and its share of all of it.
 /// <paramref name="PlanMultiple"/>: how many times the plan's price (for the same days) that use is worth, when that price is known.
+/// <paramref name="FirstUse"/>: the day of the first use, when that is inside the period.
 /// </summary>
-public sealed record SpendRow(string Key, string ProviderId, string Name, decimal Cost, double Percent, double? PlanMultiple = null);
+public sealed record SpendRow(string Key, string ProviderId, string Name, decimal Cost, double Percent, double? PlanMultiple = null, DateOnly? FirstUse = null);
 
 /// <summary>What the priced plans cost a month together and how many times that the period's use is worth at list prices.</summary>
 public sealed record PlanValue(decimal MonthlyTotal, double Multiple);
@@ -32,13 +33,14 @@ public static class DashboardInsights
         var total = costs.Sum(p => p.Cost!.RangeCost);
         if (total <= 0) return [];
         return costs.Select(p => new SpendRow(p.Id, p.Id, p.DisplayName, p.Cost!.RangeCost, Percent(p.Cost.RangeCost, total),
-                Price(planPrices, p.Id) is { } price ? Multiple(p.Cost.RangeCost, price, CoveredDays(p.Cost, today)) : null))
+                Price(planPrices, p.Id) is { } price ? Multiple(p.Cost.RangeCost, price * CoveredDays(p.Cost, today)) : null, p.Cost.RangeFirstUse))
             .OrderByDescending(r => r.Cost).ThenBy(r => r.Name, StringComparer.Ordinal).ToList();
     }
 
     /// <summary>
     /// Every provider's models by cost, the largest <paramref name="count"/>, the rest in one "Other models" row. Cost without a model
-    /// (a reading that only had totals) also lands there, so the rows always add up to the period's spend.
+    /// (a reading that only had totals) also lands there, so the rows always add up to the period's spend. The largest model of a DeepSeek
+    /// route keeps a row of its own: at its low prices it would otherwise never be seen.
     /// </summary>
     public static IReadOnlyList<SpendRow> SpendByModel(IReadOnlyList<DashboardProvider>? providers, int count)
     {
@@ -46,14 +48,20 @@ public static class DashboardInsights
         var total = costs.Sum(p => p.Cost!.RangeCost);
         if (total <= 0) return [];
         var models = costs.SelectMany(p => p.Cost!.TopModels.Where(m => m.Cost > 0)
-                .Select(m => new SpendRow($"{p.Id}|{m.ModelName}", p.Id, m.ModelName, m.Cost!.Value, Percent(m.Cost.Value, total))))
+                .Select(m => new SpendRow($"{p.Id}|{m.ModelName}", p.Id, ShortModel(p.Id, m.ModelName), m.Cost!.Value, Percent(m.Cost.Value, total))))
             .OrderByDescending(r => r.Cost).ThenBy(r => r.Name, StringComparer.Ordinal).ToList();
         var shown = models.Take(Math.Max(1, count)).ToList();
+        shown.AddRange(models.Skip(shown.Count).Where(m => DeepSeekReadings.IsDeepSeek(m.ProviderId)).DistinctBy(m => m.ProviderId)
+            .Where(m => shown.All(s => s.ProviderId != m.ProviderId)).ToList());
         var rest = total - shown.Sum(r => r.Cost);
         // Rounding can leave a fraction of a cent; that is not another model
         if (rest >= 0.005m) shown.Add(new SpendRow("other", string.Empty, "Other models", rest, Percent(rest, total)));
         return shown;
     }
+
+    /// <summary>"deepseek/deepseek-v4.1-flash-1214" without the vendor, which the logo already says.</summary>
+    private static string ShortModel(string providerId, string model) =>
+        DeepSeekReadings.IsDeepSeek(providerId) ? model[(model.LastIndexOf('/') + 1)..] : model;
 
     /// <summary>
     /// The period day by day, split by provider in the order of <paramref name="providers"/> (those with cost). Always at least a
@@ -73,7 +81,7 @@ public static class DashboardInsights
     /// <summary>
     /// The period's use at list prices against what the plans cost for the same days. Null until every account that reports cost
     /// has a price: a total that leaves one out would flatter the rest. Every account's price counts towards what is paid, also without
-    /// local logs (an additional account), and a price of 0 is a price.
+    /// local logs (an additional account), and a price of 0 is a price. The price of an account first used inside the period counts from then.
     /// </summary>
     public static PlanValue? Value(IReadOnlyList<DashboardProvider>? providers, IReadOnlyDictionary<string, decimal>? planPrices, DateOnly today)
     {
@@ -81,12 +89,13 @@ public static class DashboardInsights
         var costs = all.Where(p => p.Cost != null).ToList();
         if (costs.Count == 0 || costs.Any(p => Price(planPrices, p.Id) == null)) return null;
         var monthly = all.Sum(p => Price(planPrices, p.Id) ?? 0);
-        var days = costs.Max(p => CoveredDays(p.Cost!, today));
-        return Multiple(costs.Sum(p => p.Cost!.RangeCost), monthly, days) is { } multiple ? new PlanValue(monthly, multiple) : null;
+        var days = costs.Where(p => p.Cost!.RangeFirstUse == null).Select(p => CoveredDays(p.Cost!, today)).DefaultIfEmpty(costs.Max(p => CoveredDays(p.Cost!, today))).Max();
+        var paid = all.Sum(p => (Price(planPrices, p.Id) ?? 0) * (p.Cost is { RangeFirstUse: not null } cost ? CoveredDays(cost, today) : days));
+        return Multiple(costs.Sum(p => p.Cost!.RangeCost), paid) is { } multiple ? new PlanValue(monthly, multiple) : null;
     }
 
-    /// <summary>The days the period's cost really covers: fewer than asked for when the data starts inside it.</summary>
-    public static int CoveredDays(DashboardCost cost, DateOnly today) => cost.RangeCoveredFrom is { } from
+    /// <summary>The days the period's cost really covers: fewer than asked for when the data or the use starts inside it.</summary>
+    public static int CoveredDays(DashboardCost cost, DateOnly today) => (cost.RangeCoveredFrom ?? cost.RangeFirstUse) is { } from
         ? Math.Clamp(today.DayNumber - from.DayNumber + 1, 1, Math.Max(1, cost.RangeDays)) : Math.Max(1, cost.RangeDays);
 
     /// <summary>"5.9x plan price", or "12x" from ten up.</summary>
@@ -96,9 +105,11 @@ public static class DashboardInsights
     private static decimal? Price(IReadOnlyDictionary<string, decimal>? prices, string id) =>
         prices != null && prices.TryGetValue(id, out var price) && price >= 0 ? price : null;
 
-    /// <summary>A month's price is spread over 30 days, so the last 30 days compare with exactly one month.</summary>
-    private static double? Multiple(decimal cost, decimal monthly, int days) =>
-        monthly > 0 && days > 0 ? (double)(cost / (monthly * days / 30m)) : null;
+    /// <summary>
+    /// <paramref name="monthlyDays"/>: the month's price times the days. That price is spread over 30 days, so the last 30 days compare with exactly
+    /// one month.
+    /// </summary>
+    private static double? Multiple(decimal cost, decimal monthlyDays) => monthlyDays > 0 ? (double)(cost / (monthlyDays / 30m)) : null;
 
     private static double Percent(decimal part, decimal total) => (double)(part / total) * 100;
 

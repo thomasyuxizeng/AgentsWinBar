@@ -27,6 +27,8 @@ public class PlanPriceListTests
     [DataRow("gemini", "pro", 19.99, null)]
     [DataRow("gemini", "ultra", 99.99, null)]
     [DataRow("gemini", "ultra-top", 199.99, null)]
+    [DataRow("deepseek:vercel", "token-pass", 5d, null)]
+    [DataRow("deepseek:vercel", "token-pass-plus", 20d, null)]
     public void For_EveryPlan_HasItsListPrices(string provider, string id, double? monthly, double? annual)
     {
         var plan = Plan(provider, id);
@@ -48,6 +50,12 @@ public class PlanPriceListTests
 
         (D(found.Apply(plan.Monthly!.Value, false)), D(found.Apply(plan.Annual!.Value, true))).Should().Be((monthly, annual));
     }
+
+    [TestMethod]
+    [DataRow("deepseek:vercel", "Token Pass", "token-pass")]
+    [DataRow("deepseek:vercel", "Token Pass Plus", "token-pass-plus")]
+    [DataRow("deepseek:dlnew", "Free", "other")]
+    public void Detect_ADeepSeekRoute(string route, string reported, string id) => PlanPriceList.Detect(route, reported).Id.Should().Be(id);
 
     [TestMethod]
     public void Discounts_AreOnlyOnTheThreeTeamSeats() =>

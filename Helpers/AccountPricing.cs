@@ -79,9 +79,9 @@ public static class AccountPricing
         };
     }
 
-    /// <summary>The accounts that can have a plan price: all but the DeepSeek routes, whose cost is not known.</summary>
+    /// <summary>The accounts that can have a plan price: all but the DeepSeek routes without a known cost, which have nothing to compare it with.</summary>
     public static IReadOnlyList<DashboardProvider> Priced(IReadOnlyList<DashboardProvider> providers) =>
-        providers.Where(p => !DeepSeekReadings.IsDeepSeek(p.Id)).ToList();
+        providers.Where(p => p.Cost != null || !DeepSeekReadings.IsDeepSeek(p.Id)).ToList();
 
     /// <summary>The accounts that count towards the plans' value: all that can have a price but those the owner left out.</summary>
     public static IReadOnlyList<DashboardProvider> Counted(IReadOnlyList<DashboardProvider> providers, DashboardViewSettings view) =>

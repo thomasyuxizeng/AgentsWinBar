@@ -35,9 +35,16 @@ public sealed record DeepSeekWindow(DeepSeekWindowKind Kind, DateTimeOffset? Sta
 
 public sealed record DeepSeekLimit(DateTimeOffset HitUtc, DateTimeOffset? UntilUtc, bool UntilEstimated);
 
+/// <summary>What a route's requests cost at list prices, day by day.</summary>
+/// <param name="Days">Every local day with requests in the transcripts read, oldest first. The cost ledger keeps the days before.</param>
+/// <param name="FirstSession">The day the route's earliest listed session was last used: no session ended before it.</param>
+/// <param name="IsStale">The records could not be read now; these are the days of the last read.</param>
+public sealed record DeepSeekSpend(IReadOnlyList<DailyCost> Days, DateOnly FirstSession, int Requests, DateTimeOffset ReadUtc, bool IsStale = false);
+
+/// <param name="Spend">Null for a route without a known price, and while no session of it is on record.</param>
 public sealed record DeepSeekMeter(DeepSeekRoute Route, DeepSeekSourceState UsageState,
     bool LimitSourceAvailable, DeepSeekLimit? LastLimit, DateTimeOffset? BlockedUntilUtc,
     IReadOnlyList<DeepSeekWindow> Windows, DeepSeekApiState ApiState = DeepSeekApiState.LocalOnly,
-    DateTimeOffset? ApiReadUtc = null);
+    DateTimeOffset? ApiReadUtc = null, DeepSeekSpend? Spend = null);
 
 public sealed record DeepSeekUsage(DateTimeOffset AsOfUtc, IReadOnlyList<DeepSeekMeter> Routes);

@@ -251,6 +251,12 @@ public sealed record DashboardCost
 
     /// <summary>The first day with data when the range reaches back before it (the totals then cover less than the range); else null.</summary>
     public DateOnly? RangeCoveredFrom { get; init; }
+
+    /// <summary>
+    /// The day of the first use when that is inside the range and known to be the first: the range is covered in full, but a plan's price
+    /// only counts from here. Else null.
+    /// </summary>
+    public DateOnly? RangeFirstUse { get; init; }
 }
 
 /// <summary>App-level facts for the dashboard's diagnostics panel.</summary>

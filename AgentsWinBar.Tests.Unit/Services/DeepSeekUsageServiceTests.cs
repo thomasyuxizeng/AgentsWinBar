@@ -39,14 +39,14 @@ public class DeepSeekUsageServiceTests
         command.ExecuteNonQuery();
     }
 
-    private string Session(string provider)
+    private string Session(string provider, string used = "2026-12-28T11:00:00Z")
     {
         var id = Guid.NewGuid();
         Execute(".t3/userdata/statev2.sqlite", $$"""
             CREATE TABLE IF NOT EXISTS orchestration_v2_projection_provider_threads
                 (provider_instance_id TEXT, payload_json TEXT, updated_at TEXT);
             INSERT INTO orchestration_v2_projection_provider_threads VALUES
-                ('{{provider}}','{"nativeThreadRef":{"nativeId":"{{id}}" } }','2026-12-28T11:00:00Z');
+                ('{{provider}}','{"nativeThreadRef":{"nativeId":"{{id}}" } }','{{used}}');
             """);
         return Local($".claude/projects/project/{id}.jsonl");
     }
@@ -79,6 +79,44 @@ public class DeepSeekUsageServiceTests
         (await service.GetAsync(default)).Routes[2].Windows.Single().Measured!.Requests.Should().Be(2);
         File.Delete(dl);
         (await service.GetAsync(default)).Routes[2].Windows.Single().Measured.Should().BeNull();
+    }
+
+    [TestMethod]
+    public async Task GetAsync_Vercel_CostsEveryDayAlsoOfSessionsBeforeTheBillingMonth()
+    {
+        var now = _clock.Now;
+        File.WriteAllLines(Session("claudeDlnew"), [Message("d", 9)]);
+        File.WriteAllLines(Session("claudeVercel"), [Message("a", 1_000_000), Message("b", 1_000_000)]);
+        _clock.Now = now.AddDays(-10);
+        File.WriteAllLines(Session("claudeVercel", "2026-12-18T12:00:00Z"), [Message("old", 2_000_000)]);
+        Session("claudeVercel", "2026-11-02T12:00:00Z");
+        _clock.Now = now;
+        static DateOnly Local(DateTimeOffset at) => DateOnly.FromDateTime(at.ToLocalTime().DateTime);
+
+        var routes = (await new DeepSeekUsageService(_home, _clock).GetAsync(default)).Routes;
+
+        var spend = routes[3].Spend!;
+        // 10 written at the input's price, 100 cached and 5 of output with each message
+        const decimal rest = (10 * .15m + 100 * .003m + 5 * .60m) / 1_000_000;
+        spend.Days.Select(d => (d.Date, d.TotalCost, d.TotalTokens)).Should().Equal(
+            (Local(now.AddDays(-10).AddMinutes(-1)), .30m + rest, 2_000_115L), (Local(now.AddMinutes(-1)), .30m + 2 * rest, 2_000_230L));
+        spend.Days[0].ModelBreakdowns.Single().ModelName.Should().Be(Model);
+        (spend.FirstSession, spend.Requests, spend.IsStale).Should().Be((Local(new(2026, 11, 2, 12, 0, 0, TimeSpan.Zero)), 3, false));
+        // The older sessions have no part in the allowance, nor does the missing transcript of one
+        (routes[3].Windows[1].Measured!.Requests, routes[3].UsageState).Should().Be((2, DeepSeekSourceState.Available));
+        routes.Take(3).Should().OnlyContain(r => r.Spend == null, "their price is not known");
+    }
+
+    [TestMethod]
+    public async Task GetAsync_WhenTheSessionsCannotBeRead_KeepsTheCostAsOld()
+    {
+        File.WriteAllLines(Session("claudeVercel"), [Message("a", 1_000_000)]);
+        var service = new DeepSeekUsageService(_home, _clock);
+        var known = (await service.GetAsync(default)).Routes[3].Spend!;
+        File.WriteAllText(Local(".t3/userdata/statev2.sqlite"), "invalid");
+        _clock.Now = _clock.Now.AddMinutes(5);
+
+        (await service.GetAsync(default)).Routes[3].Spend.Should().Be(known with { IsStale = true });
     }
 
     [TestMethod]

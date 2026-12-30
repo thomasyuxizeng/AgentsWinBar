@@ -24,6 +24,8 @@ public sealed partial class SpendCard : UserControl
     private IReadOnlyList<SpendDay> _days = [];
     private IReadOnlyList<DashboardProvider> _dayProviders = [];
     private string _daysDrawn = string.Empty;
+    /// <summary>"DeepSeek · Vercel" stays whole in a narrow card: the bars give way.</summary>
+    private double _nameWidth;
     private bool _syncing;
     private bool _disposed;
 
@@ -131,8 +133,9 @@ public sealed partial class SpendCard : UserControl
         // The multiple's column exists only when some row has one, so the bars use the space otherwise
         var multiples = rows.Any(r => r.PlanMultiple.HasValue);
         var largest = rows.Count > 0 ? rows.Max(r => r.Percent) : 0;
-        // One width for every amount, or the bars beside them would not line up
+        // One width for every amount and one least width for the names, or the bars beside them would not line up
         var amountWidth = Math.Max(64, rows.Select(r => DashboardFormat.Money(r.Cost, currency).Length).DefaultIfEmpty(0).Max() * 7.6);
+        _nameWidth = _view.SpendBy == SpendGrouping.Provider ? Math.Min(120, rows.Select(r => r.Name.Length).DefaultIfEmpty(0).Max() * 7) : 0;
         if (rows.Count > 0) Rows.Children.Add(BuildCaptions(multiples, amountWidth));
         foreach (var row in rows) Rows.Children.Add(BuildRow(row, currency, largest, multiples, amountWidth));
     }
@@ -141,9 +144,10 @@ public sealed partial class SpendCard : UserControl
     private Grid RowGrid(bool multiples, double amountWidth)
     {
         var grid = new Grid { ColumnSpacing = 8, Background = DashboardFormat.TransparentBrush };
-        void Column(double width, GridUnitType unit) => grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(width, unit) });
+        void Column(double width, GridUnitType unit, double least = 0) =>
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(width, unit), MinWidth = least });
         Column(16, GridUnitType.Pixel);
-        Column(_view.SpendBy == SpendGrouping.Model ? 1.6 : 1, GridUnitType.Star);
+        Column(_view.SpendBy == SpendGrouping.Model ? 1.6 : 1, GridUnitType.Star, _nameWidth);
         Column(1, GridUnitType.Star);
         Column(amountWidth, GridUnitType.Pixel);
         Column(34, GridUnitType.Pixel);
@@ -178,7 +182,8 @@ public sealed partial class SpendCard : UserControl
         // Relative to the largest row, so small shares can still be told apart; the percentage says the share itself
         var share = largest > 0 ? Math.Clamp(row.Percent / largest * 100, 1, 100) : 0;
         var bar = new Grid { Height = 6, VerticalAlignment = VerticalAlignment.Center };
-        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(share, GridUnitType.Star) });
+        // Never narrower than its round ends, so the smallest share is still a dot in its colour
+        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(share, GridUnitType.Star), MinWidth = 6 });
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(100 - share, GridUnitType.Star) });
         var track = new Border { Style = (Style)Resources["RowTrack"] };
         Grid.SetColumnSpan(track, 2);
@@ -192,7 +197,8 @@ public sealed partial class SpendCard : UserControl
             Add(new TextBlock { Text = DashboardInsights.MultipleText(multiple), Style = (Style)Resources["RowText"], TextAlignment = TextAlignment.Right }, 5);
 
         var tip = $"{row.Name}: {DashboardFormat.Money(row.Cost, currency)}, {row.Percent:0.#}% of the spend"
-            + (row.PlanMultiple is { } m ? $"\nWorth {DashboardInsights.MultipleText(m)} the plan's price for the same days" : string.Empty);
+            + (row.PlanMultiple is { } m ? $"\nWorth {DashboardInsights.MultipleText(m)} the plan's price for the same days" : string.Empty)
+            + (row.FirstUse is { } first ? $"\nFirst used on {first:d MMM}" : string.Empty);
         ToolTipService.SetToolTip(grid, tip);
         AutomationProperties.SetName(grid, tip.Replace("\n", ". "));
         return grid;
@@ -241,11 +247,12 @@ public sealed partial class SpendCard : UserControl
             {
                 if (day.Costs[p] <= 0) continue;
                 var height = (double)(day.Costs[p] / max) * Days.Height;
-                // A hairline between the stacked parts, unless the part is thinner than that
-                var part = new Rectangle { Width = width, Height = Math.Max(0.5, height > 3 ? height - 1 : height), Fill = DashboardFormat.ProviderBrush(_dayProviders[p].Id) };
+                // A hairline between the stacked parts, unless the part is thinner than that. A cent beside hundreds of dollars still gets a visible
+                // line, over the part below it
+                var part = new Rectangle { Width = width, Height = Math.Max(1.5, height > 3 ? height - 1 : height), Fill = DashboardFormat.ProviderBrush(_dayProviders[p].Id) };
                 y -= height;
                 Canvas.SetLeft(part, i * slot);
-                Canvas.SetTop(part, y);
+                Canvas.SetTop(part, Math.Min(y, Days.Height - part.Height));
                 Days.Children.Add(part);
             }
             // The whole slot answers to the pointer, not only the bar
@@ -262,7 +269,9 @@ public sealed partial class SpendCard : UserControl
         {
             var entry = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5 };
             entry.Children.Add(new Border { Width = 8, Height = 8, CornerRadius = new CornerRadius(2), Background = DashboardFormat.ProviderBrush(provider.Id), VerticalAlignment = VerticalAlignment.Center });
-            entry.Children.Add(new TextBlock { Text = provider.DisplayName, Style = (Style)Resources["RowQuiet"] });
+            // The logo's name alone while it is the only one, as the legend has little room; the tooltips have it in full
+            var only = _dayProviders.Count(p => DashboardLayoutPlanner.BaseProvider(p.Id) == DashboardLayoutPlanner.BaseProvider(provider.Id)) == 1;
+            entry.Children.Add(new TextBlock { Text = only ? DashboardFormat.ProviderName(provider.Id) : provider.DisplayName, Style = (Style)Resources["RowQuiet"] });
             Legend.Children.Add(entry);
         }
         var peak = _days.MaxBy(d => d.Total)!;

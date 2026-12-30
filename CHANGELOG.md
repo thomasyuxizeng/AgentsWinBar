@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Vercel DeepSeek in At list prices:** the spend card now includes the Vercel route in its total, token count and trend, and in the Provider, Model and Day views, for each period. Its cost is estimated from the T3 Code session records on this PC at the list prices Vercel publishes, and is kept in the permanent cost ledger. The Vercel card and graphs on the dashboard show this cost too. The free DeepSeek routes have no published price and are left out.
+- **Plan prices** lists the Vercel Token Pass at $5 a month, with Token Pass Plus ($20) and a price of your own as choices. "vs plan" counts its price from the first day you used it.
+
+### Changed
+- On the dashboard, tokens that a Vercel session used through Claude Code no longer count under Claude, so they are not counted twice.
+- Very small amounts stay visible in the spend card's bars and daily chart.
+
 ## [1.11.1] - 2026-12-29
 
 ### Fixed

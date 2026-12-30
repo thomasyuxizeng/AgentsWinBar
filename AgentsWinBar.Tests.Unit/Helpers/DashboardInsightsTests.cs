@@ -56,6 +56,29 @@ public class DashboardInsightsTests
     }
 
     [TestMethod]
+    public void SpendByModel_ADeepSeekRoute_KeepsARowOfItsOwn()
+    {
+        var rows = DashboardInsights.SpendByModel(
+            [Provider("claude", 60, models: [("opus", 40), ("sonnet", 15), ("haiku", 5)]), Provider("deepseek:vercel", 2, models: [("deepseek/flash", 2)])], 2);
+
+        rows.Select(r => (r.Name, r.Cost)).Should().Equal(("opus", 40m), ("sonnet", 15m), ("flash", 2m), ("Other models", 5m));
+    }
+
+    [TestMethod]
+    public void AnAccountFirstUsedInsideThePeriod_PaysFromThen()
+    {
+        var route = Provider("deepseek:vercel", 4);
+        route = route with { Cost = route.Cost! with { RangeFirstUse = Today.AddDays(-2) } };
+        DashboardProvider[] accounts = [Provider("claude", 100), route];
+        var prices = Prices(("claude", 20), ("deepseek:vercel", 5));
+
+        var row = DashboardInsights.SpendByProvider(accounts, prices, Today)[1];
+        row.PlanMultiple.Should().BeApproximately(8, 1e-9);
+        row.FirstUse.Should().Be(Today.AddDays(-2));
+        DashboardInsights.Value(accounts, prices, Today)!.Multiple.Should().BeApproximately(104 / 20.5, 1e-9);
+    }
+
+    [TestMethod]
     public void SpendByModel_WhenEverythingFits_HasNoOtherRow() =>
         DashboardInsights.SpendByModel([Provider("claude", 10, models: [("opus", 10)])], 4).Select(r => r.Name).Should().Equal("opus");
 

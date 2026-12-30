@@ -69,20 +69,23 @@ public sealed class DashboardViewSettings
         // A provider's old price goes to its main account, which has the same key; what was already chosen for an account wins
         AccountPlans = (AccountPlans ?? []).Concat((PlanPrices ?? []).Where(p => p.Value > 0)
                 .Select(p => new KeyValuePair<string, AccountPlan>(p.Key, new AccountPlan { CustomPrice = p.Value })))
-            .Select(p => (Key: p.Key.Trim(), Plan: p.Value?.Normalized())).Where(p => p.Plan != null && AccountKey.IsValidProvider(p.Key))
-            .GroupBy(p => AccountKey.ValidateAndNormalize(p.Key)).Take(MaxCards).ToDictionary(g => g.Key, g => g.First().Plan!);
+            .Select(p => (Key: CardKey(p.Key), Plan: p.Value?.Normalized())).Where(p => p.Plan != null && p.Key != null)
+            .GroupBy(p => p.Key!).Take(MaxCards).ToDictionary(g => g.Key, g => g.First().Plan!);
         PlanPrices = null;
-        Cards = (Cards ?? []).Where(c => c != null && !string.IsNullOrWhiteSpace(c.Id) &&
-                (AccountKey.IsValidProvider(c.Id.Trim()) || DeepSeekReadings.IsRoute(c.Id.Trim())))
+        Cards = (Cards ?? []).Where(c => c != null && CardKey(c.Id) != null)
             .Select(c => new DashboardCardPlacement
             {
-                Id = DeepSeekReadings.RouteKey(c.Id.Trim()) ?? AccountKey.ValidateAndNormalize(c.Id.Trim()),
+                Id = CardKey(c.Id)!,
                 Column = Math.Clamp(c.Column, 0, MaxColumns - 1),
                 Hidden = c.Hidden
             })
             .DistinctBy(c => c.Id, StringComparer.OrdinalIgnoreCase)
             .Take(MaxCards)
             .ToList();
+
+        // An account's or a DeepSeek route's key in its stored form; null for anything else
+        static string? CardKey(string? id) => id?.Trim() is not { Length: > 0 } key ? null
+            : AccountKey.IsValidProvider(key) ? AccountKey.ValidateAndNormalize(key) : DeepSeekReadings.RouteKey(key);
     }
 }
 

@@ -1,5 +1,6 @@
 using AgentsWinBar.Models;
 using AgentsWinBar.Services;
+using AgentsWinBar.Services.Native.Cost;
 
 namespace AgentsWinBar.Helpers;
 
@@ -21,6 +22,24 @@ internal static class DeepSeekUsageCalculator
         var renewal = new DateTimeOffset(now.Year, now.Month, 28, 8, 0, 0, TimeSpan.Zero);
         return now < renewal ? renewal.AddMonths(-1) : renewal;
     }
+
+    /// <summary>List prices a million tokens (vercel.com/docs/ai-gateway/token-pass, checked 30 December 2026; a cache write counts as input). Null for a route
+    /// that publishes none.</summary>
+    internal static CostRates? Rates(DeepSeekRoute route) => route == DeepSeekRoute.Vercel ? new(.15m, .60m, .003m, .15m) : null;
+
+    /// <summary>The requests' tokens and cost for each day in <paramref name="zone"/>, oldest first.</summary>
+    internal static IReadOnlyList<DailyCost> Days(DeepSeekRequest[] requests, CostRates rates, string model, TimeZoneInfo zone) =>
+        requests.GroupBy(r => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(r.At, zone).DateTime)).OrderBy(g => g.Key).Select(g =>
+        {
+            var tokens = g.Aggregate(new CostTokens(), (sum, r) => sum.Add(new(r.Input, r.Output, r.Read, r.Write)));
+            var cost = rates.Price(tokens) ?? 0;
+            return new DailyCost
+            {
+                Date = g.Key, TotalCost = cost, TotalTokens = tokens.Total, InputTokens = tokens.Input, OutputTokens = tokens.Output,
+                CacheReadTokens = tokens.Read, CacheCreationTokens = tokens.Write,
+                ModelBreakdowns = [new() { ModelName = model, TotalTokens = tokens.Total, Cost = cost }]
+            };
+        }).ToArray();
 
     /// <param name="requests">Oldest first.</param>
     internal static DeepSeekMeter Build(DeepSeekRoute route, DateTimeOffset now,
@@ -58,7 +77,7 @@ internal static class DeepSeekUsageCalculator
             DeepSeekWindowKind.UtcWeek => new(DeepSeekUnit.CountedTokens,
                 input + write + output + read * .02m, 10_000_000m * (.045m + .955m * .02m)),
             DeepSeekWindowKind.FiveHours or DeepSeekWindowKind.BillingMonth => new(DeepSeekUnit.Usd,
-                ((input + write) * .15m + read * .003m + output * .60m) / 1_000_000m,
+                Rates(DeepSeekRoute.Vercel)!.Value.Price(new(input, output, read, write))!.Value,
                 kind == DeepSeekWindowKind.FiveHours ? 10 : 50),
             _ => null
         };

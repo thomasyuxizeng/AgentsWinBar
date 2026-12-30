@@ -28,6 +28,17 @@ Each route is shown as an account of a provider named DeepSeek ("DeepSeek · Ver
 - During a local block that ends at another time than the estimated window, the chart starts again at the block, as its reset time is a different one.
 - The Graphs checkbox of a route is kept in `AppSettings.DeepSeek.HiddenGraphs`.
 
+## Costs at list prices
+
+A route with published prices (`DeepSeekUsageCalculator.Rates`) has a cost, `DeepSeekMeter.Spend`. Today that is Vercel. The dashboard adds it to the route's reading as `Cost`, like the log scan of another provider, so it is in the spend card, Plan prices, and the route's own dashboard card and graphs. The flyout shows no cost for a route. A route without a price has none and is not in the spend card.
+
+- **Prices:** those of the [Token Pass page](https://vercel.com/docs/ai-gateway/token-pass), the same as for the allowance estimate. A cache write counts as fresh input. The pass costs $5 a month, Plus $20 (`Models/PlanPriceList`). The API does not name the tier, so Plus has to be chosen by hand.
+- **Period:** days are local days. Sessions used in the last 30 days are read, also from before the billing month; these have no part in the allowance windows. `DashboardService` records the days in `cost-ledger.json` under the route's key, which covers the longer periods and transcripts deleted since.
+- **Days without records:** T3 Code lists every session with the time of its last use. If the first day on record is no later than the last use of the earliest session, nothing was used before. The days before then count as zero, the comparison with the previous period stays, and the plan's price counts from the first use (`DashboardCost.RangeFirstUse`). Otherwise the period says from when it counts, as for the other providers.
+- **Counted once:** the scan of `.claude/projects` also has these requests, under Claude and without a price. `Helpers/SpendOverlap` takes out of Claude's figures what the route counted that day of the same model, only on the dashboard. The ledger and the flyout keep Claude's own scan. Use through a route without a price stays with Claude.
+- **Model view:** the route's largest model has a row of its own, as it would otherwise always be among the other models.
+- **Unreadable session list:** the last costs stay, marked as old.
+
 ## Local readings and fallback estimates
 
 | Route | Measured locally | Estimated or inferred |

@@ -21,6 +21,9 @@ public record CostData
     public bool IsStale { get; init; }
     public string? StaleReason { get; init; }
     public DateTime? LastSuccessfulFetch { get; init; }
+    /// <summary>No use was before this day, where the source can tell (the DeepSeek routes). It tells a period without use from one without records.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public DateOnly? FirstSession { get; init; }
     public bool HasData => FetchOutcome == FetchOutcome.Success || TodayTokens > 0 || TodayCostUSD > 0 || Last30DaysTokens > 0 || Last30DaysCostUSD > 0 ||
         (Daily ?? []).OfType<DailyCost>().Any(d => d.TotalTokens > 0 || d.TotalCost > 0 ||
             d.InputTokens > 0 || d.OutputTokens > 0 || d.CacheReadTokens > 0 || d.CacheCreationTokens > 0 ||

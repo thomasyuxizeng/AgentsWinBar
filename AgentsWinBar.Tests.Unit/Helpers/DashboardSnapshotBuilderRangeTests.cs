@@ -177,6 +177,93 @@ public class DashboardSnapshotBuilderRangeTests
         snapshot.Summary.TotalCostPreviousRange.Should().BeNull();
     }
 
+    private const string Shared = "deepseek/flash";
+
+    /// <summary>A route used on the last three days, 40 tokens for $0.10 each.</summary>
+    private static UsageData Route(DateOnly firstSession) => new()
+    {
+        Provider = "deepseek:vercel", FetchedAt = Now, Cost = new CostData
+        {
+            Provider = "deepseek:vercel", FetchedAt = Now, FetchOutcome = FetchOutcome.Success, FirstSession = firstSession,
+            TodayCostUSD = .1m, TodayTokens = 40, Last30DaysCostUSD = .3m, Last30DaysTokens = 120,
+            Daily = Enumerable.Range(0, 3).Select(i => new DailyCost
+            {
+                Date = Today.AddDays(-2 + i), TotalCost = .1m, TotalTokens = 40, InputTokens = 30, OutputTokens = 10,
+                ModelBreakdowns = [new ModelCost { ModelName = Shared, TotalTokens = 40, Cost = .1m }]
+            }).ToArray()
+        }
+    };
+
+    /// <summary><see cref="Scan"/> where the last three days also have 50 unpriced tokens of the model a route shares.</summary>
+    private static UsageData ClaudeWithSharedModel()
+    {
+        var scan = Scan();
+        return new UsageData
+        {
+            Provider = "claude", FetchedAt = Now, Cost = scan with
+            {
+                TodayTokens = 150, Last30DaysTokens = 3150,
+                Daily = scan.Daily.Select((d, i) => i > 2 ? d : d with
+                {
+                    TotalTokens = 150, InputTokens = 95, OutputTokens = 55, ModelBreakdowns = [.. d.ModelBreakdowns, new ModelCost { ModelName = Shared, TotalTokens = 50 }]
+                }).ToArray()
+            }
+        };
+    }
+
+    [TestMethod]
+    [DataRow(1, 1, 110, .1)]
+    [DataRow(7, 7, 730, .3)]
+    [DataRow(30, 30, 3030, .3)]
+    [DataRow(90, 30, 3030, .3)]
+    public void Build_WithARouteThatRunsThroughClaude_CountsItsTokensOnce(int days, double claudeCost, long claudeTokens, double routeCost)
+    {
+        var snapshot = Build(days, null, ClaudeWithSharedModel(), Route(Today.AddDays(-2)));
+        var (claude, route) = (snapshot.Providers[0].Cost!, snapshot.Providers[1].Cost!);
+
+        ((double)claude.RangeCost, claude.RangeTokens, (double)route.RangeCost).Should().Be((claudeCost, claudeTokens, routeCost));
+        claude.TopModels.Single(m => m.ModelName == Shared).TotalTokens.Should().Be(claudeTokens % 100, "a route without a price used the rest");
+        snapshot.Summary.TotalTokensRange.Should().Be(claude.RangeTokens + route.RangeTokens);
+        claude.InputTokens.Should().Be(days >= 30 ? 1800 + 15 : Math.Min(days, 7) * 60 + Math.Min(days, 3) * 5);
+        Build(days, null, ClaudeWithSharedModel()).Summary.TotalTokensRange.Should().Be(claudeTokens + route.RangeTokens, "without the route Claude keeps them");
+    }
+
+    [TestMethod]
+    public void Build_ARouteFirstUsedInsideThePeriod_CoversAllOfItAndKeepsTheComparison()
+    {
+        var route = Build(90, null, Route(Today.AddDays(-2))).Providers.Single().Cost!;
+
+        (route.RangeCoveredFrom, route.RangeFirstUse, route.PreviousRangeCost).Should().Be((null, Today.AddDays(-2), 0m));
+        route.Daily.Should().HaveCount(90);
+        Build(1, null, Route(Today.AddDays(-2))).Providers.Single().Cost!.RangeFirstUse.Should().BeNull();
+    }
+
+    [TestMethod]
+    public void Build_ARouteWithUseBeforeItsRecords_SaysFromWhenItCounts()
+    {
+        var route = Build(90, null, Route(Today.AddDays(-40))).Providers.Single().Cost!;
+
+        (route.RangeCoveredFrom, route.RangeFirstUse, route.PreviousRangeCost).Should().Be((Today.AddDays(-29), null, null));
+    }
+
+    [TestMethod]
+    public void Build_ARouteWhoseUseWasNeverRead_HasNoCost()
+    {
+        var route = Route(Today.AddDays(-2));
+        Build(30, null, route with { Cost = route.Cost! with { Daily = [], TodayCostUSD = 0, TodayTokens = 0, Last30DaysCostUSD = 0, Last30DaysTokens = 0 } })
+            .Providers.Single().Cost.Should().BeNull();
+    }
+
+    [TestMethod]
+    public void Build_OverlapWithAPrice_TakesItsCostOutToo()
+    {
+        var day = new DailyCost { Date = Today, TotalCost = 3, TotalTokens = 150, ModelBreakdowns = [new() { ModelName = Shared, TotalTokens = 50, Cost = 1 }] };
+
+        var left = SpendOverlap.Without(day, Route(Today).Cost!.Daily.ToLookup(d => d.Date));
+
+        (left.TotalCost, left.TotalTokens, left.ModelBreakdowns.Single().Cost).Should().Be((2.2m, 110, .2m));
+    }
+
     [TestMethod]
     public void Build_UnknownRangeInSettings_UsesThirtyDays()
     {
