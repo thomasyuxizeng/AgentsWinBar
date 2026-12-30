@@ -7,13 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-12-30
+
 ### Added
-- **Vercel DeepSeek in At list prices:** the spend card now includes the Vercel route in its total, token count and trend, and in the Provider, Model and Day views, for each period. Its cost is estimated from the T3 Code session records on this PC at the list prices Vercel publishes, and is kept in the permanent cost ledger. The Vercel card and graphs on the dashboard show this cost too. The free DeepSeek routes have no published price and are left out.
-- **Plan prices** lists the Vercel Token Pass at $5 a month, with Token Pass Plus ($20) and a price of your own as choices. "vs plan" counts its price from the first day you used it.
+- Vercel DeepSeek (AI Gateway Token Pass) is now included in the dashboard's **At list prices** spend card for each period: total, tokens and trend, plus the Provider, Model and Day views. Cost is estimated from T3 Code session records on this PC at Vercel's published list prices and kept in the permanent cost ledger. The Vercel dashboard card and graphs show the cost too. Token Harbor, OpenCode and dl.new have no published price and are left out.
+- **Plan prices** now lists the Vercel Token Pass at $5 a month, with Plus at $20 or a custom price. "vs plan" counts the price from first use.
 
 ### Changed
-- On the dashboard, tokens that a Vercel session used through Claude Code no longer count under Claude, so they are not counted twice.
-- Very small amounts stay visible in the spend card's bars and daily chart.
+- On the dashboard, Vercel DeepSeek tokens no longer also count under Claude, so they are not counted twice.
+- Very small amounts stay visible in the **At list prices** bars and daily chart.
 
 ## [1.11.1] - 2026-12-29
 
@@ -486,7 +488,8 @@ Early-reset detection cannot tell an account switch from a reset; if saving earl
 - Window slide-in animation from system tray
 - Setup wizard for first-time configuration
 
-[Unreleased]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.11.1...HEAD
+[Unreleased]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.12.0...HEAD
+[1.12.0]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.11.1...v1.12.0
 [1.11.1]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.11.0...v1.11.1
 [1.11.0]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.10.0...v1.11.0
 [1.10.0]: https://github.com/thomasyuxizeng/AgentsWinBar/compare/v1.9.2...v1.10.0
